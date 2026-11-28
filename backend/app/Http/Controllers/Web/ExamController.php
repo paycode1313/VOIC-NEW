@@ -496,7 +496,7 @@ class ExamController extends Controller
                 'canRate' => $canManage,
                 'canManage' => $canManage,
                 'shared' => $shared,
-                'shareUrl' => $practiceSession->shareUrl(),
+                'shareUrl' => $canManage && ! $shared ? $practiceSession->shareUrl() : null, // sharing outside VOIC is the owner's call, not a mentor's
                 'phoneQr' => PublicUrl::reachableFromPhone(),
             ]);
         }
@@ -514,7 +514,7 @@ class ExamController extends Controller
             'canRate' => $canManage,
             'canManage' => $canManage,
             'shared' => $shared,
-            'shareUrl' => $practiceSession->shareUrl(),
+            'shareUrl' => $canManage && ! $shared ? $practiceSession->shareUrl() : null, // sharing outside VOIC is the owner's call, not a mentor's
             'phoneQr' => PublicUrl::reachableFromPhone(),
             'drill' => fn (string $criterion) => app(ExamProgressService::class)->drillUrl($practiceSession->exam_mode, $criterion),
             'previousBand' => $this->previousBand($practiceSession),

@@ -22,7 +22,7 @@
         <section class="voic-rise relative isolate overflow-hidden rounded-[2rem] bg-white p-6 text-slate-900 shadow-sm sm:p-8" style="--glow: {{ $glow }}">
             <div class="pointer-events-none absolute inset-0 -z-10 opacity-50 [background-image:repeating-linear-gradient(-45deg,rgb(var(--glow)/0.07)_0_2px,transparent_2px_16px)] [mask-image:linear-gradient(to_left,black,transparent_60%)]"></div>
             <div class="pointer-events-none absolute inset-0 -z-10 [background:radial-gradient(50%_90%_at_15%_50%,rgb(var(--glow)/0.45),transparent_70%)]"></div>
-            <div @class(["grid gap-8 md:grid-cols-[auto_1fr] md:items-center", "lg:grid-cols-[auto_1fr_auto]" => ! $shared && $phoneQr])>
+            <div @class(["grid gap-8 md:grid-cols-[auto_1fr] md:items-center", "lg:grid-cols-[auto_1fr_auto]" => $shareUrl && $phoneQr])>
                 <div class="flex items-center justify-center gap-4">
                     <div class="relative flex h-36 w-36 items-center justify-center">
                         <svg class="absolute inset-0 -rotate-90" viewBox="0 0 120 120" aria-hidden="true">
@@ -72,7 +72,7 @@
                             {{ $isEn ? 'Call again' : 'Telepon lagi' }}
                         </a>
                         <a href="{{ route('exam.index', $isEn ? ['lang' => 'en'] : []) }}" class="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-5 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-100">{{ $isEn ? 'Other examiners' : 'Penguji lain' }}</a>
-                        @unless ($shared)
+                        @if ($shareUrl)
                             <button type="button"
                                     @click="navigator.clipboard?.writeText(@js($shareUrl)); copied = true; setTimeout(() => copied = false, 2000)"
                                     class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
@@ -80,14 +80,14 @@
                                 <svg x-show="copied" x-cloak class="h-4 w-4 text-emerald-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/></svg>
                                 <span x-text="copied ? '{{ $isEn ? 'Link copied!' : 'Tautan disalin!' }}' : '{{ $isEn ? 'Copy report link' : 'Salin link rapor' }}'"></span>
                             </button>
-                        @endunless
+                        @endif
                         <button type="button" onclick="window.print()" class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 print:hidden">
                             <svg class="h-4 w-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0110.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0l.229 2.523a1.125 1.125 0 01-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0021 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 00-1.913-.247M6.34 18H5.25A2.25 2.25 0 013 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 011.913-.247m10.5 0a48.536 48.536 0 00-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659M18 10.5h.008v.008H18V10.5zm-3 0h.008v.008H15V10.5z"/></svg>
                             <span>{{ $isEn ? 'Print / PDF' : 'Cetak PDF' }}</span>
                         </button>
                     </div>
                 </div>
-                @if (! $shared && $phoneQr)
+                @if ($shareUrl && $phoneQr)
                     {{-- Take it home: QR to a signed, read-only copy of this report (hidden while it would point at localhost) --}}
                     <div class="flex flex-col items-center gap-3 rounded-2xl bg-slate-900/[0.06] p-4 text-center ring-1 ring-slate-900/10 md:col-span-2 md:flex-row md:text-left lg:col-span-1 lg:flex-col lg:text-center">
                         <div id="report-qr" data-url="{{ $shareUrl }}" class="h-40 w-40 shrink-0 rounded-2xl bg-white p-2 [&_svg]:h-full [&_svg]:w-full" aria-label="{{ $isEn ? 'QR code to this report' : 'QR code rapor ini' }}"></div>
@@ -103,7 +103,7 @@
             </div>
         </section>
 
-        @unless ($shared)
+        @if ($shareUrl && $phoneQr)
             <script src="{{ asset('js/qrcode.min.js') }}"></script>
             <script>
                 (function () {
@@ -115,7 +115,7 @@
                     box.innerHTML = qr.createSvgTag(3, 2);
                 })();
             </script>
-        @endunless
+        @endif
 
         @if ($study)
             @include('exam.partials.study')

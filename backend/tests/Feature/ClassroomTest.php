@@ -69,11 +69,13 @@ class ClassroomTest extends TestCase
         $this->actingAs($mentor)->get(route('classrooms.show', $classroom))->assertOk()->assertSee('Rina Mahasiswa')->assertSee($band);
         $this->get(route('classrooms.member', [$classroom, $student]))->assertOk()->assertSee('Perkembangan band')->assertSee(route('exam.result', $session), false);
 
-        $this->actingAs($student)->get(route('exam.result', $session))->assertOk()->assertSee('Hapus data saya');
+        $this->actingAs($student)->get(route('exam.result', $session))->assertOk()->assertSee('Hapus data saya')->assertSee('Salin link rapor');
 
         // The mentor reads the report, but cannot delete it.
         $this->actingAs($mentor);
-        $this->get(route('exam.result', $session))->assertOk()->assertDontSee('Hapus data saya');
+        $this->get(route('exam.result', $session))->assertOk()->assertDontSee('Hapus data saya')
+            // Only the student decides to share the report outside VOIC.
+            ->assertDontSee('Salin link rapor')->assertDontSee('hasil\/'.$session->id, false);
         $this->delete(route('exam.destroy', $session))->assertForbidden();
         $this->assertNotNull($session->fresh());
     }

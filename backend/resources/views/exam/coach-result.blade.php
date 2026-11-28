@@ -51,11 +51,11 @@
 
         @unless ($shared)
             <section class="mt-4 flex flex-col items-center gap-5 rounded-3xl border border-black/5 bg-white p-5 dark:border-white/10 dark:bg-white/[0.03] sm:flex-row">
-                @if ($phoneQr)
+                @if ($shareUrl && $phoneQr)
                     <div id="report-qr" data-url="{{ $shareUrl }}" class="h-36 w-36 shrink-0 rounded-xl bg-white p-1.5 [&_svg]:h-full [&_svg]:w-full" aria-label="{{ $isEn ? 'QR code to these notes' : 'QR code catatan ini' }}"></div>
                 @endif
                 <div class="flex-1 text-center sm:text-left">
-                    @if ($phoneQr)
+                    @if ($shareUrl && $phoneQr)
                         <p class="font-bold">{{ $isEn ? 'Take these notes home' : 'Bawa pulang catatan ini' }}</p>
                         <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">{{ $isEn ? 'Scan with your phone. Valid for 7 days.' : 'Pindai dengan kamera HP. Berlaku 7 hari.' }}</p>
                     @else
@@ -77,7 +77,9 @@
                     @endif
                 </div>
             </section>
-            @include('booth.partials.qr', ['target' => 'report-qr'])
+            @if ($shareUrl && $phoneQr)
+                @include('booth.partials.qr', ['target' => 'report-qr'])
+            @endif
         @endunless
 
         {{-- Full conversation --}}
