@@ -213,6 +213,7 @@ class ExamController extends Controller
             $request->validated('facial'),
             (int) $request->validated('timestamp_seconds'),
             timeUp: (bool) $request->validated('time_up', false),
+            help: (bool) $request->validated('help', false),
         );
 
         return response()->json($payload);
@@ -274,6 +275,10 @@ class ExamController extends Controller
                 }
                 $answer = $transcript['text'];
                 $latency['stt_ms'] = $elapsed();
+                if ($answer === '' && $request->validated('help')) {
+                    // "Help me say it" after a mumble: the help itself is what they asked for.
+                    $answer = ($state['language'] ?? 'id') === 'en' ? 'Help me, I am not sure how to say it.' : 'Bantu aku dong, aku bingung mau ngomong apa.';
+                }
                 $send(['type' => 'transcript', 'text' => $answer, 'engine' => $transcript['engine']]);
 
                 if ($answer === '') {
@@ -292,6 +297,7 @@ class ExamController extends Controller
                 (int) $request->validated('timestamp_seconds'),
                 fn (string $text, ?string $audioUrl) => $send(['type' => 'sentence', 'text' => $text, 'audio_url' => $audioUrl]),
                 (bool) $request->validated('time_up', false),
+                (bool) $request->validated('help', false),
             );
 
             if ($pending !== null) {

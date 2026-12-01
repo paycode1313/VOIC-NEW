@@ -34,7 +34,8 @@ class ExamApiTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('part', 1);
         $sessionId = $start->json('session_id');
-        $this->assertStringContainsString('VOIC Sidang', $start->json('examiner_message.text'));
+        $this->assertStringContainsString('Saya dosen penguji kamu hari ini', $start->json('examiner_message.text'));
+        $this->assertStringNotContainsString('VOIC', $start->json('examiner_message.text'));
 
         for ($i = 0; $i < 8; $i++) {
             $turn = $this->postJson(route('api.v1.exam.answer', $sessionId), [

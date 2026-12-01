@@ -58,7 +58,7 @@ class ExamReportService
             ->whereNotNull('exam_part')
             ->orderBy('id')
             ->get()
-            ->reject(fn (SessionMessage $message) => ($message->meta['kind'] ?? null) === 'clarification')
+            ->reject(fn (SessionMessage $message) => in_array($message->meta['kind'] ?? null, ['clarification', 'help'], true))
             ->values();
 
         $items = $answers->map(fn (SessionMessage $message, int $index) => $this->assessAnswer($message, $mode, $language, $index))->values()->all();

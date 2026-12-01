@@ -344,6 +344,15 @@
                             : (holding ? t('Mic nyala. Klik mic lagi kalau sudah selesai', 'Mic is on. Click it again when you are done') : t('Klik mic (atau Spasi) buat mulai ngomong', 'Click the mic (or Space) to start talking')))
                         : status === 'speaking' ? (holdToTalk ? t('Mau motong? Tahan mic', 'Want to cut in? Hold the mic') : t('Mau motong? Klik mic', 'Want to cut in? Click the mic'))
                         : '\u00a0')"></p>
+                {{-- Stuck on what to say (or how to say it in English): the examiner hands over a sentence to say. --}}
+                <div x-show="status === 'listening'" x-cloak class="mb-2 mt-1 flex justify-center">
+                    <button type="button" @click="askHelp()"
+                            class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3.5 py-1.5 text-xs font-bold text-amber-900 ring-1 ring-amber-300/70 transition hover:bg-amber-200"
+                            title="{{ $isEn ? 'Not sure what to say? Get a sentence you can say' : 'Bingung mau ngomong apa? Minta contoh kalimat' }}">
+                        <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18v-5.25m0 0a6.01 6.01 0 001.5-.189m-1.5.189a6.01 6.01 0 01-1.5-.189m3.75 7.478a12.06 12.06 0 01-4.5 0m3.75 2.383a14.406 14.406 0 01-3 0M14.25 18v-.192c0-.983.658-1.823 1.508-2.316a7.5 7.5 0 10-7.517 0c.85.493 1.509 1.333 1.509 2.316V18"/></svg>
+                        {{ $isEn ? 'Stuck? Help me say it' : 'Bingung? Bantu aku ngomong' }}
+                    </button>
+                </div>
                 <template x-if="typingMode">
                     <form @submit.prevent="status === 'error' ? retry() : submitAnswer()" class="flex items-end gap-2">
                         <textarea x-model="typed" rows="1" :disabled="!(status === 'listening' || status === 'long_turn' || status === 'error')"

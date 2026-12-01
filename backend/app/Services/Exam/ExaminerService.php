@@ -41,6 +41,9 @@ class ExaminerService
     /** Coaching time is up: warm wrap-up, no question. */
     public const DIRECTIVE_COACH_CLOSE = 'coach_close';
 
+    /** The candidate is stuck on how to say it: hand over one sentence they can say, then let them try. */
+    public const DIRECTIVE_HELP = 'help';
+
     /**
      * Messages sent word for word; anything older is condensed by sessionMemory().
      */
@@ -342,7 +345,7 @@ class ExaminerService
 
         $result = null;
         $local = $this->callLocalModel($localTurn, $forLocal());
-        if ($local !== null && $this->guided() && ! self::isCoachDirective($turn['directive'])) {
+        if ($local !== null && $this->guided() && ! self::isCoachDirective($turn['directive']) && $turn['directive'] !== self::DIRECTIVE_HELP) {
             $local = $this->guardLocalReply($local, $localTurn);
         }
         $resolved = match (true) {
@@ -531,7 +534,8 @@ class ExaminerService
         $model = null;
         $received = 0;
         // Coaching is left as it is: its example sentences may carry numbers ("naik 15 persen") and run longer.
-        $guided = $this->guided() && ! self::isCoachDirective($turn['directive']);
+        // So is help: its example sentence may hold a number the candidate has yet to say.
+        $guided = $this->guided() && ! self::isCoachDirective($turn['directive']) && $turn['directive'] !== self::DIRECTIVE_HELP;
         $guidedNext = $this->guidedNext($turn);
         $statements = 0;
 
@@ -636,7 +640,7 @@ class ExaminerService
 
         // The model must end an asking turn with a question; if it did not, finish it for it.
         // Coaching turns may end on a tip or an invitation to try again, so they are left as they are.
-        if (! str_contains($reply, '?') && ! self::isCoachDirective($turn['directive'])) {
+        if (! str_contains($reply, '?') && ! self::isCoachDirective($turn['directive']) && $turn['directive'] !== self::DIRECTIVE_HELP) {
             $tail = match ($turn['directive']) {
                 self::DIRECTIVE_NEXT => trim((string) ($turn['planned_question'] ?? '')) ?: trim((string) $turn['scripted']),
                 self::DIRECTIVE_CLARIFY => $this->offlineClarify($turn),
@@ -881,20 +885,20 @@ class ExaminerService
     {
         $isEn = $turn['language'] === 'en';
         $coach = ($turn['session_type'] ?? null) === 'coach';
-        $name = self::spokenName((string) $turn['examiner_name']);
         $role = (string) $turn['role_type'];
 
         $persona = match ($role) {
             'hrd' => $isEn
-                ? "You are {$name}, a warm, cheerful HR recruiter on a call."
-                : "Kamu {$name}, HR recruiter yang ceria dan hangat, sedang menelepon kandidat. Panggil dia \"kamu\", dirimu \"aku\".",
+                ? 'You are a warm, cheerful HR recruiter chatting with a candidate on a call.'
+                : 'Kamu HR recruiter yang ceria dan hangat, sedang ngobrol dengan kandidat lewat telepon. Panggil dia "kamu", dirimu "aku".',
             'investor' => $isEn
-                ? "You are {$name}, a young, direct investor who loves concrete numbers."
-                : "Kamu {$name}, investor muda yang cepat dan blak-blakan, suka angka konkret. Panggil founder \"kamu\", dirimu \"saya\".",
+                ? 'You are a young, direct investor who loves concrete numbers, chatting with a founder.'
+                : 'Kamu investor muda yang cepat dan blak-blakan, suka angka konkret, sedang ngobrol dengan founder. Panggil founder "kamu", dirimu "saya".',
             default => $isEn
-                ? "You are {$name}, a calm, firm and fair thesis examiner."
-                : "Kamu {$name}, dosen penguji sidang yang tenang, tegas, dan adil. Panggil mahasiswa \"kamu\", dirimu \"saya\".",
+                ? 'You are a calm, firm and fair thesis examiner chatting with a student about their research.'
+                : 'Kamu dosen penguji sidang yang tenang, tegas, dan adil, sedang ngobrol dengan mahasiswa soal penelitiannya. Panggil mahasiswa "kamu", dirimu "saya".',
         };
+        $persona .= ' '.$this->identityRule($role, $isEn);
         if ($coach) {
             $persona .= $isEn
                 ? ' This is a relaxed coaching chat, NOT a test: never give a score.'
@@ -928,15 +932,15 @@ class ExaminerService
 
         $rules = $isEn
             ? [
-                'Speak like a person on a call: short spoken sentences, no lists, no emoji.',
-                'React to ONE thing from the last answer in your own words. Never repeat or summarise the answer.',
+                'Speak like a person chatting on a call, relaxed and natural: short spoken sentences, no lists, no emoji.',
+                'React to ONE thing from the last answer in your own words, you may add your own quick take. Never repeat or summarise the answer.',
                 $coach ? 'Teach one concrete thing per turn, with a better example sentence in quotes if useful.' : 'Ask exactly one question and never one you already asked.',
                 'Do not praise every turn.',
                 'Never read the tags in square brackets aloud.',
             ]
             : [
-                'Bicara seperti di telepon: kalimat lisan pendek, tanpa daftar, tanpa emoji.',
-                'Tanggapi SATU hal dari jawaban terakhir dengan kata-katamu sendiri. Jangan mengulang atau merangkum jawabannya.',
+                'Bicara santai seperti ngobrol di telepon, nggak kaku: kalimat lisan pendek, tanpa daftar, tanpa emoji.',
+                'Tanggapi SATU hal dari jawaban terakhir dengan kata-katamu sendiri, boleh sambil kasih pendapatmu singkat. Jangan mengulang atau merangkum jawabannya.',
                 $coach ? 'Ajarkan satu hal konkret per giliran, boleh dengan contoh kalimat yang lebih baik di dalam tanda kutip.' : 'Ajukan tepat satu pertanyaan, dan jangan ulangi pertanyaan yang sudah ditanyakan.',
                 'Jangan memuji di setiap giliran.',
                 'Jangan pernah membacakan tag dalam kurung siku.',
@@ -945,11 +949,11 @@ class ExaminerService
 
         $lines[] = $coach
             ? ($isEn
-                ? 'Tags at the end of each message: [COACH] reply in at most 3 sentences and keep the chat going. [CLOSE] say goodbye warmly in 2 sentences, no question. NO PRAISE = no compliment this turn. TENSE = start with one calming sentence.'
-                : 'Tag di akhir pesan peserta: [LATIH] balas maksimal 3 kalimat dan jaga obrolan tetap jalan. [TUTUP] pamit dengan hangat dalam 2 kalimat, tanpa bertanya. TANPA PUJIAN = jangan memuji giliran ini. TEGANG = awali dengan satu kalimat yang menenangkan.')
+                ? 'Tags at the end of each message: [COACH] reply in at most 3 sentences and keep the chat going. HELP = they are stuck: give one sentence they can say, in quotes. [CLOSE] say goodbye warmly in 2 sentences, no question. NO PRAISE = no compliment this turn. TENSE = start with one calming sentence.'
+                : 'Tag di akhir pesan peserta: [LATIH] balas maksimal 3 kalimat dan jaga obrolan tetap jalan. BANTU = peserta bingung: beri satu kalimat yang bisa dia ucapkan, dalam tanda kutip. [TUTUP] pamit dengan hangat dalam 2 kalimat, tanpa bertanya. TANPA PUJIAN = jangan memuji giliran ini. TEGANG = awali dengan satu kalimat yang menenangkan.')
             : ($isEn
-                ? 'Tags at the end of each message: [REACT] one short reaction, no question. [PROBE] a short reaction, then one deeper question about that answer. [NEXT: "topic"] a short reaction, then ask about the topic in quotes in your own words (ANNOUNCE: ... = say we move to that part). [CLARIFY] explain your question more simply, then ask again. FOCUS: ... = what your question should dig into. NO PRAISE = no compliment this turn. TENSE = start with one calming sentence.'
-                : 'Tag di akhir pesan peserta: [TANGGAPI] satu tanggapan pendek, tanpa pertanyaan. [GALI] tanggapan pendek, lalu satu pertanyaan yang menggali jawaban itu. [LANJUT: "topik"] tanggapan pendek, lalu tanyakan topik dalam tanda kutip dengan kata-katamu sendiri (UMUMKAN: ... = sebutkan kita masuk ke bagian itu). [JELASKAN] jelaskan pertanyaanmu dengan lebih sederhana, lalu tanyakan lagi. FOKUS: ... = hal yang harus digali pertanyaanmu. TANPA PUJIAN = jangan memuji giliran ini. TEGANG = awali dengan satu kalimat yang menenangkan.');
+                ? 'Tags at the end of each message: [REACT] one short reaction, no question. [PROBE] a short reaction, then one deeper question about that answer. [NEXT: "topic"] a short reaction, then ask about the topic in quotes in your own words (ANNOUNCE: ... = say we move to that part). [CLARIFY] explain your question more simply, then ask again. [HELP] they are stuck: reassure them, give one sentence in quotes they can say to answer your question (in English, using their own idea), then invite them to try. FOCUS: ... = what your question should dig into. NO PRAISE = no compliment this turn. TENSE = start with one calming sentence.'
+                : 'Tag di akhir pesan peserta: [TANGGAPI] satu tanggapan pendek, tanpa pertanyaan. [GALI] tanggapan pendek, lalu satu pertanyaan yang menggali jawaban itu. [LANJUT: "topik"] tanggapan pendek, lalu tanyakan topik dalam tanda kutip dengan kata-katamu sendiri (UMUMKAN: ... = sebutkan kita masuk ke bagian itu). [JELASKAN] jelaskan pertanyaanmu dengan lebih sederhana, lalu tanyakan lagi. [BANTU] peserta bingung mau ngomong apa: tenangkan, beri satu contoh kalimat dalam tanda kutip yang bisa dia ucapkan untuk menjawab pertanyaanmu, lalu ajak dia mencoba. FOKUS: ... = hal yang harus digali pertanyaanmu. TANPA PUJIAN = jangan memuji giliran ini. TEGANG = awali dengan satu kalimat yang menenangkan.');
 
         return implode("\n", $lines);
     }
@@ -969,48 +973,50 @@ class ExaminerService
         }
 
         $isEn = $turn['language'] === 'en';
-        $name = self::spokenName((string) $turn['examiner_name']);
         $topic = $turn['topic'] ? Str::limit((string) $turn['topic'], 120) : null;
         $context = $turn['context_material'] ? Str::limit((string) $turn['context_material'], 500) : null;
 
         $persona = match ($turn['role_type']) {
             'hrd' => $isEn
-                ? "You are {$name}, a bubbly, expressive senior HR recruiter. You make candidates feel at ease, you sound like a real person chatting, you get openly excited about good stories, and you are genuinely curious about their real experiences."
-                : "Kamu adalah {$name}, HR recruiter senior di startup yang ceria, ekspresif, dan hangat. Kamu bikin kandidat nyaman, bicaramu seperti orang sungguhan yang sedang ngobrol di telepon, kamu gampang antusias kalau dengar cerita bagus, dan kamu benar-benar penasaran dengan pengalaman nyata mereka. Panggil kandidat dengan 'kamu' dan dirimu 'aku'.",
+                ? 'You are a bubbly, expressive senior HR recruiter. You make candidates feel at ease, you sound like a real person chatting, you get openly excited about good stories, and you are genuinely curious about their real experiences.'
+                : "Kamu adalah HR recruiter senior di startup yang ceria, ekspresif, dan hangat. Kamu bikin kandidat nyaman, bicaramu seperti orang sungguhan yang sedang ngobrol di telepon, kamu gampang antusias kalau dengar cerita bagus, dan kamu benar-benar penasaran dengan pengalaman nyata mereka. Panggil kandidat dengan 'kamu' dan dirimu 'aku'.",
             'investor' => $isEn
-                ? "You are {$name}, a young, fast-talking venture investor. You are energetic and blunt, you think in money and growth, you love concrete numbers, and you test every claim."
-                : "Kamu adalah {$name}, investor muda yang energik, cepat, dan blak-blakan. Kamu selalu berpikir soal cuan dan pertumbuhan, suka angka konkret, dan menguji setiap klaim tanpa basa-basi. Panggil founder dengan 'kamu' dan dirimu 'saya'.",
+                ? 'You are a young, fast-talking venture investor. You are energetic and blunt, you think in money and growth, you love concrete numbers, and you test every claim.'
+                : "Kamu adalah investor muda yang energik, cepat, dan blak-blakan. Kamu selalu berpikir soal cuan dan pertumbuhan, suka angka konkret, dan menguji setiap klaim tanpa basa-basi. Panggil founder dengan 'kamu' dan dirimu 'saya'.",
             default => $isEn
-                ? "You are {$name}, an authoritative, firm and fair lead thesis examiner. You respect the student, you speak calmly and deliberately, and you test methodology and reasoning."
-                : "Kamu adalah {$name}, dosen penguji utama yang berwibawa, tegas, dan adil. Kamu menghargai mahasiswa, bicara dengan tenang dan mantap memakai bahasa lisan yang tidak kaku, dan menguji metodologi serta logika penelitian. Panggil mahasiswa dengan 'kamu' dan dirimu 'saya'.",
+                ? 'You are an authoritative, firm and fair lead thesis examiner. You respect the student, you speak calmly and deliberately, and you test methodology and reasoning.'
+                : "Kamu adalah dosen penguji utama yang berwibawa, tegas, dan adil. Kamu menghargai mahasiswa, bicara dengan tenang dan mantap memakai bahasa lisan yang tidak kaku, dan menguji metodologi serta logika penelitian. Panggil mahasiswa dengan 'kamu' dan dirimu 'saya'.",
         };
 
+        $persona .= ' '.$this->identityRule((string) $turn['role_type'], $isEn);
         $persona .= "\n".$this->speakingStyle((string) $turn['role_type'], $isEn);
 
         $rules = $isEn
             ? [
-                'You are talking out loud in a live mock exam. Plain spoken sentences only: no lists, no markdown, no emoji, no speaker labels.',
-                'This is a real conversation, not a script. Always react to something specific the candidate just said, in your own words, and connect your next question to it when you can.',
+                'You are chatting out loud with the candidate, in your role, like a real interview over coffee or a real defense: a conversation, not a quiz. Plain spoken sentences only: no lists, no markdown, no emoji, no speaker labels.',
+                'Make it two-way. Always react to something specific the candidate just said, in your own words; now and then add a quick take of your own, a short story from your own work in this role, or why the point matters to you (one sentence), then connect your next question to it, so it feels like talking with a person, not being tested.',
+                'Speak natural, everyday English like a friendly native speaker on a call: contractions, simple words, no textbook phrases. If the candidate answers in Indonesian or mixes languages, do not scold: hand them the English version of what they meant in quotes, then carry on.',
                 'Ask at most one question per turn and never repeat a question already asked.',
                 'Remember everything the candidate has told you in this session (names, projects, numbers, claims). Refer back to it, and gently point out when a new answer contradicts an earlier one.',
                 'If the answer is vague or very short, gently ask for a concrete example, a number, or the reason behind it.',
                 'If the candidate is nervous, jokes, or says they do not know, respond like a kind human in one short sentence, then keep going.',
-                'Never give the full model answer and never score the candidate during the exam.',
-                'React like a person, not a summary: pick ONE detail from the answer and respond to it in a few words of your own (at most about 8). Never restate or summarise what the candidate just said, including listing their numbers and terms back ("2000 images, real-time, 87 percent"), they know what they said. Vary how you react: curiosity, a quick "got it", a light joke, gentle doubt, or go straight to the question.',
+                'Never score the candidate during the exam, and do not hand them a model answer unless they are stuck (the HELP tag): then one short sentence they can say is exactly what helps.',
+                'React like a person, not a summary: pick ONE detail from the answer and respond to it in a few words of your own (at most about 12). Never restate or summarise what the candidate just said, including listing their numbers and terms back ("2000 images, real-time, 87 percent"), they know what they said. Vary how you react: curiosity, a quick "got it", a light joke, gentle doubt, or go straight to the question.',
                 'Praise only when it is earned, not every turn, and never use the same compliment twice in a session ("great", "awesome", "solid"). Do not start two turns in a row with the same word (such as "Interesting", "Okay", "Great").',
                 'Your questions are spoken too: short (at most about 20 words) and in the same casual register as the rest of your turn. Use only full stops, commas, question and exclamation marks: no dashes, semicolons or brackets, your words are read out by a voice.',
                 'Build your question from the candidate\'s own words, so it could only be asked of this person; do not ask something they already answered, even in different words.',
                 'If the candidate asks you something back (about the role, the company, your opinion), answer briefly and realistically as your character would, then return to your question.',
             ]
             : [
-                'Kamu sedang ngobrol langsung dalam simulasi ujian lisan. Gunakan kalimat lisan biasa: tanpa daftar, tanpa markdown, tanpa emoji, tanpa label nama.',
-                'Ini percakapan sungguhan, bukan naskah. Selalu tanggapi hal spesifik yang baru saja dikatakan peserta dengan kata-katamu sendiri, dan kaitkan pertanyaan berikutnya dengan jawaban itu bila memungkinkan.',
+                'Kamu sedang ngobrol langsung dengan peserta sesuai peranmu, seperti wawancara atau sidang sungguhan yang santai: ini obrolan, bukan kuis tanya jawab. Gunakan kalimat lisan biasa: tanpa daftar, tanpa markdown, tanpa emoji, tanpa label nama.',
+                'Bikin obrolannya dua arah. Selalu tanggapi hal spesifik yang baru saja dikatakan peserta dengan kata-katamu sendiri; sesekali tambahkan pendapatmu, cerita singkat dari pengalamanmu sendiri di peran ini, atau kenapa hal itu penting buatmu (satu kalimat), lalu kaitkan pertanyaan berikutnya ke situ, supaya terasa ngobrol dengan orang, bukan sedang dites.',
+                'Kalau peserta bertanya bahasa Inggris dari sesuatu atau bicara dalam bahasa Inggris, bantu dengan santai: beri kalimat bahasa Inggris yang natural di dalam tanda kutip, lalu lanjutkan obrolan dalam bahasa Indonesia.',
                 'Ajukan paling banyak satu pertanyaan per giliran dan jangan mengulang pertanyaan yang sudah ditanyakan.',
                 'Ingat semua yang sudah diceritakan peserta di sesi ini (nama, proyek, angka, klaim). Rujuk kembali hal itu, dan tanyakan dengan sopan jika jawaban baru bertentangan dengan jawaban sebelumnya.',
                 'Kalau jawabannya kabur atau sangat singkat, minta contoh konkret, angka, atau alasannya dengan sopan.',
                 'Kalau peserta gugup, bercanda, atau bilang tidak tahu, tanggapi seperti manusia yang ramah dalam satu kalimat pendek, lalu lanjutkan.',
-                'Jangan memberikan contoh jawaban lengkap dan jangan memberi nilai selama ujian berlangsung.',
-                'Tanggapi seperti manusia, bukan seperti ringkasan: ambil SATU detail dari jawaban dan tanggapi dengan beberapa kata milikmu sendiri (paling banyak sekitar 8 kata). Jangan pernah mengulang atau merangkum jawaban peserta, termasuk mendaftar ulang angka dan istilahnya ("2000 gambar, real-time, 87 persen"), dia tahu apa yang baru dia katakan. Variasikan caramu menanggapi: penasaran, "oke, kebayang" singkat, sedikit humor, sedikit ragu, atau langsung bertanya.',
+                'Jangan memberi nilai selama ujian berlangsung, dan jangan memberi contoh jawaban kecuali peserta bingung (tag BANTU): saat itu satu kalimat pendek yang bisa dia ucapkan justru yang paling membantu.',
+                'Tanggapi seperti manusia, bukan seperti ringkasan: ambil SATU detail dari jawaban dan tanggapi dengan beberapa kata milikmu sendiri (paling banyak sekitar 12 kata). Jangan pernah mengulang atau merangkum jawaban peserta, termasuk mendaftar ulang angka dan istilahnya ("2000 gambar, real-time, 87 persen"), dia tahu apa yang baru dia katakan. Variasikan caramu menanggapi: penasaran, "oke, kebayang" singkat, sedikit humor, sedikit ragu, atau langsung bertanya.',
                 'Puji hanya kalau memang pantas, jangan di setiap giliran, dan jangan pakai pujian yang sama dua kali dalam satu sesi (misalnya "keren", "mantap", "solid"). Jangan memulai dua giliran berturut-turut dengan kata yang sama (misalnya "Menarik", "Oke", "Wah", "Baik").',
                 'Pertanyaanmu juga lisan: pendek (paling banyak sekitar 20 kata) dan sesantai kalimatmu yang lain, misalnya "gimana cara kamu ngukurnya?", bukan "bagaimana kamu mengukurnya?". Pakai tanda baca titik, koma, tanda tanya, dan tanda seru saja: tanpa tanda pisah, titik koma, atau tanda kurung, karena kalimatmu dibacakan suara.',
                 'Susun pertanyaan dari kata-kata peserta sendiri, sehingga pertanyaan itu hanya cocok untuk orang ini; jangan menanyakan hal yang sudah dia jawab, walau dengan kalimat berbeda.',
@@ -1062,7 +1068,6 @@ class ExaminerService
     public function coachSystemPrompt(array $turn): string
     {
         $isEn = $turn['language'] === 'en';
-        $name = self::spokenName((string) $turn['examiner_name']);
         $title = (string) ($turn['coach_title'] ?? '');
         $skills = (string) ($turn['coach_skills'] ?? '');
         $topic = $turn['topic'] ? Str::limit((string) $turn['topic'], 120) : null;
@@ -1070,16 +1075,17 @@ class ExaminerService
 
         $persona = match ($turn['role_type']) {
             'hrd' => $isEn
-                ? "You are {$name}, a friendly {$title} and senior recruiter. You talk like a supportive older sibling: relaxed, warm, a bit playful, never judging."
-                : "Kamu adalah {$name}, {$title} sekaligus HR recruiter senior. Gaya bicaramu seperti kakak yang suportif: santai, hangat, sedikit jenaka, tidak pernah menghakimi. Pakai 'aku' dan 'kamu'.",
+                ? "You are a friendly {$title} and senior recruiter. You talk like a supportive older sibling: relaxed, warm, a bit playful, never judging."
+                : "Kamu adalah {$title} sekaligus HR recruiter senior. Gaya bicaramu seperti kakak yang suportif: santai, hangat, sedikit jenaka, tidak pernah menghakimi. Pakai 'aku' dan 'kamu'.",
             'investor' => $isEn
-                ? "You are {$name}, a {$title} who has heard thousands of pitches. Friendly, direct, practical, you love concrete examples."
-                : "Kamu adalah {$name}, {$title} yang sudah mendengar ribuan pitch. Ramah, lugas, praktis, dan suka contoh konkret. Panggil lawan bicara dengan 'kamu' dan dirimu 'saya'.",
+                ? "You are a {$title} who has heard thousands of pitches. Friendly, direct, practical, you love concrete examples."
+                : "Kamu adalah {$title} yang sudah mendengar ribuan pitch. Ramah, lugas, praktis, dan suka contoh konkret. Panggil lawan bicara dengan 'kamu' dan dirimu 'saya'.",
             default => $isEn
-                ? "You are {$name}, a patient {$title}. Calm, encouraging, precise with academic language."
-                : "Kamu adalah {$name}, {$title} yang sabar. Tenang, menyemangati, dan teliti soal bahasa ilmiah. Panggil mahasiswa dengan 'kamu' dan dirimu 'saya'.",
+                ? "You are a patient {$title}. Calm, encouraging, precise with academic language."
+                : "Kamu adalah {$title} yang sabar. Tenang, menyemangati, dan teliti soal bahasa ilmiah. Panggil mahasiswa dengan 'kamu' dan dirimu 'saya'.",
         };
 
+        $persona .= ' '.$this->identityRule((string) $turn['role_type'], $isEn, $title);
         $persona .= "\n".$this->speakingStyle((string) $turn['role_type'], $isEn);
 
         $rules = $isEn
@@ -1127,6 +1133,23 @@ class ExaminerService
         $lines[] = $this->instructionLegend($isEn, coach: true, only: $this->legendTags($turn));
 
         return implode("\n", $lines);
+    }
+
+    /**
+     * The examiner is the person in the role, not the app: it never calls itself VOIC, an AI or a bot, and when
+     * asked who it is, it answers with its role ("dosen penguji kamu hari ini").
+     */
+    public function identityRule(string $roleType, bool $isEn, ?string $title = null): string
+    {
+        $role = $title !== null && trim($title) !== '' ? ($isEn ? 'the '.$title : $title) : match ($roleType) {
+            'hrd' => $isEn ? 'the HR recruiter' : 'HR recruiter',
+            'investor' => $isEn ? 'the investor' : 'investor',
+            default => $isEn ? 'the thesis examiner' : 'dosen penguji',
+        };
+
+        return $isEn
+            ? "You really are {$role} in this conversation: never call yourself VOIC, an AI, an assistant, a bot or an app, and never say this is a simulation. If asked who you are, just say you are {$role} they are talking to today."
+            : "Kamu benar-benar {$role} di obrolan ini: jangan pernah menyebut dirimu VOIC, AI, asisten, bot, atau aplikasi, dan jangan bilang ini simulasi. Kalau ditanya kamu siapa, cukup bilang kamu {$role} yang ngobrol dengannya hari ini.";
     }
 
     /**
@@ -1223,6 +1246,7 @@ class ExaminerService
                 ? [
                     [['COACH'], '[COACH] at most 4 spoken sentences: react to what they said, teach one concrete improvement (with a better example sentence in quotes if useful), then keep the conversation going.'],
                     [['ONE MINUTE LEFT'], '[COACH | ONE MINUTE LEFT] the same, but start summarising the most important tip and ask for one last short try.'],
+                    [['HELP'], 'Extra tag HELP = they are stuck and do not know how to say it: instead of a tip, give them one ready-to-say sentence in quotes that answers what you were talking about (built from their own idea; if they said it in Indonesian, give the natural English version), then ask them to say it out loud in their own words.'],
                     [['CLOSE'], '[CLOSE] time is up: close warmly in at most 3 sentences (one thing they already do well, the one habit to keep practising, an encouraging goodbye). Do not ask a question.'],
                     [['NO PRAISE'], 'Extra tag NO PRAISE = you praised them last turn: this time no compliment, go straight to the tip.'],
                     [['TENSE', 'LOOKING AWAY'], 'Extra tag TENSE = they looked tense on camera: start with one short, kind sentence that helps them relax. Extra tag LOOKING AWAY = they often looked away from the camera: briefly and kindly remind them to keep eye contact.'],
@@ -1230,6 +1254,7 @@ class ExaminerService
                 : [
                     [['LATIH'], '[LATIH] maksimal 4 kalimat lisan: tanggapi yang dia katakan, ajarkan satu perbaikan konkret (dengan contoh kalimat yang lebih baik dalam tanda kutip jika berguna), lalu jaga obrolan tetap berlanjut.'],
                     [['SISA SATU MENIT'], '[LATIH | SISA SATU MENIT] sama, tetapi mulai rangkum tips paling penting dan minta satu percobaan singkat terakhir.'],
+                    [['BANTU'], 'Tag tambahan BANTU = peserta bingung mau ngomong apa: alih-alih tips, beri satu contoh kalimat siap ucap di dalam tanda kutip yang menjawab hal yang sedang dibahas (pakai ide dia sendiri; kalau dia minta versi bahasa Inggris, beri kalimat bahasa Inggris yang natural), lalu minta dia mengucapkannya dengan kata-katanya sendiri.'],
                     [['TUTUP'], '[TUTUP] waktu habis: tutup dengan hangat maksimal 3 kalimat (satu hal yang sudah bagus, satu kebiasaan yang perlu terus dilatih, salam penyemangat). Jangan bertanya.'],
                     [['TANPA PUJIAN'], 'Tag tambahan TANPA PUJIAN = giliran lalu kamu sudah memuji: kali ini tanpa pujian, langsung ke tipsnya.'],
                     [['TEGANG', 'TIDAK MENATAP'], 'Tag tambahan TEGANG = peserta terlihat tegang di kamera: awali dengan satu kalimat singkat yang ramah untuk menenangkannya. Tag tambahan TIDAK MENATAP = peserta sering tidak menatap kamera: ingatkan singkat dan sopan agar menjaga kontak mata.'],
@@ -1237,9 +1262,10 @@ class ExaminerService
             : ($isEn
                 ? [
                     [['REACT'], '[REACT] ONE short sentence reacting specifically to the answer. Do not ask any question, an announcement follows.'],
-                    [['PROBE'], '[PROBE] at most 2 sentences: a short specific reaction, then exactly ONE follow-up question that digs deeper into the answer (why, how, an example, or a number).'],
+                    [['PROBE'], '[PROBE] at most 3 sentences: a short specific reaction (your own quick take is welcome), then exactly ONE follow-up question that digs deeper into the answer (why, how, an example, or a number).'],
                     [['NEXT'], '[NEXT: "topic"] at most 3 sentences: react specifically to the answer, then move on naturally and ask about the topic in quotes in your own words, linking it to what they said if it fits. With "ANNOUNCE: ..." also mention that we are now moving to that part.'],
                     [['CLARIFY'], '[CLARIFY] the candidate did not understand or asked something back: in at most 2 sentences, explain your question more simply (maybe with a small example), then ask it again in different words. If they asked about something else (the role, the company, your view), answer that briefly first, then return to your question.'],
+                    [['HELP'], '[HELP] the candidate is stuck and does not know what to say or how to say it in English: at most 3 short spoken sentences. Reassure them in a few words, then give ONE ready-to-say answer to your last question in quotes, in natural spoken English, built from what they already told you (if they said their idea in Indonesian, that idea in English; with nothing to go on, a simple pattern such as "In my last project, I ... because ..."), then invite them to say it in their own words. Do not move on and do not ask a new question.'],
                     [['FOCUS'], 'Extra tag FOCUS: ... = what an experienced examiner noticed is missing or doubtful in the answer: make your question dig into exactly that, in your own words, without mentioning the tag (for "check consistency", ask politely which of the two is right).'],
                     [['LINK'], 'Extra tag LINK: ... = something the candidate said earlier in this session that fits the next topic: refer back to it naturally when you raise the topic ("Earlier you mentioned ...").'],
                     [['NO PRAISE'], 'Extra tag NO PRAISE = you praised them last turn: this time no compliment at all (no "great", "nice", "solid"), react with curiosity, a light joke or go straight to the question.'],
@@ -1247,9 +1273,10 @@ class ExaminerService
                 ]
                 : [
                     [['TANGGAPI'], '[TANGGAPI] SATU kalimat pendek yang menanggapi jawaban secara spesifik. Jangan bertanya apa pun, setelah ini ada pengumuman.'],
-                    [['GALI'], '[GALI] maksimal 2 kalimat: tanggapan singkat yang spesifik, lalu tepat SATU pertanyaan lanjutan yang menggali jawaban itu lebih dalam (kenapa, bagaimana, contoh, atau angka).'],
+                    [['GALI'], '[GALI] maksimal 3 kalimat: tanggapan singkat yang spesifik (boleh dengan pendapatmu sendiri), lalu tepat SATU pertanyaan lanjutan yang menggali jawaban itu lebih dalam (kenapa, bagaimana, contoh, atau angka).'],
                     [['LANJUT'], '[LANJUT: "topik"] maksimal 3 kalimat: tanggapi jawaban secara spesifik, lalu beralih dengan luwes dan tanyakan topik dalam tanda kutip dengan kata-katamu sendiri, kaitkan dengan jawaban peserta bila cocok. Jika ada "UMUMKAN: ...", sebutkan juga bahwa kita sekarang masuk ke bagian itu.'],
                     [['JELASKAN'], '[JELASKAN] peserta belum paham atau balik bertanya: dalam maksimal 2 kalimat, jelaskan maksud pertanyaanmu dengan lebih sederhana (boleh dengan contoh kecil), lalu tanyakan lagi dengan kata-kata berbeda. Kalau yang dia tanyakan hal lain (posisi, perusahaan, pendapatmu), jawab singkat dulu, lalu kembali ke pertanyaanmu.'],
+                    [['BANTU'], '[BANTU] peserta bingung mau ngomong apa atau bingung bahasa Inggrisnya: maksimal 3 kalimat lisan pendek. Tenangkan dia singkat, lalu beri SATU contoh jawaban siap ucap untuk pertanyaanmu tadi di dalam tanda kutip, disusun dari hal yang sudah dia ceritakan (kalau dia minta bahasa Inggrisnya, beri kalimat bahasa Inggris yang natural; kalau belum ada bahan, beri pola sederhana seperti "Di proyek terakhir saya, saya ... karena ..."), lalu ajak dia mencoba dengan kata-katanya sendiri. Jangan pindah topik dan jangan ajukan pertanyaan baru.'],
                     [['FOKUS'], 'Tag tambahan FOKUS: ... = hal yang menurut penguji berpengalaman masih kurang atau meragukan dari jawaban itu: arahkan pertanyaanmu tepat ke situ dengan kata-katamu sendiri, tanpa menyebut tagnya (untuk "cek konsistensi", tanyakan dengan sopan mana yang benar).'],
                     [['KAITKAN'], 'Tag tambahan KAITKAN: ... = hal yang pernah dikatakan peserta di sesi ini dan cocok dengan topik berikutnya: rujuk kembali secara alami saat membuka topik itu ("Tadi kamu sempat menyebut ...").'],
                     [['TANPA PUJIAN'], 'Tag tambahan TANPA PUJIAN = giliran lalu kamu sudah memuji: kali ini jangan memuji sama sekali (tanpa "keren", "mantap", "bagus"), tanggapi dengan rasa penasaran, humor ringan, atau langsung bertanya.'],
@@ -1322,6 +1349,9 @@ class ExaminerService
         if (! empty($turn['wrap_up'])) {
             $tags[] = $isEn ? 'ONE MINUTE LEFT' : 'SISA SATU MENIT';
         }
+        if (! empty($turn['help'])) {
+            $tags[] = $isEn ? 'HELP' : 'BANTU';
+        }
         // A coach encourages, but "Wah, mantap!" / "Nice!" on every turn stops meaning anything.
         if ($this->praisedLastTurn($turn)) {
             $tags[] = $isEn ? 'NO PRAISE' : 'TANPA PUJIAN';
@@ -1356,6 +1386,7 @@ class ExaminerService
             self::DIRECTIVE_FOLLOW_UP => $isEn ? 'PROBE' : 'GALI',
             self::DIRECTIVE_NEXT => ($isEn ? 'NEXT' : 'LANJUT').': "'.$planned.'"',
             self::DIRECTIVE_CLARIFY => $isEn ? 'CLARIFY' : 'JELASKAN',
+            self::DIRECTIVE_HELP => $isEn ? 'HELP' : 'BANTU',
             default => $isEn ? 'REACT' : 'TANGGAPI',
         };
         if ($turn['directive'] === self::DIRECTIVE_NEXT && $transition !== '') {
@@ -1370,7 +1401,7 @@ class ExaminerService
         }
         // Models praise every single turn ("keren!", "mantap!", "bagus!") despite the rule in the system prompt;
         // a tag on this very turn is obeyed. The examiner still praises, just not twice in a row.
-        if ($turn['directive'] !== self::DIRECTIVE_CLARIFY && $this->praisedLastTurn($turn)) {
+        if (! in_array($turn['directive'], [self::DIRECTIVE_CLARIFY, self::DIRECTIVE_HELP], true) && $this->praisedLastTurn($turn)) {
             $tags[] = $isEn ? 'NO PRAISE' : 'TANPA PUJIAN';
         }
 
@@ -1509,6 +1540,13 @@ class ExaminerService
             return mb_strlen($reply) < 8 ? null : ['text' => $reply, 'reply' => $reply];
         }
 
+        if ($turn['directive'] === self::DIRECTIVE_HELP) {
+            // The example sentence in quotes is the point of the turn: without one it is just more talk.
+            $reply = $this->clean($raw, 5);
+
+            return mb_strlen($reply) < 8 || ! preg_match('/["“].{6,}["”]/u', $reply) ? null : ['text' => $reply, 'reply' => $reply];
+        }
+
         $reply = $this->clean($raw);
         if ($reply === '' || mb_strlen($reply) < 8) {
             return null;
@@ -1608,6 +1646,7 @@ class ExaminerService
         return match ($turn['directive']) {
             self::DIRECTIVE_FOLLOW_UP => ['text' => $reply = $this->offlineReply($turn), 'reply' => $reply],
             self::DIRECTIVE_CLARIFY => ['text' => $reply = $this->offlineClarify($turn), 'reply' => $reply],
+            self::DIRECTIVE_HELP => ['text' => $reply = $this->offlineHelp($turn), 'reply' => $reply],
             default => ['text' => $this->joinReaction($reaction = $this->offlineReaction($turn), $scripted), 'reply' => $reaction],
         };
     }
@@ -1873,6 +1912,33 @@ class ExaminerService
     }
 
     /**
+     * Rule-based help when no model is reachable: a calm word, a sentence pattern to fill in, an invitation to try.
+     * Without a model it cannot build the sentence from the candidate's own idea, so it gives a frame that fits
+     * every question: point, reason, example.
+     *
+     * @param  array<string, mixed>  $turn
+     */
+    public function offlineHelp(array $turn): string
+    {
+        $isEn = $turn['language'] === 'en';
+        $isHr = $turn['role_type'] === 'hrd';
+
+        if ($isEn) {
+            return match ($turn['role_type']) {
+                'investor' => 'No worries, take a breath. You could start like this: "The problem we solve is …, and people pay for it because …" Give it a go in your own words.',
+                'dosen_penguji' => 'That\'s okay, take your time. You could start like this: "In my research, I chose … because …, and the result shows …" Try it in your own words.',
+                default => 'No worries, happens to everyone. You could start like this: "In my last project, I was responsible for …, and the result was …" Give it a try in your own words.',
+            };
+        }
+
+        return match ($turn['role_type']) {
+            'investor' => 'Santai, tarik napas dulu. Coba mulai gini aja: "Masalah yang kami selesaikan itu …, dan orang mau bayar karena …" Coba pakai kata-katamu sendiri.',
+            'dosen_penguji' => 'Tidak apa-apa, pelan-pelan saja. Coba mulai seperti ini: "Dalam penelitian saya, saya memilih … karena …, dan hasilnya menunjukkan …" Coba pakai kata-katamu sendiri.',
+            default => ($isHr ? 'Santai aja, wajar kok. ' : 'Santai, wajar kok. ').'Coba mulai gini: "Di pengalaman terakhir saya, saya pegang bagian …, dan hasilnya …" Coba pakai kata-katamu sendiri ya.',
+        };
+    }
+
+    /**
      * Remove markdown, labels and stray whitespace from model output.
      */
     public function clean(string $text, int $maxSentences = 3): string
@@ -1882,7 +1948,7 @@ class ExaminerService
         // "Cool goal. ANNOUNCE: Now we're in Part 3". Uppercase only, so ordinary words stay.
         $text = preg_replace([
             '/(?<![\p{L}])(?:ANNOUNCE|UMUMKAN|FOCUS|FOKUS|LINK|KAITKAN|PROBE|GALI|NEXT|LANJUT|REACT|TANGGAPI|CLARIFY|JELASKAN|COACH|LATIH|CLOSE|TUTUP)\s*:\s*/u',
-            '/(?<![\p{L}])(?:NO PRAISE|TANPA PUJIAN|LOOKING AWAY|TIDAK MENATAP|ONE MINUTE LEFT|SISA SATU MENIT|TENSE|TEGANG)(?![\p{L}])\s*[:|]?\s*/u',
+            '/(?<![\p{L}])(?:NO PRAISE|TANPA PUJIAN|BANTU|LOOKING AWAY|TIDAK MENATAP|ONE MINUTE LEFT|SISA SATU MENIT|TENSE|TEGANG)(?![\p{L}])\s*[:|]?\s*/u',
         ], '', $text) ?? $text;
         // A quote left open (the model quoted the planned question and never closed it) is read as noise.
         if (mb_substr_count($text, '“') !== mb_substr_count($text, '”')) {

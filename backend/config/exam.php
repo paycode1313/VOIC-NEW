@@ -134,8 +134,8 @@ return [
             'coach' => [
                 'title' => ['id' => 'Coach Wawancara', 'en' => 'Interview Coach'],
                 'opening' => [
-                    'id' => 'Halo, aku VOIC Interview! Sepuluh menit ke depan kita ngobrol santai ya, ini bukan tes kok. Aku bantu kamu latihan cara ngomong dan milih kata yang pas waktu wawancara. Cerita dulu dong, kamu lagi siap-siap wawancara buat posisi apa, dan bagian mana yang paling bikin deg-degan?',
-                    'en' => "Hi, I'm VOIC Interview! For the next ten minutes we'll just chat, this isn't a test. I'll help you practise how to speak and which words to use in interviews. Tell me first, what role are you preparing for, and which part makes you most nervous?",
+                    'id' => 'Halo, aku HR yang bakal nemenin kamu latihan sepuluh menit ke depan. Kita ngobrol santai ya, ini bukan tes kok. Aku bantu kamu latihan cara ngomong dan milih kata yang pas waktu wawancara. Cerita dulu dong, kamu lagi siap-siap wawancara buat posisi apa, dan bagian mana yang paling bikin deg-degan?',
+                    'en' => "Hi, I'm the HR recruiter you'll be practising with for the next ten minutes. We'll just chat, this isn't a test. I'll help you practise how to speak and which words to use in interviews. Tell me first, what role are you preparing for, and which part makes you most nervous?",
                 ],
                 'skills' => [
                     'id' => 'memperkenalkan diri dengan menarik, menjawab dengan pola STAR (situasi, tugas, aksi, hasil), memilih kata yang profesional tapi tetap natural, mengurangi kata pengisi seperti eh dan ehm, serta menjawab pertanyaan sulit seperti kelemahan, alasan resign, dan gaji',
@@ -272,8 +272,8 @@ return [
             'coach' => [
                 'title' => ['id' => 'Dosen Pembimbing', 'en' => 'Thesis Mentor'],
                 'opening' => [
-                    'id' => 'Halo, aku VOIC Sidang. Sepuluh menit ini anggap aja kita lagi bimbingan, bukan ujian, jadi santai ya. Kita latihan cara kamu jelasin penelitianmu biar runtut dan meyakinkan. Coba ceritain dulu, penelitianmu tentang apa, terus pertanyaan penguji yang paling bikin kamu deg-degan yang kayak gimana?',
-                    'en' => 'Hello, I am VOIC Sidang. Think of these ten minutes as a supervision session before your defense, not an exam. We will practise explaining your research clearly and convincingly. First, what is your research about, and which examiner questions worry you most?',
+                    'id' => 'Halo, saya dosen yang bakal nemenin kamu latihan sidang. Sepuluh menit ini anggap aja kita lagi bimbingan, bukan ujian, jadi santai ya. Kita latihan cara kamu jelasin penelitianmu biar runtut dan meyakinkan. Coba ceritain dulu, penelitianmu tentang apa, terus pertanyaan penguji yang paling bikin kamu deg-degan yang kayak gimana?',
+                    'en' => 'Hi, I am the lecturer helping you get ready for your defense. Think of these ten minutes as a relaxed supervision chat, not an exam. We will practise explaining your research clearly and convincingly. First, what is your research about, and which examiner questions worry you most?',
                 ],
                 'skills' => [
                     'id' => 'menjelaskan latar belakang, rumusan masalah, dan metode secara runtut, memakai istilah ilmiah yang tepat tanpa bertele-tele, menjawab kritik penguji dengan tenang, serta mengakui keterbatasan penelitian dengan elegan',
@@ -395,8 +395,8 @@ return [
             'coach' => [
                 'title' => ['id' => 'Mentor Startup', 'en' => 'Startup Mentor'],
                 'opening' => [
-                    'id' => 'Halo, aku VOIC Bisnis. Sepuluh menit ini kita ngobrol santai aja, anggap mentoring sebelum demo day, bukan penilaian. Aku bantu kamu cerita soal startup-mu dengan cara yang bikin investor melek. Coba ceritain dulu startup-mu dalam satu-dua kalimat, terus bagian pitch mana yang paling susah buat kamu?',
-                    'en' => 'Hi, I am VOIC Bisnis. These ten minutes are a relaxed mentoring chat before demo day, not an evaluation. I will help you tell your startup story in a way investors care about. Describe your startup in one or two sentences, and tell me which part of the pitch is hardest for you.',
+                    'id' => 'Halo, aku investor yang bakal nemenin kamu latihan pitching. Sepuluh menit ini kita ngobrol santai aja, anggap mentoring sebelum demo day, bukan penilaian. Aku bantu kamu cerita soal startup-mu dengan cara yang bikin investor melek. Coba ceritain dulu startup-mu dalam satu-dua kalimat, terus bagian pitch mana yang paling susah buat kamu?',
+                    'en' => 'Hi, I am the investor helping you practise your pitch. These ten minutes are a relaxed mentoring chat before demo day, not an evaluation. I will help you tell your startup story in a way investors care about. Describe your startup in one or two sentences, and tell me which part of the pitch is hardest for you.',
                 ],
                 'skills' => [
                     'id' => 'membuka pitch dengan masalah yang kuat, menjelaskan solusi dengan bahasa sederhana, menyebut angka traksi dan unit economics, menjawab pertanyaan investor dengan lugas, serta menutup dengan permintaan pendanaan yang jelas',

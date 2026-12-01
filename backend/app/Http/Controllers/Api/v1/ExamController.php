@@ -120,8 +120,9 @@ class ExamController extends Controller
         $this->authorizeOwner($request, $practiceSession);
 
         $validated = $request->validate([
-            'answer' => ['nullable', 'string', 'max:5000', 'required_without_all:audio,time_up'],
+            'answer' => ['nullable', 'string', 'max:5000', 'required_without_all:audio,time_up,help'],
             'time_up' => ['nullable', 'boolean'],
+            'help' => ['nullable', 'boolean'],
             'audio' => ['nullable', 'file', 'max:20480'],
             'duration_seconds' => ['required', 'integer', 'min:0', 'max:900'],
             'timestamp_seconds' => ['nullable', 'integer', 'min:0'],
@@ -160,6 +161,7 @@ class ExamController extends Controller
             $validated['facial'] ?? null,
             (int) ($validated['timestamp_seconds'] ?? 0),
             timeUp: (bool) ($validated['time_up'] ?? false),
+            help: (bool) ($validated['help'] ?? false),
         );
 
         if ($transcript !== null && $request->hasFile('audio')) {

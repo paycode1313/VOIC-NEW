@@ -284,7 +284,10 @@ class ExaminerSpeakingStyleTest extends TestCase
         $this->assertSame('Kak Nadia', ExaminerService::spokenName('Kak Nadia'));
         $this->assertSame('Prof. Hendra', ExaminerService::spokenName('Prof. Hendra'));
 
+        // The examiner speaks as the person in its role, never as the app.
         $prompt = app(ExaminerService::class)->systemPrompt($this->turn('investor', 'VOIC-BISNIS'));
-        $this->assertStringStartsWith('Kamu adalah VOIC Bisnis,', $prompt);
+        $this->assertStringStartsWith('Kamu adalah investor muda', $prompt);
+        $this->assertStringNotContainsString('VOIC Bisnis', $prompt);
+        $this->assertStringContainsString('jangan pernah menyebut dirimu VOIC, AI', $prompt);
     }
 }

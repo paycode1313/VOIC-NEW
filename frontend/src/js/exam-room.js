@@ -700,13 +700,25 @@ export default function examRoom(config) {
 
         // ----- Submitting & streaming the examiner reply ------------------
 
-        async submitAnswer() {
+        // "Bingung? Bantu aku ngomong": whatever was said so far goes along (an idea in Indonesian comes back
+        // as an English sentence), and the examiner answers with a sentence to say instead of the next question.
+        askHelp() {
+            if (this.status !== 'listening') return;
+            this.submitAnswer(true);
+        },
+
+        helpText() {
+            return this.t('Bantu aku dong, aku bingung mau ngomong apa.', 'Help me, I am not sure how to say it.');
+        },
+
+        async submitAnswer(help = false) {
             if (!this.isListening) return;
             this.clearCountdown();
             const durationSeconds = Math.min(900, Math.round((Date.now() - (this.answerStartedAt || Date.now())) / 1000));
             const form = new FormData();
             form.append('duration_seconds', durationSeconds);
             form.append('timestamp_seconds', Math.round((Date.now() - this.sessionStartedAt) / 1000));
+            if (help) form.append('help', '1');
             const facial = this.facialSummary();
             if (facial) Object.entries(facial).forEach(([key, value]) => form.append(`facial[${key}]`, value));
 
@@ -716,13 +728,20 @@ export default function examRoom(config) {
                 this.status = 'thinking';
                 const blob = await this.stopRecording();
                 if (!blob || blob.size < 2000 || !this.vad.speaking) {
-                    // Nothing was said: keep listening instead of sending silence.
-                    this.hint = this.noVoiceHint();
-                    return wasLongTurn ? this.startLongTurn() : this.startListening();
+                    if (help) {
+                        pendingText = this.helpText();
+                        form.append('answer', pendingText);
+                        this.pushUser(pendingText);
+                    } else {
+                        // Nothing was said: keep listening instead of sending silence.
+                        this.hint = this.noVoiceHint();
+                        return wasLongTurn ? this.startLongTurn() : this.startListening();
+                    }
+                } else {
+                    form.append('audio', blob, 'answer.webm');
                 }
-                form.append('audio', blob, 'answer.webm');
             } else {
-                pendingText = (this.typingMode ? this.typed : this.liveAnswer).trim();
+                pendingText = (this.typingMode ? this.typed : this.liveAnswer).trim() || (help ? this.helpText() : '');
                 this.stopListening();
                 if (!pendingText) {
                     if (!this.typingMode) this.hint = this.noVoiceHint();

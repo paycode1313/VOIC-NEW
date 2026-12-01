@@ -71,7 +71,8 @@ class ExamFlowTest extends TestCase
 
         $opening = $session->messages()->first();
         $this->assertSame('ai', $opening->sender);
-        $this->assertStringContainsString('VOIC Interview', $opening->message);
+        $this->assertStringContainsString('aku HR yang bakal ngobrol sama kamu', $opening->message);
+        $this->assertStringNotContainsString('VOIC', $opening->message);
         $this->assertStringContainsString('kenalan dulu', $opening->message);
 
         $this->get(route('exam.room', $session))->assertOk()->assertSee('Gabung sekarang')->assertSee('Akhiri');
@@ -844,7 +845,7 @@ class ExamFlowTest extends TestCase
 
         $messages = $fromSession[0]['messages'];
         $this->assertSame('system', $messages[0]['role']);
-        $this->assertStringContainsString('VOIC Sidang', $messages[0]['content']);
+        $this->assertStringContainsString('Kamu adalah dosen penguji utama', $messages[0]['content']);
         // History ends with the examiner question being answered, exactly like at inference time.
         $this->assertSame('assistant', $messages[count($messages) - 3]['role']);
         // The answer comes first (as in the next turn's history), the task for this turn at the very end.
@@ -935,7 +936,7 @@ class ExamFlowTest extends TestCase
         $this->getJson(route('exam.opening', [$session, 0]))->assertOk()
             ->assertJsonPath('audio_url', fn ($url) => str_starts_with($url, 'data:audio/mpeg'));
         Http::assertSent(fn ($request) => str_contains($request->url(), 'api.elevenlabs.io')
-            && str_starts_with($request['text'], 'Halo, aku VOIC Interview'));
+            && str_starts_with($request['text'], 'Halo, aku HR'));
 
         $this->postJson(route('exam.answer', $session), $answer)->assertOk();
         Http::assertSent(fn ($request) => str_contains($request->url(), '/text-to-speech/voice-ghufron')
@@ -1061,7 +1062,7 @@ class ExamFlowTest extends TestCase
         // The session start already let the model read the persona, the rules and the opening line.
         $prime = $sent[0]['prime'];
         $this->assertSame(['system', 'assistant', 'user'], array_column($prime, 'role'));
-        $this->assertStringContainsString('VOIC Interview', $prime[0]['content']);
+        $this->assertStringContainsString('Kamu HR recruiter yang ceria', $prime[0]['content']);
 
         $turns = array_values(array_filter(array_column($sent, 'turn')));
         $this->assertCount(4, $turns);
@@ -1096,13 +1097,13 @@ class ExamFlowTest extends TestCase
         $session = PracticeSession::latest('id')->firstOrFail();
 
         $this->assertSame('Universitas Brawijaya', $session->feedback_notes['campus']);
-        $this->assertStringStartsWith('Halo Rifai dari Universitas Brawijaya, aku VOIC Interview', $session->messages()->first()->message);
+        $this->assertStringStartsWith('Halo Rifai dari Universitas Brawijaya, aku HR', $session->messages()->first()->message);
 
         // The coach greets the same way.
         $this->post(route('exam.start', 'sidang'), [
             'guest_name' => 'Rifai', 'campus' => 'Universitas Brawijaya', 'session_type' => 'coach', 'language' => 'id', 'consent' => '1',
         ])->assertRedirect();
-        $this->assertStringStartsWith('Halo Rifai dari Universitas Brawijaya, aku VOIC Sidang.', PracticeSession::latest('id')->firstOrFail()->messages()->first()->message);
+        $this->assertStringStartsWith('Halo Rifai dari Universitas Brawijaya, saya dosen', PracticeSession::latest('id')->firstOrFail()->messages()->first()->message);
 
         // The examiner model knows who it is talking to (system prompt).
         $prompt = app(ExaminerService::class)->systemPrompt([
@@ -1117,7 +1118,7 @@ class ExamFlowTest extends TestCase
             'guest_name' => 'Rina', 'campus' => 'Fresh Graduate', 'session_type' => 'exam', 'language' => 'id', 'parts' => [1], 'consent' => '1',
         ])->assertRedirect();
         $session = PracticeSession::latest('id')->firstOrFail();
-        $this->assertStringStartsWith('Halo Rina, aku VOIC Interview', $session->messages()->first()->message);
+        $this->assertStringStartsWith('Halo Rina, aku HR yang', $session->messages()->first()->message);
         $prompt = app(ExaminerService::class)->systemPrompt([
             'mode' => 'wawancara', 'role_type' => 'hrd', 'examiner_name' => 'VOIC-INTERVIEW', 'language' => 'id', 'topic' => null,
             'context_material' => null, 'candidate' => app(ExamFlowService::class)->candidate($session),
@@ -1128,11 +1129,11 @@ class ExamFlowTest extends TestCase
         $this->post(route('exam.start', 'sidang'), [
             'guest_name' => 'Rina', 'campus' => 'Mahasiswa', 'session_type' => 'coach', 'language' => 'id', 'consent' => '1',
         ])->assertRedirect();
-        $this->assertStringStartsWith('Halo Rina, aku VOIC Sidang.', PracticeSession::latest('id')->firstOrFail()->messages()->first()->message);
+        $this->assertStringStartsWith('Halo Rina, saya dosen', PracticeSession::latest('id')->firstOrFail()->messages()->first()->message);
 
         // Without a name the greeting stays generic.
         $this->post(route('exam.start', 'wawancara'), ['session_type' => 'exam', 'language' => 'id', 'parts' => [1], 'consent' => '1'])->assertRedirect();
-        $this->assertStringStartsWith('Halo, aku VOIC Interview', PracticeSession::latest('id')->firstOrFail()->messages()->first()->message);
+        $this->assertStringStartsWith('Halo, aku HR yang', PracticeSession::latest('id')->firstOrFail()->messages()->first()->message);
     }
 
     public function test_room_gets_instant_reactions_in_the_examiners_voice_and_caches_them(): void
