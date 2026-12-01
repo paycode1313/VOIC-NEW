@@ -63,16 +63,13 @@ class UserStudyTest extends TestCase
         $this->assertNull(StudyAttempt::sole()->practice_session_id);
     }
 
-    public function test_invitation_link_remembers_the_code_and_opens_the_scored_exam(): void
+    public function test_invitation_link_remembers_the_code(): void
     {
-        $this->get(route('exam.setup', 'sidang'))->assertViewHas('sessionType', ExamFlowService::TYPE_COACH);
-
         $this->get(route('exam.index', ['kode' => 'p07']))->assertOk();
         $this->assertSame('P07', session('study_code'));
 
-        $this->get(route('exam.setup', 'sidang'))->assertViewHas('sessionType', ExamFlowService::TYPE_EXAM)->assertSee('value="P07"', false);
-        // Coaching stays reachable on purpose.
-        $this->get(route('exam.setup', ['sidang', 'type' => 'coach']))->assertViewHas('sessionType', ExamFlowService::TYPE_COACH);
+        // Participants get the same call as everyone (the web app has no mock exam any more), with their code filled in.
+        $this->get(route('exam.setup', 'sidang'))->assertSee('value="P07"', false)->assertSee('name="session_type" value="coach"', false);
     }
 
     public function test_study_links_list_one_invitation_per_code_with_progress(): void

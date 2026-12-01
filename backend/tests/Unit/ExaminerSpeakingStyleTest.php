@@ -63,6 +63,10 @@ class ExaminerSpeakingStyleTest extends TestCase
             $this->assertStringContainsString('Never be rude', $examiner->speakingStyle($role, true));
             $this->assertStringContainsString('"praktik" (bukan praktek)', $examiner->speakingStyle($role, false));
         }
+        // Everyone mixes Indonesian and English like people in Jakarta; the thesis examiner a little less.
+        $this->assertStringContainsString('ala anak Jaksel', $examiner->speakingStyle('hrd', false));
+        $this->assertStringContainsString('kayak dosen muda di Jakarta', $examiner->speakingStyle('dosen_penguji', false));
+        $this->assertStringContainsString('"sih", "dong"', $examiner->speakingStyle('investor', true));
         // An unknown role talks like the thesis examiner instead of failing.
         $this->assertSame($examiner->speakingStyle('dosen_penguji', false), $examiner->speakingStyle('lainnya', false));
     }
@@ -157,7 +161,7 @@ class ExaminerSpeakingStyleTest extends TestCase
 
         // Coaching too: the coach praised every turn in a live session ("Wah, mantap", "Nice").
         $coach = fn (string $line) => ['directive' => ExaminerService::DIRECTIVE_COACH, 'session_type' => 'coach'] + $turn($line);
-        $this->assertStringContainsString('[LATIH | TANPA PUJIAN]', $examiner->turnInstruction($coach('Wah, mantap udah pakai contoh.')));
+        $this->assertMatchesRegularExpression('/\[LATIH( \| TIPS)? \| TANPA PUJIAN\]/', $examiner->turnInstruction($coach('Wah, mantap udah pakai contoh.')));
         $this->assertStringContainsString('TANPA PUJIAN = ', $examiner->systemPrompt($coach('x')));
     }
 

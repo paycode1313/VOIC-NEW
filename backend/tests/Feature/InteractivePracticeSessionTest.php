@@ -28,9 +28,9 @@ class InteractivePracticeSessionTest extends TestCase
             ->assertSee('VOIC-SIDANG')
             ->assertSee('VOIC-INTERVIEW')
             ->assertSee('VOIC-BISNIS')
-            ->assertSee('Interview dengan HRD')
-            ->assertSee('Sidang dengan Dosen Penguji')
-            ->assertSee('Pitching Bisnis dengan Investor');
+            ->assertSee('Ngobrol dengan HR')
+            ->assertSee('Ngobrol dengan Dosen Penguji')
+            ->assertSee('Ngobrol dengan Investor');
     }
 
     /**

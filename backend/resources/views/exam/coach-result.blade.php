@@ -63,7 +63,6 @@
                     @endif
                     <div class="mt-3 flex flex-wrap justify-center gap-2 sm:justify-start">
                         <a href="{{ route('exam.setup', ['mode' => $modeKey] + ($isEn ? ['lang' => 'en'] : [])) }}" class="rounded-full bg-slate-900 px-4 py-2 text-sm font-bold text-white dark:bg-white dark:text-slate-900">{{ $isEn ? 'Chat again' : 'Ngobrol lagi' }}</a>
-                        <a href="{{ route('exam.setup', ['mode' => $modeKey, 'type' => 'exam'] + ($isEn ? ['lang' => 'en'] : [])) }}" class="rounded-full border border-black/10 px-4 py-2 text-sm font-semibold hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/10">{{ $isEn ? 'Try the mock exam' : 'Coba simulasi ujian' }}</a>
                         @if (\App\Http\Controllers\Web\BoothController::isUnlocked(request()))
                             <form method="POST" action="{{ route('booth.next') }}">@csrf<button class="rounded-full bg-emerald-400 px-4 py-2 text-sm font-bold text-slate-900">{{ $isEn ? 'Next visitor' : 'Pengunjung berikutnya' }}</button></form>
                         @endif

@@ -44,7 +44,7 @@ class ExamFlowTest extends TestCase
         $this->get(route('exam.setup', 'sidang'))
             ->assertOk()
             ->assertSee('Judul skripsi')
-            ->assertSee('VOIC-SIDANG')->assertSee('Sidang dengan Dosen Penguji');
+            ->assertSee('VOIC-SIDANG')->assertSee('Ngobrol dengan Dosen Penguji');
 
         $this->get('/latihan/tidak-ada')->assertNotFound();
     }
@@ -703,9 +703,9 @@ class ExamFlowTest extends TestCase
 
         $this->get(route('exam.result', PracticeSession::latest('id')->first()))->assertSee('Latih ini sekarang');
 
-        // The drill link pre-selects parts and carries the focus to the examiner.
+        // The drill link opens a call now (the web app has no mock exam any more); the API still takes a focus.
         $this->get(route('exam.setup', ['mode' => 'sidang', 'parts' => [3], 'focus' => 'structure']))
-            ->assertOk()->assertSee('Latihan terarah')->assertSee('name="focus" value="structure"', false);
+            ->assertOk()->assertSee('name="session_type" value="coach"', false);
 
         Http::fake(['*/exam/respond' => Http::response(['reply' => 'Baik, metode itu masuk akal. Kenapa Anda tidak memilih metode lain?']), '*' => Http::response([], 503)]);
         $this->post(route('exam.start', 'sidang'), ['parts' => [3], 'focus' => 'structure', 'consent' => '1'])->assertRedirect();

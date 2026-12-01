@@ -65,7 +65,7 @@
                     <p class="text-sm font-semibold" style="color: rgb(var(--glow))">{{ $examinerTitle }}</p>
                     <h1 class="mt-1 text-3xl font-extrabold tracking-tight sm:text-4xl"
                         x-text="isCoach ? t('Yuk ngobrol {{ config('exam.coach_minutes') }} menit', 'Let\'s chat for {{ config('exam.coach_minutes') }} minutes') : t('Siap bergabung?', 'Ready to join?')"></h1>
-                    <p x-show="isCoach" x-cloak class="mt-3 text-sm leading-relaxed text-slate-500">{{ $isEn ? 'This is not a test. Talk naturally, ask anything, and your coach will show you how to say it better.' : 'Ini bukan tes. Ngobrol aja senatural mungkin, boleh nanya apa pun, nanti coach kasih tahu cara ngomong yang lebih pas.' }}</p>
+                    <p x-show="isCoach" x-cloak class="mt-3 text-sm leading-relaxed text-slate-500">{{ $isEn ? 'Not a test, just a call. Talk naturally, in English, Indonesian or a mix, ask anything, and now and then you get a smoother way to say it.' : 'Bukan tes, cuma telepon. Ngobrol aja senatural mungkin, boleh campur Indonesia-Inggris, boleh nanya apa pun, sesekali kamu dikasih cara ngomong yang lebih enak.' }}</p>
                     @if (! empty($session->feedback_notes['retry']['question']))
                         {{-- Opened from "Latih ulang pertanyaan ini" on a report. --}}
                         <div class="mt-4 rounded-2xl border border-black/5 bg-white p-4 shadow-sm">
@@ -227,7 +227,7 @@
                                 long_turn: t('Mendengarkan, nggak dipotong', 'Listening, no interruptions'),
                                 thinking: t('Lagi mikir…', 'Thinking…'),
                                 prep: t('Waktu persiapan', 'Preparation'),
-                                finishing: t('Menyusun rapor', 'Building report'),
+                                finishing: isCoach ? t('Nyiapin catatan', 'Writing your notes') : t('Menyusun rapor', 'Building report'),
                                 error: t('Ada kendala', 'Something went wrong'),
                                 ready: t('Siap', 'Ready')
                             }[status]"></span>
@@ -344,15 +344,6 @@
                             : (holding ? t('Mic nyala. Klik mic lagi kalau sudah selesai', 'Mic is on. Click it again when you are done') : t('Klik mic (atau Spasi) buat mulai ngomong', 'Click the mic (or Space) to start talking')))
                         : status === 'speaking' ? (holdToTalk ? t('Mau motong? Tahan mic', 'Want to cut in? Hold the mic') : t('Mau motong? Klik mic', 'Want to cut in? Click the mic'))
                         : '\u00a0')"></p>
-                {{-- Stuck on what to say (or how to say it in English): the examiner hands over a sentence to say. --}}
-                <div x-show="status === 'listening'" x-cloak class="mb-2 mt-1 flex justify-center">
-                    <button type="button" @click="askHelp()"
-                            class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3.5 py-1.5 text-xs font-bold text-amber-900 ring-1 ring-amber-300/70 transition hover:bg-amber-200"
-                            title="{{ $isEn ? 'Not sure what to say? Get a sentence you can say' : 'Bingung mau ngomong apa? Minta contoh kalimat' }}">
-                        <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18v-5.25m0 0a6.01 6.01 0 001.5-.189m-1.5.189a6.01 6.01 0 01-1.5-.189m3.75 7.478a12.06 12.06 0 01-4.5 0m3.75 2.383a14.406 14.406 0 01-3 0M14.25 18v-.192c0-.983.658-1.823 1.508-2.316a7.5 7.5 0 10-7.517 0c.85.493 1.509 1.333 1.509 2.316V18"/></svg>
-                        {{ $isEn ? 'Stuck? Help me say it' : 'Bingung? Bantu aku ngomong' }}
-                    </button>
-                </div>
                 <template x-if="typingMode">
                     <form @submit.prevent="status === 'error' ? retry() : submitAnswer()" class="flex items-end gap-2">
                         <textarea x-model="typed" rows="1" :disabled="!(status === 'listening' || status === 'long_turn' || status === 'error')"
@@ -432,7 +423,7 @@
                 </div>
 
                 {{-- Leave --}}
-                <button type="button" @click="if (confirm(isCoach ? t('Akhiri obrolan dan lihat catatan coaching?', 'End the chat and see your coaching notes?') : t('Akhiri sesi dan lihat rapor dari jawaban sejauh ini?', 'End the session and see the report for answers so far?'))) finish()"
+                <button type="button" @click="if (confirm(isCoach ? t('Tutup teleponnya dan lihat catatan ngobrol tadi?', 'Hang up and see your notes from the chat?') : t('Akhiri sesi dan lihat rapor dari jawaban sejauh ini?', 'End the session and see the report for answers so far?'))) finish()"
                         class="inline-flex h-12 items-center gap-2 rounded-full bg-rose-600 px-5 text-sm font-bold transition hover:bg-rose-500">
                     <svg class="h-5 w-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.956.956 0 010-1.36C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.72c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28a11.27 11.27 0 00-2.67-1.85.996.996 0 01-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></svg>
                     <span class="hidden sm:inline">{{ $isEn ? 'End' : 'Akhiri' }}</span>

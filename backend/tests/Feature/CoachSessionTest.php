@@ -24,14 +24,16 @@ class CoachSessionTest extends TestCase
         return PracticeSession::latest('id')->firstOrFail();
     }
 
-    public function test_setup_defaults_to_coaching(): void
+    public function test_setup_only_offers_the_call(): void
     {
-        $this->get(route('exam.setup', 'wawancara'))->assertOk()
-            ->assertSee('Ngobrol dengan coach')
-            ->assertSee('Simulasi ujian')
-            ->assertSee('data-default-type="coach"', false);
-
-        $this->get(route('exam.setup', ['mode' => 'wawancara', 'type' => 'exam']))->assertSee('data-default-type="exam"', false);
+        // The app is a call with the examiner in its role, no mock exam to pick (not even with ?type=exam).
+        foreach ([[], ['type' => 'exam'], ['focus' => 'structure', 'parts' => [3]]] as $query) {
+            $this->get(route('exam.setup', ['mode' => 'wawancara'] + $query))->assertOk()
+                ->assertSee('name="session_type" value="coach"', false)
+                ->assertSee('Ngobrol dengan HR')
+                ->assertDontSee('Simulasi ujian')
+                ->assertDontSee('name="parts[]"', false);
+        }
     }
 
     public function test_coach_opens_with_a_friendly_question_and_a_ten_minute_timer(): void
@@ -40,10 +42,10 @@ class CoachSessionTest extends TestCase
         $session = $this->startCoach();
 
         $this->assertTrue($session->isCoaching());
-        $this->assertStringContainsString('bukan tes', $session->messages()->first()->message);
+        $this->assertStringContainsString('Santai aja', $session->messages()->first()->message);
 
         $this->get(route('exam.room', $session))->assertOk()->assertSee('remaining_seconds', false);
-        $this->assertSame('Coach Wawancara · Data Analyst', $session->scenario_type);
+        $this->assertSame('Ngobrol dengan HR · Data Analyst', $session->scenario_type);
     }
 
     public function test_coach_turn_teaches_with_the_coach_persona_and_never_moves_through_parts(): void

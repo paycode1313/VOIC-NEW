@@ -312,6 +312,11 @@ class ExamFlowService
     public function answer(PracticeSession $session, string $answer, int $durationSeconds, ?array $facial, int $timestampSeconds, ?callable $onSentence = null, bool $timeUp = false, bool $help = false): array
     {
         $state = $session->exam_state;
+        // Silence is not a turn: when the candidate says nothing, the examiner says nothing either and keeps
+        // listening (no "(tidak menjawab)" nudge). Only the end of a coaching session speaks without an answer.
+        if (trim($answer) === '' && ! $timeUp && ! $help) {
+            return $this->payload($session);
+        }
         if (self::isCoach($state)) {
             return $this->answerCoach($session, $answer, $durationSeconds, $facial, $timestampSeconds, $onSentence, $timeUp, $help);
         }
@@ -583,7 +588,9 @@ class ExamFlowService
         if ($language === 'en' && count($words) >= 3) {
             $indonesian = count(array_filter($words, fn ($word) => in_array(trim($word, '.,!?"\''), self::INDONESIAN_WORDS, true)));
 
-            return $indonesian / count($words) >= 0.3;
+            // Mixing is how people talk here ("I handle the frontend, which is pakai React"): only a mostly
+            // Indonesian answer means the English did not come.
+            return $indonesian / count($words) >= 0.6;
         }
 
         return false;

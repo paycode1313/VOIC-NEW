@@ -99,6 +99,20 @@ class ExaminerVoice
     }
 
     /**
+     * What Whisper writes for a recording with nobody talking (it was trained on subtitled videos): the candidate
+     * said nothing, so the examiner says nothing either. Same list as _HALLUCINATIONS in ai_service/voice_engine.py.
+     */
+    public static function isSilenceHallucination(string $text): bool
+    {
+        $plain = trim(preg_replace('/[^\p{L}\p{N}\s]+/u', '', mb_strtolower($text)) ?? '');
+
+        return $plain === '' || in_array($plain, [
+            'terima kasih', 'terima kasih telah menonton', 'terima kasih sudah menonton', 'terima kasih atas perhatiannya',
+            'sampai jumpa', 'selamat menonton', 'thank you', 'thanks for watching', 'thank you for watching', 'you', 'bye',
+        ], true);
+    }
+
+    /**
      * Transcribe a recorded answer via Groq Whisper or OpenAI Whisper.
      *
      * @return array{text: string, engine: string}|null
@@ -146,8 +160,10 @@ class ExaminerVoice
                     ]));
 
                 if ($response->successful()) {
+                    $text = trim((string) $response->json('text', ''));
+
                     return [
-                        'text' => trim((string) $response->json('text', '')),
+                        'text' => self::isSilenceHallucination($text) ? '' : $text,
                         'engine' => $provider['engine'],
                     ];
                 }

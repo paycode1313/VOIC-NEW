@@ -19,8 +19,8 @@
             </h1>
             <p class="voic-rise mt-4 text-base text-slate-600 dark:text-slate-400 sm:text-lg" style="--d: 160ms">
                 {{ $isEn
-                    ? 'Pick an examiner and talk face to face, like a video call. Afterwards you get a report with feedback on every answer.'
-                    : 'Pilih penguji, lalu ngobrol tatap muka seperti video call. Setelah selesai, kamu dapat rapor dan masukan untuk tiap jawaban.' }}
+                    ? 'Pick who you want to call and just chat, face to face. No test, no score: you practise speaking while you talk.'
+                    : 'Pilih mau nelpon siapa, terus ngobrol aja kayak video call. Bukan tes, nggak ada nilai: kamu latihan ngomong sambil ngobrol.' }}
             </p>
             <div class="voic-rise mt-4 inline-flex rounded-full bg-black/5 p-1 text-xs font-semibold dark:bg-white/10" style="--d: 220ms">
                 <a href="{{ route('exam.index') }}" class="rounded-full px-3 py-1 {{ $isEn ? 'text-slate-500' : 'bg-white text-slate-900 shadow-sm dark:bg-white/15 dark:text-white' }}">Indonesia</a>
@@ -96,9 +96,9 @@
         </section>
 
         @include('exam.partials.steps', ['isEn' => $isEn, 'steps' => [
-            [$isEn ? 'Pick a mode and topic' : 'Pilih mode & topik', $isEn ? 'Add your role, thesis title, or startup so questions fit you.' : 'Isi posisi, judul skripsi, atau startup-mu agar pertanyaannya relevan.', '#fde68a'],
-            [$isEn ? 'Talk to the examiner' : 'Ngobrol dengan penguji', $isEn ? 'Answer out loud. The examiner reacts to what you said and digs deeper.' : 'Jawab dengan suara. Penguji menanggapi isi jawabanmu dan menggali lebih dalam.', '#c7d2fe'],
-            [$isEn ? 'Get your report' : 'Terima rapor', $isEn ? 'Band score on four criteria, notes per answer, and a better version.' : 'Band score di empat kriteria, catatan per jawaban, dan versi jawaban yang lebih baik.', '#ddd6fe'],
+            [$isEn ? 'Pick who to call' : 'Pilih mau nelpon siapa', $isEn ? 'HR, a thesis examiner or an investor, plus what you want to chat about.' : 'HR, dosen penguji, atau investor, plus mau ngobrolin apa.', '#fde68a'],
+            [$isEn ? 'Just talk' : 'Ngobrol aja', $isEn ? 'Speak out loud, in English, Indonesian or a mix. They reply like a real person on a call.' : 'Ngomong pakai suara, boleh campur Indonesia-Inggris. Mereka bales kayak orang beneran di telepon.', '#c7d2fe'],
+            [$isEn ? 'Pick up tips along the way' : 'Dapat tips sambil jalan', $isEn ? 'Now and then a smoother way to say it, and a short recap when you hang up.' : 'Sesekali dikasih cara ngomong yang lebih enak, plus catatan singkat setelah telepon ditutup.', '#ddd6fe'],
         ]])
 
         @if ($progress)

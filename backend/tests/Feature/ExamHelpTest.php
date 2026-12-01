@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\PracticeSession;
 use App\Services\Exam\ExamFlowService;
 use App\Services\Exam\ExaminerService;
+use App\Services\Exam\ExaminerVoice;
 use App\Services\Exam\ExamReportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
@@ -62,12 +63,12 @@ class ExamHelpTest extends TestCase
         $this->assertSame(ExaminerService::DIRECTIVE_HELP, $session->messages()->where('sender', 'ai')->latest('id')->first()->meta['kind']);
     }
 
-    public function test_the_help_button_works_without_any_words_and_is_limited_per_question(): void
+    public function test_the_help_flag_works_and_help_is_limited_per_question(): void
     {
         Http::fake(['*' => Http::response([], 503)]);
         $session = $this->startExam('id');
 
-        // The button sends the flag; what was said goes along (here: a real start of an answer).
+        // API clients may send the flag; what was said goes along (here: a real start of an answer).
         $this->postJson(route('exam.answer', $session), [
             'answer' => 'Saya lulusan informatika, terus',
             'help' => true,
@@ -136,6 +137,32 @@ class ExamHelpTest extends TestCase
                 $opening = PracticeSession::latest('id')->firstOrFail()->messages()->first()->message;
                 $this->assertStringNotContainsString('VOIC', $opening, "coach {$mode}/{$language}: {$opening}");
             }
+        }
+    }
+
+    public function test_silence_gets_silence_back(): void
+    {
+        Http::fake(['*' => Http::response([], 503)]);
+
+        foreach (['exam', 'coach'] as $type) {
+            $this->post(route('exam.start', 'wawancara'), ['topic' => 'Frontend Developer', 'language' => 'id', 'parts' => [1], 'session_type' => $type, 'consent' => '1'])->assertRedirect();
+            $session = PracticeSession::latest('id')->firstOrFail();
+
+            $this->postJson(route('exam.answer', $session), ['answer' => '', 'duration_seconds' => 8, 'timestamp_seconds' => 10])
+                ->assertOk()->assertJsonPath('examiner_message', null);
+
+            // Nothing was said, so nothing is recorded and nobody talks: still just the greeting.
+            $this->assertSame(1, $session->messages()->count(), $type);
+        }
+    }
+
+    public function test_what_whisper_writes_for_a_silent_recording_counts_as_silence(): void
+    {
+        foreach (['Terima kasih.', 'Terima kasih telah menonton!', 'Thanks for watching.', '...', ' you '] as $ghost) {
+            $this->assertTrue(ExaminerVoice::isSilenceHallucination($ghost), $ghost);
+        }
+        foreach (['Terima kasih, Pak, saya mulai dari latar belakang.', '2000.', 'Oke'] as $real) {
+            $this->assertFalse(ExaminerVoice::isSilenceHallucination($real), $real);
         }
     }
 

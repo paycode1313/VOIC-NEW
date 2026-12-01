@@ -67,21 +67,13 @@ class ExamController extends Controller
         abort_unless($this->blueprint->hasMode($mode), 404);
         $this->rememberStudyCode($request);
 
-        $parts = array_values(array_intersect([1, 2, 3], array_map('intval', (array) $request->query('parts', [1, 2, 3]))));
-        $focus = in_array($request->query('focus'), ExamReportService::CRITERIA, true) ? $request->query('focus') : null;
-
+        // Every session from here is a call with the examiner in its role (a coaching conversation): no mock exam,
+        // no parts to pick. The API still starts the mock exam for clients that ask for it.
         return view('exam.setup', [
             'modeKey' => $mode,
             'mode' => $this->blueprint->mode($mode),
             'blueprint' => $this->blueprint,
             'language' => $this->language($request),
-            'selectedParts' => $parts === [] ? [1, 2, 3] : $parts,
-            'focus' => $focus,
-            // Coaching is the default; drills, explicit ?type=exam and trial participants (they are scored)
-            // open the mock exam.
-            'sessionType' => $focus !== null || $request->query('type') === 'exam'
-                || ($request->session()->has('study_code') && $request->query('type') !== 'coach')
-                ? ExamFlowService::TYPE_EXAM : ExamFlowService::TYPE_COACH,
         ]);
     }
 
@@ -275,10 +267,6 @@ class ExamController extends Controller
                 }
                 $answer = $transcript['text'];
                 $latency['stt_ms'] = $elapsed();
-                if ($answer === '' && $request->validated('help')) {
-                    // "Help me say it" after a mumble: the help itself is what they asked for.
-                    $answer = ($state['language'] ?? 'id') === 'en' ? 'Help me, I am not sure how to say it.' : 'Bantu aku dong, aku bingung mau ngomong apa.';
-                }
                 $send(['type' => 'transcript', 'text' => $answer, 'engine' => $transcript['engine']]);
 
                 if ($answer === '') {
