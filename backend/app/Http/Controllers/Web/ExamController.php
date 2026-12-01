@@ -22,6 +22,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
@@ -353,6 +354,34 @@ class ExamController extends Controller
         $lastMessage = $practiceSession->messages()->where('sender', 'ai')->latest('id')->first();
 
         return response()->json($flow->payload($practiceSession, $lastMessage));
+    }
+
+    /**
+     * The voice of one sentence of the opening greeting. The room asks for them in order as soon as
+     * it loads, so the call opens at once and the examiner starts talking after the first sentence.
+     */
+    public function opening(PracticeSession $practiceSession, int $index, ExaminerVoice $voice): JsonResponse
+    {
+        abort_unless($practiceSession->isExam(), 404);
+        Gate::authorize('update', $practiceSession);
+
+        $message = $practiceSession->messages()->where('sender', 'ai')->orderBy('id')->first();
+        abort_unless($message !== null && ($message->meta['kind'] ?? null) === 'opening', 404);
+        $sentence = ExaminerService::splitSentences($message->message)[$index] ?? null;
+        abort_if($sentence === null, 404);
+
+        $roleType = (string) ($this->blueprint->mode($practiceSession->exam_mode)['role_type'] ?? 'dosen_penguji');
+        $language = (string) ($practiceSession->exam_state['language'] ?? 'id');
+        $synthesize = fn (): ?string => $voice->synthesize($sentence, ['role_type' => $roleType, 'language' => $language]);
+
+        // A reload replays the greeting: reuse the file instead of voicing it again. Not inline audio (cloned voices).
+        $key = "voic.opening.{$message->id}.{$index}";
+        $audioUrl = Cache::get($key) ?? $synthesize();
+        if ($audioUrl !== null && ! str_starts_with($audioUrl, 'data:')) {
+            Cache::put($key, $audioUrl, now()->addMinutes(30));
+        }
+
+        return response()->json(['audio_url' => $audioUrl]);
     }
 
     /**

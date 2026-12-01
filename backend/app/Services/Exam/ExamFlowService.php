@@ -118,8 +118,9 @@ class ExamFlowService
 
         $session->forceFill(['exam_state' => $state])->save();
 
-        $audioUrl = $this->voice->speak($opening, $definition['role_type'], $language);
-        $message = $this->recordExaminerMessage($session, $opening, $audioUrl, $state, 'opening');
+        // Not voiced here: the whole greeting took 2-10 s (sometimes timing out silent) before the room
+        // even opened. The room fetches it one sentence at a time while the visitor is still on the start screen.
+        $message = $this->recordExaminerMessage($session, $opening, null, $state, 'opening');
         $this->primeModel($session);
 
         return $this->payload($session->refresh(), $message);
@@ -166,8 +167,8 @@ class ExamFlowService
 
         $session->forceFill(['exam_state' => $state])->save();
 
-        $audioUrl = $this->voice->speak($opening, $definition['role_type'], $language);
-        $message = $this->recordExaminerMessage($session, $opening, $audioUrl, $state, 'opening');
+        // Voiced by the room, sentence by sentence (see start()).
+        $message = $this->recordExaminerMessage($session, $opening, null, $state, 'opening');
         $this->primeModel($session);
 
         return $this->payload($session->refresh(), $message);
@@ -406,12 +407,7 @@ class ExamFlowService
                 'limit_seconds' => $limit,
                 'remaining_seconds' => $remaining,
                 'progress' => ['answered' => (int) $state['turn'], 'total' => 0, 'percent' => (int) round(($limit - $remaining) / max(1, $limit) * 100)],
-                'examiner_message' => $message ? [
-                    'id' => $message->id,
-                    'text' => $message->message,
-                    'audio_url' => $message->audio_url,
-                    'engine' => $message->meta['engine'] ?? null,
-                ] : null,
+                'examiner_message' => $this->examinerMessage($message),
             ];
         }
 
@@ -442,12 +438,7 @@ class ExamFlowService
             'parts' => $parts,
             'cue_card' => $cueCard,
             'progress' => $this->progress($session),
-            'examiner_message' => $message ? [
-                'id' => $message->id,
-                'text' => $message->message,
-                'audio_url' => $message->audio_url,
-                'engine' => $message->meta['engine'] ?? null,
-            ] : null,
+            'examiner_message' => $this->examinerMessage($message),
         ];
     }
 
@@ -758,6 +749,31 @@ class ExamFlowService
             'campus' => $campus !== '' && $status === null ? Str::limit($campus, 80, '') : null,
             'status' => $status,
         ];
+    }
+
+    /**
+     * The examiner's latest line for the room. An unvoiced opening greeting lists its sentences:
+     * the room fetches their voice one by one (exam.opening) and starts speaking after the first.
+     *
+     * @return array<string, mixed>|null
+     */
+    protected function examinerMessage(?SessionMessage $message): ?array
+    {
+        if ($message === null) {
+            return null;
+        }
+
+        $data = [
+            'id' => $message->id,
+            'text' => $message->message,
+            'audio_url' => $message->audio_url,
+            'engine' => $message->meta['engine'] ?? null,
+        ];
+        if ($message->audio_url === null && ($message->meta['kind'] ?? null) === 'opening') {
+            $data['sentences'] = ExaminerService::splitSentences($message->message);
+        }
+
+        return $data;
     }
 
     protected function recordExaminerMessage(PracticeSession $session, string $text, ?string $audioUrl, array $state, string $kind, int $timestampSeconds = 0, ?string $engine = null, ?string $reply = null, ?int $answeredPart = null, array $extra = []): SessionMessage

@@ -2000,6 +2000,16 @@ class ExaminerService
      */
     protected function sentences(string $text): array
     {
+        return self::splitSentences($text);
+    }
+
+    /**
+     * Split a text into spoken sentences (also used for the opening greeting, voiced one sentence at a time).
+     *
+     * @return list<string>
+     */
+    public static function splitSentences(string $text): array
+    {
         $parts = preg_split('/(?<=[.!?])\s+/u', trim($text)) ?: [];
 
         return array_values(array_filter(array_map('trim', $parts), fn ($part) => $part !== '')) ?: [trim($text)];

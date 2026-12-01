@@ -33,6 +33,7 @@ Route::prefix('latihan')->name('exam.')->controller(ExamController::class)->grou
     Route::post('/sesi/{practiceSession}/jawab-stream', 'answerStream')->middleware('throttle:40,1')->name('answer.stream');
     Route::get('/audio/{file}', 'audio')->middleware('throttle:240,1')->name('audio');
     Route::get('/sesi/{practiceSession}/keadaan', 'state')->middleware('throttle:60,1')->name('state');
+    Route::get('/sesi/{practiceSession}/pembuka/{index}', 'opening')->whereNumber('index')->middleware('throttle:60,1')->name('opening');
     Route::get('/sesi/{practiceSession}/reaksi', 'backchannels')->middleware('throttle:30,1')->name('backchannels');
     Route::post('/sesi/{practiceSession}/selesai', 'finish')->name('finish');
     Route::get('/sesi/{practiceSession}/hasil', 'result')->name('result');

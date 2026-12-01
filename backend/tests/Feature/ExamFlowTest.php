@@ -77,6 +77,35 @@ class ExamFlowTest extends TestCase
         $this->get(route('exam.room', $session))->assertOk()->assertSee('Gabung sekarang')->assertSee('Akhiri');
     }
 
+    public function test_the_call_opens_without_waiting_for_the_greeting_voice_which_the_room_fetches_per_sentence(): void
+    {
+        Http::fake([
+            '*/tts' => Http::sequence()->push(['audio_file' => 'tts_1_a.wav'])->push(['audio_file' => 'tts_2_b.wav']),
+            '*' => Http::response([], 503),
+        ]);
+
+        $session = $this->startExam('sidang', [1]);
+        // Starting the call voices nothing: a whole greeting took up to 10 s before the room opened.
+        Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/tts'));
+
+        $sentences = $this->get(route('exam.room', $session))->assertOk()->viewData('initialState')['examiner_message']['sentences'];
+        $this->assertGreaterThan(2, count($sentences));
+        $this->assertSame($session->messages()->first()->message, implode(' ', $sentences));
+
+        $this->getJson(route('exam.opening', [$session, 1]))->assertOk()
+            ->assertJsonPath('audio_url', route('exam.audio', 'tts_1_a.wav'));
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/tts')
+            && $request['text'] === $sentences[1] && $request['role_type'] === 'dosen_penguji');
+        // A reload replays the greeting from the same file instead of voicing it again.
+        $this->getJson(route('exam.opening', [$session, 1]))->assertJsonPath('audio_url', route('exam.audio', 'tts_1_a.wav'));
+        $this->assertCount(1, Http::recorded(fn ($request) => str_ends_with($request->url(), '/tts')));
+
+        $this->getJson(route('exam.opening', [$session, count($sentences)]))->assertNotFound();
+        // Someone else's call: no voice for them.
+        $this->flushSession();
+        $this->getJson(route('exam.opening', [$session, 0]))->assertForbidden();
+    }
+
     public function test_room_ships_the_live_avatar_with_its_face_rig(): void
     {
         $this->offline();
@@ -902,7 +931,9 @@ class ExamFlowTest extends TestCase
         $answer = ['answer' => 'Saya membangun dashboard penjualan React untuk 40 toko retail di Malang.', 'duration_seconds' => 15, 'timestamp_seconds' => 15];
 
         $session = $this->startExam('wawancara', [1]);
-        // The greeting is already in the cloned voice (inline audio is played, not stored).
+        // The greeting is in the cloned voice too (inline audio is played, not stored).
+        $this->getJson(route('exam.opening', [$session, 0]))->assertOk()
+            ->assertJsonPath('audio_url', fn ($url) => str_starts_with($url, 'data:audio/mpeg'));
         Http::assertSent(fn ($request) => str_contains($request->url(), 'api.elevenlabs.io')
             && str_starts_with($request['text'], 'Halo, aku VOIC Interview'));
 
@@ -920,7 +951,7 @@ class ExamFlowTest extends TestCase
 
         // Other examiners have no cloned voice and never call ElevenLabs.
         Http::fake(['*/tts' => Http::response(['audio_file' => 'ardi.mp3']), '*' => Http::response([], 503)]);
-        $this->startExam('sidang', [1]);
+        $this->getJson(route('exam.opening', [$this->startExam('sidang', [1]), 0]))->assertOk();
         Http::assertNotSent(fn ($request) => str_contains($request->url(), 'api.elevenlabs.io'));
     }
 

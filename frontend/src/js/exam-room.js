@@ -32,6 +32,8 @@ export default function examRoom(config) {
     let avatar = null;
     let playbackContext = null;
     let voiceAnalyser = null;
+    // The opening greeting's voice, one promise per sentence, fetched while the start screen is shown.
+    let openingVoice = null;
 
     const moodFor = (status) => ({
         speaking: 'speaking',
@@ -152,6 +154,7 @@ export default function examRoom(config) {
             this.$watch('status', (status) => avatar?.setMood(moodFor(status)));
             this.$watch('vad.speaking', (speaking) => avatar?.setUserTalking(Boolean(speaking)));
             this.$nextTick(() => this.startAvatar());
+            this.prefetchOpening();
             window.addEventListener('beforeunload', () => this.teardown());
             const typingTarget = (e) => !('ptt' in (e.target?.dataset || {})) && (/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target?.tagName || '') || e.target?.isContentEditable);
             // Space works like a click on the mic: once to turn it on, once more to send.
@@ -337,8 +340,24 @@ export default function examRoom(config) {
             if (this.voiceMode !== 'typing') await this.ensureMic();
             if (this.isCoach) this.startCoachTimer();
             const opening = this.state.examiner_message;
+            const sentences = opening?.sentences?.length && openingVoice
+                ? opening.sentences.map((text, i) => ({ text, audio: openingVoice[i] }))
+                : [{ text: opening?.text || '', audio_url: opening?.audio_url || null }];
             // Cut off (mic held): pressMic already handed the turn over.
-            if (await this.playSentences([{ text: opening?.text || '', audio_url: opening?.audio_url || null }])) this.afterExaminerTurn();
+            if (await this.playSentences(sentences)) this.afterExaminerTurn();
+        },
+
+        // Voice the greeting one sentence at a time, in order, before the candidate presses start:
+        // the first sentence is ready in well under a second, the rest arrive while it plays.
+        prefetchOpening() {
+            const sentences = this.state?.examiner_message?.sentences;
+            if (!sentences?.length || !this.config.openingUrl) return;
+            const fetchOne = (i) => fetch(this.config.openingUrl.replace(/\/0$/, `/${i}`), { headers: { Accept: 'application/json' } })
+                .then((r) => (r.ok ? r.json() : null))
+                .then((data) => data?.audio_url || null)
+                .catch(() => null); // no voice: the browser reads the sentence
+            let previous = Promise.resolve();
+            openingVoice = sentences.map((_, i) => (previous = previous.then(() => fetchOne(i))));
         },
 
         // ----- Examiner voice: a queue of sentences -----------------------
@@ -358,8 +377,9 @@ export default function examRoom(config) {
         async playOne(sentence) {
             if (!sentence.text) return;
             try {
-                if (sentence.audio_url) {
-                    await this.playAudio(sentence.audio_url);
+                const url = sentence.audio_url || (sentence.audio ? await sentence.audio : null);
+                if (url) {
+                    await this.playAudio(url);
                     return;
                 }
             } catch (e) { /* fall back to the browser voice */ }
