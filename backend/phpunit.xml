@@ -18,6 +18,9 @@
         </include>
     </source>
     <php>
+        <!-- Never read the app's cached config (php artisan config:cache, needed under Apache): it points at the real
+             MySQL database and RefreshDatabase would wipe it. This file is never written, so tests always use the values below. -->
+        <env name="APP_CONFIG_CACHE" value="bootstrap/cache/config.testing-never-cached.php" force="true"/>
         <env name="APP_ENV" value="testing"/>
         <env name="APP_LOCALE" value="id"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
