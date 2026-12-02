@@ -22,7 +22,7 @@ import uuid
 import wave
 from typing import Dict, Optional
 
-from pronunciation import speech_text
+from pronunciation import offline_speech_text, speech_text
 
 BASE_DIR = os.path.dirname(__file__)
 AUDIO_OUTPUT_DIR = os.path.join(BASE_DIR, "audio_outputs")
@@ -392,12 +392,14 @@ async def synthesize(text: str, role_type: str = "hrd", language: str = "id", ou
                      prefer: Optional[str] = None) -> Optional[str]:
     """TTS: Piper (offline) lalu edge-tts (online); prefer="edge" membalik urutannya. None = biarkan browser bicara."""
     text = speech_text(text, language)  # "coding" -> "koding", "Rp 5.000.000" -> "5000000 rupiah", dst.
+    # Piper has one Indonesian voice: English slang in the sentence is respelled for it ("honestly" -> "onestli").
+    offline_text = offline_speech_text(text, language)
     if prefer == "edge":
         filename = await synthesize_edge(text, role_type, language, output_dir)
         if filename:
             return filename
-        return await asyncio.to_thread(synthesize_piper, text, role_type, language, output_dir)
-    filename = await asyncio.to_thread(synthesize_piper, text, role_type, language, output_dir)
+        return await asyncio.to_thread(synthesize_piper, offline_text, role_type, language, output_dir)
+    filename = await asyncio.to_thread(synthesize_piper, offline_text, role_type, language, output_dir)
     if filename:
         return filename
     return await synthesize_edge(text, role_type, language, output_dir)

@@ -166,6 +166,16 @@ class ExamHelpTest extends TestCase
         }
     }
 
+    public function test_whisper_is_shown_mixed_speech_so_english_words_stay_english(): void
+    {
+        // Without it Whisper wrote "Oke, cukup" for "Oke, fair enough" (it translated the English).
+        $prompt = ExaminerVoice::sttPrompt('id', 'Deteksi cacat kain menggunakan YOLOv8');
+        $this->assertStringContainsString('which is pakai React', $prompt);
+        $this->assertStringContainsString('YOLOv8', $prompt);
+        $this->assertLessThan(200, mb_strlen($prompt), 'The local service cuts the prompt at 200 characters.');
+        $this->assertStringContainsString('pakai React sih', ExaminerVoice::sttPrompt('en', null));
+    }
+
     private function startExam(string $language): PracticeSession
     {
         $this->post(route('exam.start', 'wawancara'), [

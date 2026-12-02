@@ -61,3 +61,12 @@ def speech_text(text: str, language: str = "id") -> str:
     text = _RANGE.sub(lambda m: m.group(1) + (" to " if language == "en" else " sampai ") + m.group(2), text)
     pattern, table = _PATTERNS["en" if language == "en" else "id"]
     return pattern.sub(_replacer(table), text)
+
+
+def offline_speech_text(text: str, language: str = "id") -> str:
+    """Teks untuk suara Indonesia offline (Piper): kata Inggris gaul yang diselipkan ("honestly", "which is")
+    dieja supaya terdengar seperti bahasa Inggris. Suara online multilingual tidak memakainya."""
+    if not text or language == "en":
+        return text
+    pattern, table = _PATTERNS["id_slang"]
+    return pattern.sub(_replacer(table), text)

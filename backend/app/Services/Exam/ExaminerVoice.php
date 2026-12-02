@@ -81,7 +81,7 @@ class ExaminerVoice
                 ->attach('audio', (string) file_get_contents($audioPath), $uploadName)
                 ->post($this->baseUrl().'/stt', array_filter([
                     'language' => $language,
-                    'prompt' => $topic,
+                    'prompt' => self::sttPrompt($language, $topic),
                 ]));
 
             if ($response->successful()) {
@@ -96,6 +96,21 @@ class ExaminerVoice
         }
 
         return null;
+    }
+
+    /**
+     * Whisper continues the style of its prompt. People here mix Indonesian and English in one sentence ("aku handle
+     * frontend-nya, which is pakai React"); with a mixed example the English words stay English instead of being
+     * forced into Indonesian spelling or dropped. The topic follows, so its terms are spelled right. Under 200
+     * characters: the local service cuts the prompt there.
+     */
+    public static function sttPrompt(string $language, ?string $topic): string
+    {
+        $style = $language === 'en'
+            ? 'Okay so basically, I handled the frontend, pakai React sih, and honestly it was pretty challenging.'
+            : 'Oke jadi basically aku handle bagian frontend-nya, which is pakai React, dan honestly lumayan challenging sih.';
+
+        return Str::limit(trim($style.' '.($topic ? Str::limit($topic, 80, '') : '')), 199, '');
     }
 
     /**
@@ -132,7 +147,7 @@ class ExaminerVoice
             [
                 'key' => (string) Config::get('services.groq.key', ''),
                 'url' => 'https://api.groq.com/openai/v1/audio/transcriptions',
-                'model' => 'whisper-large-v3-turbo',
+                'model' => 'whisper-large-v3', // not -turbo: turbo translates mixed English ("fair enough" -> "cukup bagus") even with the prompt
                 'engine' => 'groq_whisper',
             ],
             [
@@ -155,7 +170,7 @@ class ExaminerVoice
                     ->post($provider['url'], array_filter([
                         'model' => $provider['model'],
                         'language' => $language === 'en' ? 'en' : 'id',
-                        'prompt' => $topic ? Str::limit($topic, 200) : null,
+                        'prompt' => self::sttPrompt($language, $topic),
                         'response_format' => 'json',
                     ]));
 

@@ -205,5 +205,30 @@
         "sidang": "see-dahng",
         "i.e.": "that is",
         "vs": "versus"
+    },
+    "_about_id_slang": "id_slang: kata Inggris gaul yang diselipkan ke kalimat Indonesia (gaya Jaksel), dieja supaya suara Indonesia offline (Piper, suara browser id-ID) melafalkannya seperti bahasa Inggris. Tidak dipakai suara online (edge-tts multilingual), yang sudah fasih bahasa Inggris. Tiap ejaan dicek: Piper membacanya, Whisper mendengarnya kembali sebagai kata Inggris aslinya. 'really' dan 'relate' sengaja tidak ada: semua ejaan yang dicoba terdengar salah.",
+    "id_slang": {
+        "at the end of the day": "et di en of de dei",
+        "by the way": "bai de wei",
+        "btw": "bai de wei",
+        "I like that": "ai laik dhet",
+        "fair enough": "fer inaf",
+        "make sense": "meik sens",
+        "makes sense": "meiks sens",
+        "which is": "wic is",
+        "I mean": "ai min",
+        "worth it": "werth it",
+        "honestly": "onestli",
+        "basically": "beisikli",
+        "literally": "litereli",
+        "actually": "akcueli",
+        "seriously": "siriusli",
+        "exactly": "egsektli",
+        "challenging": "celenjing",
+        "anyway": "eniwei",
+        "overthinking": "overthingking",
+        "deadline": "dedlain",
+        "nice": "nais",
+        "cool": "kul"
     }
 }
