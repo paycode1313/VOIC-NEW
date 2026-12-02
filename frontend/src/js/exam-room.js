@@ -124,10 +124,12 @@ export default function examRoom(config) {
             return this.state.session_type === 'coach';
         },
 
+        // A call counts up like any phone call; the limit is only a safety cap (config exam.coach_minutes).
         get coachClock() {
-            const left = Math.max(0, this.coachRemaining ?? 0);
-            const m = Math.floor(left / 60);
-            const s = left % 60;
+            const limit = this.state?.limit_seconds ?? 0;
+            const talked = Math.max(0, limit - (this.coachRemaining ?? limit));
+            const m = Math.floor(talked / 60);
+            const s = talked % 60;
             return `${m}:${s < 10 ? '0' : ''}${s}`;
         },
 

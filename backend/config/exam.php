@@ -20,10 +20,11 @@ return [
     'prep_seconds' => 60,
 
     /*
-    | Coaching sessions: a free, friendly 10-minute conversation where the coach
-    | teaches how to answer (wording, structure, delivery) instead of testing.
+    | The call (a coaching session): a free conversation with the examiner in its role. It runs until the
+    | visitor hangs up; this is only a safety cap so a forgotten tab does not stay open forever (the
+    | examiner starts saying goodbye 90 seconds before it).
     */
-    'coach_minutes' => (int) env('VOIC_COACH_MINUTES', 10),
+    'coach_minutes' => (int) env('VOIC_COACH_MINUTES', 60),
 
     /*
     | Public base URL for QR codes (LAN IP or tunnel), because "localhost" cannot be

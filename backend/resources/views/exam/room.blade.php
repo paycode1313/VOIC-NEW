@@ -64,7 +64,7 @@
                 <div class="text-center lg:text-left">
                     <p class="text-sm font-semibold" style="color: rgb(var(--glow))">{{ $examinerTitle }}</p>
                     <h1 class="mt-1 text-3xl font-extrabold tracking-tight sm:text-4xl"
-                        x-text="isCoach ? t('Yuk ngobrol {{ config('exam.coach_minutes') }} menit', 'Let\'s chat for {{ config('exam.coach_minutes') }} minutes') : t('Siap bergabung?', 'Ready to join?')"></h1>
+                        x-text="isCoach ? t('Yuk ngobrol', 'Let\'s chat') : t('Siap bergabung?', 'Ready to join?')"></h1>
                     <p x-show="isCoach" x-cloak class="mt-3 text-sm leading-relaxed text-slate-500">{{ $isEn ? 'Not a test, just a call. Talk naturally, in English, Indonesian or a mix, ask anything, and now and then you get a smoother way to say it.' : 'Bukan tes, cuma telepon. Ngobrol aja senatural mungkin, boleh campur Indonesia-Inggris, boleh nanya apa pun, sesekali kamu dikasih cara ngomong yang lebih enak.' }}</p>
                     @if (! empty($session->feedback_notes['retry']['question']))
                         {{-- Opened from "Latih ulang pertanyaan ini" on a report. --}}

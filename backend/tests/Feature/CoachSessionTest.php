@@ -36,7 +36,7 @@ class CoachSessionTest extends TestCase
         }
     }
 
-    public function test_coach_opens_with_a_friendly_question_and_a_ten_minute_timer(): void
+    public function test_coach_opens_with_a_friendly_question_and_an_open_ended_call(): void
     {
         Http::fake(['*' => Http::response([], 503)]);
         $session = $this->startCoach();
@@ -67,7 +67,9 @@ class CoachSessionTest extends TestCase
 
         // The full coaching reply (4 sentences, ends without a question) is kept as is.
         $this->assertSame($reply, $response->json('examiner_message.text'));
-        $this->assertGreaterThan(500, $response->json('remaining_seconds'));
+        // The call runs until they hang up: the limit is only an hour-long safety cap.
+        $this->assertSame(3600, $response->json('limit_seconds'));
+        $this->assertGreaterThan(3500, $response->json('remaining_seconds'));
 
         Http::assertSent(function ($request) {
             if (! str_ends_with($request->url(), '/exam/respond')) {
@@ -81,19 +83,25 @@ class CoachSessionTest extends TestCase
         });
     }
 
-    public function test_offline_coach_gives_a_concrete_tip_and_keeps_going(): void
+    public function test_offline_call_mostly_chats_and_tips_every_third_turn(): void
     {
         Http::fake(['*' => Http::response([], 503)]);
         $session = $this->startCoach();
-
-        $text = $this->postJson(route('exam.answer', $session), [
-            'answer' => 'Eh saya eh lulusan statistika.',
-            'duration_seconds' => 4,
-            'timestamp_seconds' => 4,
+        $say = fn (string $answer, int $at) => $this->postJson(route('exam.answer', $session), [
+            'answer' => $answer, 'duration_seconds' => 8, 'timestamp_seconds' => $at,
         ])->assertOk()->json('examiner_message.text');
 
-        $this->assertStringContainsString('"eh"', $text);
-        $this->assertStringContainsString('Coba ucapkan ulang', $text);
+        // Turns 1 and 2: a reaction and one curious question, no lesson.
+        $first = $say('Eh saya eh lulusan statistika dan sekarang lagi cari kerja jadi data analyst.', 10);
+        $this->assertStringEndsWith('?', $first);
+        $this->assertStringNotContainsString('"eh"', $first);
+        $second = $say('Hasilnya lumayan, laporan bulanan jadi lebih cepat dibaca sama tim sales.', 20);
+        $this->assertStringNotContainsString('Coba ucapkan ulang', $second);
+        $this->assertNotSame($first, $second);
+
+        // Turn 3: a concrete tip, still friendly.
+        $third = $say('Eh terus eh saya juga bikin dashboard pakai Excel buat tim.', 30);
+        $this->assertStringContainsString('"eh"', $third);
     }
 
     public function test_session_closes_when_time_is_up_and_shows_coaching_notes(): void

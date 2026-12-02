@@ -1748,7 +1748,8 @@ class ExaminerService
     }
 
     /**
-     * Rule-based coaching turn: one tip that fits the answer, then keep going.
+     * Rule-based call turn when no model answers: mostly a short reaction and one curious question, like the
+     * model's [LATIH]; a tip only on TIP turns (every third), when they sound unsure, or when they ask for one.
      *
      * @param  array<string, mixed>  $turn
      */
@@ -1775,8 +1776,8 @@ class ExaminerService
             };
 
             return $isEn
-                ? "Our time is up. {$good} {$practice} Good luck, you are going to do great!"
-                : "Waktu kita sudah habis. {$good} {$practice} Semangat, ".($isHr ? 'aku yakin kamu bisa' : 'saya yakin kamu bisa').'!';
+                ? "Okay, let's wrap up our chat here. {$good} {$practice} Good luck, you're gonna do great!"
+                : "Oke, segitu dulu ya obrolan kita. {$good} {$practice} Semangat, ".($isHr ? 'aku yakin kamu bisa' : 'saya yakin kamu bisa').'!';
         }
 
         $said = implode(' ', array_map(fn ($item) => (string) $item['content'], array_filter($turn['history'] ?? [], fn ($item) => $item['role'] !== 'user')));
@@ -1784,7 +1785,7 @@ class ExaminerService
 
         // "Makasih kak, membantu banget": a warm reply and one more practice, not a critique of a "short answer".
         if ($now['word_count'] <= 14 && preg_match('/\b(makasih|terima ?kasih|thanks|thank you|membantu banget|helpful)\b/iu', $answer)) {
-            return ($isEn ? 'You are welcome, glad it helps! If you want one more round, try this: ' : 'Sama-sama, senang bisa bantu! Kalau mau satu latihan lagi, coba jawab ini ya: ')
+            return ($isEn ? "You're welcome, glad it helps! Anyway, I'm curious: " : 'Sama-sama, seneng bisa bantu! Anyway, aku penasaran nih: ')
                 .$this->coachPracticeQuestion($turn);
         }
 
@@ -1826,6 +1827,13 @@ class ExaminerService
         $fresh = array_values(array_filter($tips, fn ($tip) => ! str_contains($said, $tip)));
         $tip = $fresh[0] ?? reset($tips);
 
+        // A call, not a lesson: between tips just react and ask something a curious person would.
+        $tipTurn = ! empty($turn['help']) || ! empty($turn['retry']['question']) || (int) $turn['turn'] % 3 === 0
+            || $this->analyzer->soundsUnsure($answer) || $now['word_count'] < 5;
+        if (! $tipTurn) {
+            return $this->offlineChat($turn, $said, $wrap);
+        }
+
         $tryAgain = (int) $turn['turn'] % 2 === 1 && ! $wrap;
         if ($tryAgain) {
             $next = $isEn ? 'Try saying your answer again that way, I am listening.' : 'Coba ucapkan ulang jawaban '.$you.' dengan cara itu, '.($isHr ? 'aku dengarkan' : 'saya dengarkan').'.';
@@ -1835,6 +1843,33 @@ class ExaminerService
         }
 
         return trim($tip.' '.$next);
+    }
+
+    /**
+     * A reaction and one curious question, for the call turns between tips. Varied by turn, never one the
+     * examiner already said in this call.
+     *
+     * @param  array<string, mixed>  $turn
+     */
+    protected function offlineChat(array $turn, string $said, bool $wrap): string
+    {
+        $isEn = $turn['language'] === 'en';
+        $reactions = $isEn
+            ? ['Oh nice, I can picture that.', 'Hmm, okay, that makes sense.', 'Oh really? Interesting, sih.', 'Okay okay, I get it.', 'Wait, that sounds pretty cool.']
+            : ['Oh, kebayang sih.', 'Hmm, oke, make sense.', 'Wah, seru juga ya.', 'Oke oke, I get it.', 'Eh, menarik, honestly.'];
+        $questions = $isEn
+            ? ['What was the hardest part of that, honestly?', 'How did it turn out in the end?', 'What made you go that way, though?', 'If you did it again, what would you change?', 'Which part did you enjoy the most?']
+            : ['Terus bagian paling susahnya apa tuh?', 'Hasilnya akhirnya gimana?', 'Kok bisa kepikiran gitu? Ceritain dikit dong.', 'Kalau diulang, ada yang mau kamu ubah nggak?', 'Bagian mana yang paling kamu enjoy?'];
+        $n = (int) $turn['turn'];
+        $reaction = $reactions[$n % count($reactions)];
+        $fresh = array_values(array_filter($questions, fn ($question) => ! str_contains($said, $question)));
+        $question = $fresh === [] ? $this->coachPracticeQuestion($turn) : $fresh[$n % count($fresh)];
+
+        if ($wrap) {
+            return $isEn ? "{$reaction} We're almost out of time, one last thing: {$question}" : "{$reaction} Waktunya udah mau habis nih, satu lagi deh: {$question}";
+        }
+
+        return "{$reaction} {$question}";
     }
 
     /**
