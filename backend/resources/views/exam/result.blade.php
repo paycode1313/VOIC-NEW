@@ -43,7 +43,7 @@
                             <svg class="h-3.5 w-3.5 text-rose-600" fill="currentColor" viewBox="0 0 24 24"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.956.956 0 010-1.36C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.72c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28a11.27 11.27 0 00-2.67-1.85.996.996 0 01-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></svg>
                             {{ $isEn ? 'Call ended' : 'Panggilan selesai' }} · {{ $minutes }}:{{ str_pad((string) $seconds, 2, '0', STR_PAD_LEFT) }}
                         </span>
-                        <span class="rounded-full bg-slate-900/[0.06] px-3 py-1">{{ $mode['examiner']['name'] }}</span>
+                        <span class="rounded-full bg-slate-900/[0.06] px-3 py-1">{{ $blueprint->text($mode['examiner']['role'] ?? $mode['examiner']['name'], $language) }}</span>
                         <span class="rounded-full bg-slate-900/[0.06] px-3 py-1 text-slate-600">{{ $session->scenario_type }}</span>
                         @if (($previousBand ?? null) !== null)
                             {{-- Progress against the previous report in this mode (accounts only). --}}
@@ -325,7 +325,7 @@
                 @foreach ($transcript as $line)
                     @php $rateable = $canRate && $line->sender === 'ai' && in_array($line->meta['kind'] ?? null, ['react', 'follow_up', 'next', 'clarify'], true); @endphp
                     <div class="flex gap-3" @if ($rateable) x-data="{ rating: @js($line->meta['rating'] ?? null), async rate(value) { this.rating = value; await fetch(@js(route('exam.rate', [$session, $line->id])), { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content }, body: JSON.stringify({ rating: value }) }) } }" @endif>
-                        <span class="w-24 shrink-0 font-semibold {{ $line->sender === 'user' ? '' : 'text-slate-500' }}">{{ $line->sender === 'user' ? ($isEn ? 'You' : 'Kamu') : $mode['examiner']['name'] }}</span>
+                        <span class="w-24 shrink-0 font-semibold {{ $line->sender === 'user' ? '' : 'text-slate-500' }}">{{ $line->sender === 'user' ? ($isEn ? 'You' : 'Kamu') : $blueprint->text($mode['examiner']['role'] ?? $mode['examiner']['name'], $language) }}</span>
                         <p class="flex-1 leading-relaxed">{{ $line->message }}</p>
                         @if ($rateable)
                             <div class="flex shrink-0 gap-1">

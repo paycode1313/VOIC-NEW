@@ -22,7 +22,7 @@ class ExamApiTest extends TestCase
             ->assertOk()
             ->assertJsonCount(3, 'modes')
             ->assertJsonPath('modes.0.key', 'wawancara')
-            ->assertJsonPath('modes.1.examiner.name', 'VOIC-SIDANG');
+            ->assertJsonPath('modes.1.examiner.name', 'Dosen Penguji');
     }
 
     public function test_mobile_client_runs_a_full_exam_and_gets_a_real_report(): void

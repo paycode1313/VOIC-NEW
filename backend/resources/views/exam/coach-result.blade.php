@@ -5,7 +5,7 @@
     $minutes = intdiv((int) $session->duration_seconds, 60);
     $seconds = (int) $session->duration_seconds % 60;
     $fillerWords = (array) config('exam.fillers', []);
-    $coachName = $mode['examiner']['name'];
+    $coachName = $blueprint->text($mode['examiner']['role'] ?? $mode['examiner']['name'], $language);
 @endphp
 
 <x-exam-layout :title="$isEn ? 'Coaching notes' : 'Catatan coaching'" :back="route('exam.index', $isEn ? ['lang' => 'en'] : [])">
@@ -19,7 +19,7 @@
                         @include('exam.partials.icon', ['name' => $mode['icon'], 'class' => 'h-4 w-4'])
                         {{ $report['coach_title'] }} · {{ $coachName }}
                     </span>
-                    <h1 class="mt-3 text-3xl font-extrabold tracking-tight">{{ $isEn ? 'Your coaching notes' : 'Catatan coaching kamu' }}</h1>
+                    <h1 class="mt-3 text-3xl font-extrabold tracking-tight">{{ $isEn ? 'Notes from your call' : 'Catatan dari obrolan tadi' }}</h1>
                     <p class="mt-1 text-slate-600 dark:text-slate-400">{{ $isEn ? 'No score, just what to keep and what to practise next.' : 'Tanpa nilai. Ini yang sudah bagus dan yang perlu kamu latih berikutnya.' }}</p>
                 </div>
             </div>

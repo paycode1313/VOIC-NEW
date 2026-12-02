@@ -128,7 +128,7 @@ class CoachSessionTest extends TestCase
         $this->assertArrayNotHasKey('exam_report', $session->feedback_notes);
 
         $this->get(route('exam.result', $session))->assertOk()
-            ->assertSee('Catatan coaching kamu')
+            ->assertSee('Catatan dari obrolan tadi')
             ->assertSee('Sudah bagus')
             ->assertSee('Latih berikutnya')
             ->assertDontSee('Band');

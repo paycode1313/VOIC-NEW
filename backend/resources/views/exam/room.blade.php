@@ -1,6 +1,6 @@
 @php
     $isEn = $language === 'en';
-    $examinerName = $mode['examiner']['name'];
+    $examinerName = $blueprint->text($mode['examiner']['role'] ?? $mode['examiner']['name'], $language);
     $examinerTitle = $blueprint->text($mode['examiner']['title'], $language);
     // RGB triplet for the glow behind the examiner (matches the mode accent).
     $glow = ['amber' => '245 158 11', 'indigo' => '99 102 241', 'violet' => '139 92 246'][$mode['accent']] ?? '99 102 241';

@@ -116,9 +116,9 @@ class BoothTest extends TestCase
     {
         $this->get(route('attract'))->assertOk()
             ->assertSee('Berani ditelepon')
-            ->assertSee('VOIC-INTERVIEW')
-            ->assertSee('VOIC-SIDANG')
-            ->assertSee('VOIC-BISNIS')
+            ->assertSee('HR Recruiter')
+            ->assertSee('Dosen Penguji')
+            ->assertSee('Investor')
             ->assertSee('Angkat')
             ->assertSee('http://192.168.1.50:8000/latihan')
             ->assertSee("sessionStorage.setItem('voic_kiosk', '1')", false);

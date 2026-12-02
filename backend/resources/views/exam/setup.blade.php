@@ -1,7 +1,7 @@
 @php
     $isEn = $language === 'en';
     $glow = ['amber' => '245 158 11', 'indigo' => '99 102 241', 'violet' => '139 92 246'][$mode['accent']] ?? '99 102 241';
-    $examinerName = $mode['examiner']['name'];
+    $examinerName = $blueprint->text($mode['examiner']['role'] ?? $mode['examiner']['name'], $language);
     $topics = array_map(fn ($topic) => $blueprint->text($topic, $language), $mode['topics'] ?? []);
     $user = auth()->user();
     $wizard = [

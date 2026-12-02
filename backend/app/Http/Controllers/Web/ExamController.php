@@ -47,15 +47,11 @@ class ExamController extends Controller
             ? $request->user()->practiceSessions()->whereNotNull('exam_mode')->latest()->take(4)->get()
             : collect();
 
-        $progress = $request->user() ? app(ExamProgressService::class)->forUser($request->user()) : null;
-
         return view('exam.index', [
             'modes' => $this->blueprint->modes(),
             'blueprint' => $this->blueprint,
             'language' => $language,
             'recentSessions' => $recent,
-            'progress' => $progress && $progress['points'] !== [] ? $progress : null,
-            'lastMode' => $recent->first()?->exam_mode ?? 'wawancara',
         ]);
     }
 

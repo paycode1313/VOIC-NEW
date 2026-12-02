@@ -109,7 +109,7 @@ return [
                 'id' => 'Video call santai sama HR recruiter: ngobrolin karier, pengalaman, dan posisi incaranmu sambil latihan ngomong.',
                 'en' => 'A relaxed video call with an HR recruiter: chat about your career, experience and dream role while you practise speaking.',
             ],
-            'examiner' => ['name' => 'VOIC-INTERVIEW', 'title' => ['id' => 'Ngobrol dengan HR', 'en' => 'Chat with HR'], 'avatar' => 'images/avatars/hrd-portrait.webp',
+            'examiner' => ['name' => 'HR Recruiter', 'role' => ['id' => 'HR Recruiter', 'en' => 'HR Recruiter'], 'title' => ['id' => 'Ngobrol dengan HR', 'en' => 'Chat with HR'], 'avatar' => 'images/avatars/hrd-portrait.webp',
                 // Personality on the cards, matching how this examiner talks (ExaminerService::SPEAKING_STYLE).
                 'catchphrase' => ['id' => 'Wah, seru banget! Ceritain dong.', 'en' => 'Oh wow, I love that. Tell me more!'],
                 'traits' => ['id' => ['Ceria', 'Ekspresif', 'Hangat'], 'en' => ['Bubbly', 'Expressive', 'Warm']],
@@ -248,7 +248,7 @@ return [
                 'id' => 'Video call santai sama dosen penguji: ngobrolin penelitianmu sebelum sidang, sambil latihan jelasin dengan tenang.',
                 'en' => 'A relaxed video call with a thesis examiner: talk through your research before the defense while you practise explaining it calmly.',
             ],
-            'examiner' => ['name' => 'VOIC-SIDANG', 'title' => ['id' => 'Ngobrol dengan Dosen Penguji', 'en' => 'Chat with a thesis examiner'], 'avatar' => 'images/avatars/dosen-portrait.webp',
+            'examiner' => ['name' => 'Dosen Penguji', 'role' => ['id' => 'Dosen Penguji', 'en' => 'Thesis Examiner'], 'title' => ['id' => 'Ngobrol dengan Dosen Penguji', 'en' => 'Chat with a thesis examiner'], 'avatar' => 'images/avatars/dosen-portrait.webp',
                 'catchphrase' => ['id' => 'Datanya. Datanya dulu yang saya tanya.', 'en' => 'The data. Show me the data first.'],
                 'traits' => ['id' => ['Berwibawa', 'Tegas', 'Adil'], 'en' => ['Authoritative', 'Firm', 'Fair']],
                 // Face landmarks as fractions of the portrait, used by the live avatar (resources/js/avatar.js).
@@ -371,7 +371,7 @@ return [
                 'id' => 'Video call santai sama investor: ngobrolin startup-mu, masalah yang kamu selesaikan, dan cuannya, sambil latihan pitching.',
                 'en' => 'A relaxed video call with an investor: chat about your startup, the problem you solve and the money, while you practise your pitch.',
             ],
-            'examiner' => ['name' => 'VOIC-BISNIS', 'title' => ['id' => 'Ngobrol dengan Investor', 'en' => 'Chat with an investor'], 'avatar' => 'images/avatars/investor-portrait.webp',
+            'examiner' => ['name' => 'Investor', 'role' => ['id' => 'Investor', 'en' => 'Investor'], 'title' => ['id' => 'Ngobrol dengan Investor', 'en' => 'Chat with an investor'], 'avatar' => 'images/avatars/investor-portrait.webp',
                 'catchphrase' => ['id' => 'Oke, oke. Tapi cuannya mana?', 'en' => 'Okay, okay. But where is the money?'],
                 'traits' => ['id' => ['Energik', 'Blak-blakan', 'Gercep'], 'en' => ['Energetic', 'Blunt', 'Fast']],
                 // Face landmarks as fractions of the portrait, used by the live avatar (resources/js/avatar.js).

@@ -14,14 +14,14 @@
             <div>
                 <span class="voic-rise inline-flex items-center gap-2 rounded-full border border-black/10 bg-white px-3 py-1 text-xs font-semibold text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
                     <span class="relative flex h-2 w-2"><span class="absolute inset-0 animate-ping rounded-full bg-emerald-400 opacity-75"></span><span class="relative h-2 w-2 rounded-full bg-emerald-500"></span></span>
-                    {{ $online ? '3 penguji AI lagi online' : 'AI berjalan di laptop, tanpa internet' }}
+                    {{ $online ? '3 teman ngobrol AI lagi online' : 'AI berjalan di laptop, tanpa internet' }}
                 </span>
                 <h1 data-split data-split-delay="0.1" class="mt-5 text-[2.75rem] font-extrabold leading-[1] sm:text-6xl xl:text-[3.9rem]">
                     Latihan <span class="voic-mark" style="--mark: #fde68a">ngomong</span><br class="hidden sm:block"> bareng
-                    <span class="whitespace-nowrap bg-gradient-to-r from-amber-500 via-indigo-500 to-violet-500 bg-clip-text text-transparent">penguji AI.</span>
+                    <span class="whitespace-nowrap bg-gradient-to-r from-amber-500 via-indigo-500 to-violet-500 bg-clip-text text-transparent">lewat telepon.</span>
                 </h1>
                 <p class="voic-rise mt-6 max-w-xl text-lg text-slate-600 dark:text-slate-400" style="--d: 160ms">
-                    Wawancara kerja, sidang skripsi, atau pitching bisnis. Penguji menanggapi isi jawabanmu dan nanya balik, kayak ditelepon beneran. Selesai panggilan, kamu dapat rapor dan masukan.
+                    Video call santai sama HR, dosen penguji, atau investor. Ngobrol aja, boleh campur Indonesia-Inggris, mereka bales kayak orang beneran. Bukan tes, nggak ada nilai: kamu latihan ngomong sambil ngobrol.
                 </p>
                 <div class="voic-rise mt-8 flex flex-wrap gap-3" style="--d: 240ms">
                     <a href="{{ route('exam.index') }}" class="group inline-flex items-center gap-2 rounded-full bg-slate-900 px-6 py-3.5 text-base font-bold text-white shadow-[0_14px_30px_-12px_rgb(15_23_42/0.7)] transition hover:-translate-y-0.5 hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200">
@@ -59,7 +59,7 @@
                 <div class="flex items-center justify-between gap-2 whitespace-nowrap px-2 pb-3 pt-1 text-xs font-semibold text-slate-900">
                     <span class="inline-flex items-center gap-2">
                         <span class="inline-flex items-center gap-1 rounded bg-rose-500/15 px-1.5 py-0.5 font-bold uppercase tracking-wider text-rose-600"><span class="h-1.5 w-1.5 animate-pulse rounded-full bg-rose-400"></span>Live</span>
-                        VOIC-SIDANG <span class="font-mono text-slate-600">06:42</span>
+                        Dosen Penguji <span class="font-mono text-slate-600">06:42</span>
                     </span>
                     <span class="rounded-full bg-white px-2 py-0.5 text-slate-900">Bagian 3<span class="hidden sm:inline"> · Tanya Jawab</span></span>
                 </div>
@@ -124,7 +124,7 @@
                         <span class="absolute bottom-1.5 right-1.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-white"></span>
                     </div>
                     <div class="min-w-0 flex-1">
-                        <h3 class="font-extrabold tracking-tight">{{ $mode['examiner']['name'] }}</h3>
+                        <h3 class="font-extrabold tracking-tight">{{ $blueprint->text($mode['examiner']['role'] ?? $mode['examiner']['name'], 'id') }}</h3>
                         <p class="text-sm font-semibold" style="color: rgb(var(--glow))">{{ $blueprint->text($mode['examiner']['title'], 'id') }}</p>
                         <p class="mt-1 text-xs italic text-slate-500">“{{ $blueprint->text($mode['examiner']['catchphrase'] ?? '', 'id') }}”</p>
                     </div>
@@ -138,33 +138,23 @@
 
     {{-- How it works --}}
     <div id="cara-kerja" class="mx-auto max-w-6xl scroll-mt-20 px-4 sm:px-6">
-        @include('exam.partials.steps', ['isEn' => false, 'title' => 'Seperti ujian sungguhan, dalam 12 menit', 'fx' => true, 'steps' => [
-            ['Pemanasan', 'Pertanyaan singkat tentang dirimu. Penguji menanggapi jawabanmu dan bertanya lebih dalam kalau masih kabur.', '#fde68a'],
-            ['Kartu topik', 'Satu menit menyiapkan catatan, lalu bicara sampai dua menit tanpa disela. Melatih kelancaran dan struktur.', '#c7d2fe'],
-            ['Diskusi', 'Pertanyaan situasional dan metodologi. Penguji menguji alasan, bukti, dan batasan argumenmu.', '#ddd6fe'],
+        @include('exam.partials.steps', ['isEn' => false, 'title' => 'Kayak ditelepon beneran', 'fx' => true, 'steps' => [
+            ['Pilih mau nelpon siapa', 'HR, dosen penguji, atau investor, plus mau ngobrolin apa: posisi incaran, judul skripsi, atau startup-mu.', '#fde68a'],
+            ['Ngobrol aja', 'Mereka nanggepin omonganmu, cerita balik, dan nanya hal yang nyambung. Kalau kamu diam, mereka juga nunggu.', '#c7d2fe'],
+            ['Dapat tips sambil jalan', 'Sesekali dikasih kalimat yang lebih enak buat diucapin. Bingung mau ngomong apa? Bilang aja, nanti dibantu.', '#ddd6fe'],
         ]])
     </div>
 
     {{-- Report + privacy --}}
     <section class="mx-auto grid max-w-6xl gap-6 px-4 py-20 sm:px-6 md:grid-cols-2">
         <div data-reveal class="relative overflow-hidden rounded-3xl border border-black/5 bg-white p-6 dark:border-white/10 dark:bg-white/[0.03]">
-            {{-- A miniature report, so "rapor" is something you can see, not just read about --}}
-            <div class="float-right mb-3 ml-6 mr-1 mt-1 hidden w-40 rotate-3 rounded-2xl bg-slate-900 p-3.5 text-white shadow-xl sm:block" aria-hidden="true">
-                <p class="text-[10px] font-bold uppercase tracking-widest text-white/60">Band score</p>
-                <p class="font-display text-4xl font-extrabold">7.5</p>
-                @foreach ([['Kelancaran', 80, 'bg-amber-400'], ['Kosakata', 70, 'bg-sky-400'], ['Isi', 85, 'bg-indigo-400'], ['Delivery', 65, 'bg-violet-400']] as [$label, $width, $color])
-                    <div class="mt-1.5">
-                        <div class="flex justify-between text-[10px] text-white/70"><span>{{ $label }}</span></div>
-                        <div class="mt-0.5 h-1.5 rounded-full bg-white/15"><div class="h-1.5 rounded-full {{ $color }}" style="width: {{ $width }}%"></div></div>
-                    </div>
-                @endforeach
-            </div>
-            <h2 data-split class="text-2xl font-extrabold">Rapor yang bisa ditindaklanjuti</h2>
+            {{-- After the call: notes, never a score (the call is practice, not a test). --}}
+            <h2 data-split class="text-2xl font-extrabold">Catatan setelah telepon ditutup</h2>
             <ul class="mt-4 space-y-2.5 text-sm text-slate-600 dark:text-slate-400">
-                <li class="flex gap-2"><svg class="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span>Band score 0–9 untuk kelancaran, kosakata, isi, dan delivery</span></li>
-                <li class="flex gap-2"><svg class="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span>Kata pengisi ("eh", "ehm") ditandai langsung di transkrip</span></li>
-                <li class="flex gap-2"><svg class="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span>Versi jawaban yang lebih kuat untuk jawaban terlemah, bisa didengarkan lalu dilatih ulang bareng coach</span></li>
-                <li class="flex gap-2"><svg class="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span>Putar ulang rekamanmu, dan grafik perkembangan antar sesi</span></li>
+                <li class="flex gap-2"><svg class="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span>Hal yang udah oke dari caramu ngomong, dan yang masih perlu dilatih</span></li>
+                <li class="flex gap-2"><svg class="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span>Kalimat-kalimat enak yang sempat diajarin waktu ngobrol</span></li>
+                <li class="flex gap-2"><svg class="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span>Kata pengisi ("eh", "ehm") yang paling sering muncul dan tempo bicaramu</span></li>
+                <li class="flex gap-2"><svg class="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span>Seluruh isi obrolan, bisa dibaca ulang</span></li>
                 <li class="flex gap-2"><svg class="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span>Bawa pulang lewat QR code, tanpa perlu akun</span></li>
             </ul>
         </div>
@@ -172,10 +162,10 @@
             <svg class="pointer-events-none absolute -bottom-6 -right-6 h-40 w-40 text-indigo-200/70" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M12 1.5a5.25 5.25 0 00-5.25 5.25v3a3 3 0 00-3 3v6.75a3 3 0 003 3h10.5a3 3 0 003-3v-6.75a3 3 0 00-3-3v-3c0-2.9-2.35-5.25-5.25-5.25zm3.75 8.25v-3a3.75 3.75 0 10-7.5 0v3h7.5z" clip-rule="evenodd"/></svg>
             @if ($online)
                 <h2 data-split class="relative text-2xl font-extrabold">Privasi: yang perlu kamu tahu</h2>
-                <p class="relative mt-3 text-sm opacity-80">Supaya penguji bisa menjawab dalam sekejap, teks jawabanmu diproses AI cloud (Groq), suara penguji dibuat layanan suara Microsoft, dan browser mengenali ucapanmu. Rekaman dan rapor disimpan di laptop ini. Data tamu dihapus otomatis setelah {{ config('exam.retention_days') }} hari, dan kamu bisa menghapusnya kapan saja dari rapor.</p>
+                <p class="relative mt-3 text-sm opacity-80">Supaya penguji bisa menjawab dalam sekejap, teks jawabanmu diproses AI cloud (Groq), suara penguji dibuat layanan suara Microsoft, dan browser mengenali ucapanmu. Rekaman dan catatan obrolan disimpan di laptop ini. Data tamu dihapus otomatis setelah {{ config('exam.retention_days') }} hari, dan kamu bisa menghapusnya kapan saja dari halaman catatan.</p>
             @else
                 <h2 data-split class="relative text-2xl font-extrabold">Privasi: semua di laptop ini</h2>
-                <p class="relative mt-3 text-sm opacity-80">Pengenal suara (Whisper), otak AI (Ollama), dan suara penguji (Piper) berjalan di laptop. Suaramu tidak dikirim ke internet. Data tamu dihapus otomatis setelah {{ config('exam.retention_days') }} hari, dan kamu bisa menghapusnya kapan saja dari rapor.</p>
+                <p class="relative mt-3 text-sm opacity-80">Pengenal suara (Whisper), otak AI (Ollama), dan suara penguji (Piper) berjalan di laptop. Suaramu tidak dikirim ke internet. Data tamu dihapus otomatis setelah {{ config('exam.retention_days') }} hari, dan kamu bisa menghapusnya kapan saja dari halaman catatan.</p>
             @endif
             <a href="{{ route('exam.index') }}" class="relative mt-5 inline-block rounded-full bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-indigo-500 dark:bg-slate-900 dark:text-white">Coba sekarang</a>
         </div>

@@ -60,8 +60,10 @@ class DashboardTest extends TestCase
 
         $response->assertOk();
         $response->assertViewHas('totalSessions', 2);
-        $response->assertViewHas('averageScore', 85.0);
-        $response->assertViewHas('bestScore', 90.0);
+        // No scores on the dashboard: words spoken and the sentences picked up during calls.
+        $response->assertViewHas('wordsSpoken', 0);
+        $response->assertViewHas('phrases', []);
+        $response->assertDontSee('Band Terakhir');
         $response->assertViewHas('totalDurationSeconds', 480);
         $response->assertSee('Sidang Skripsi');
         $response->assertSee('Pitching Startup');

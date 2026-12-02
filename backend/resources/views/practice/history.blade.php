@@ -14,10 +14,10 @@
             <div class="relative z-10 flex flex-wrap items-center justify-between gap-4">
                 <div>
                     <span class="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-sky-300">
-                        Arsip Evaluasi &amp; Transkrip
+                        Catatan &amp; Transkrip
                     </span>
                     <h1 class="mt-2.5 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">Riwayat latihan</h1>
-                    <p class="mt-1 text-xs text-slate-300/85 sm:text-sm">Total <span class="font-bold text-white">{{ $sessions->total() }}</span> sesi simulasi tersimpan di akunmu</p>
+                    <p class="mt-1 text-xs text-slate-300/85 sm:text-sm">Total <span class="font-bold text-white">{{ $sessions->total() }}</span> telepon tersimpan di akunmu</p>
                 </div>
                 <div class="flex items-center gap-2.5">
                     <a href="{{ route('practice.export') }}"
@@ -58,16 +58,6 @@
                             @endforeach
                         </select>
                     </div>
-                    <div>
-                        <label class="sr-only" for="min_score">Skor minimum</label>
-                        <select id="min_score" name="min_score"
-                                class="w-full rounded-xl border border-slate-200/90 bg-slate-50/70 px-3.5 py-2.5 text-sm font-medium text-slate-700 transition focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-500/10">
-                            <option value="">Semua skor</option>
-                            @foreach ([55 => 'Band ≥ 5.0', 72 => 'Band ≥ 6.5', 88 => 'Band ≥ 8.0'] as $value => $label)
-                                <option value="{{ $value }}" @selected((string) $currentMinScore === (string) $value)>{{ $label }}</option>
-                            @endforeach
-                        </select>
-                    </div>
                 </div>
                 <div class="flex items-center gap-2">
                     <button type="submit" class="inline-flex flex-1 items-center justify-center rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-slate-800 sm:flex-initial">
@@ -86,11 +76,9 @@
         <div class="mt-5 space-y-3">
             @forelse ($sessions as $session)
                 @php
-                    $report = $session->feedback_notes['exam_report'] ?? null;
-                    $band = $report['overall_band'] ?? null;
-                    $scoreColor = $band !== null
-                        ? ($band >= 7 ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80' : ($band >= 5.5 ? 'bg-brand-50 text-brand-700 border-brand-200/80' : 'bg-amber-50 text-amber-700 border-amber-200/80'))
-                        : 'bg-slate-50 text-slate-700 border-slate-200/80';
+                    // How long the call lasted, never a score.
+                    $scoreColor = 'bg-slate-50 text-slate-700 border-slate-200/80';
+                    $minutesTalked = max(1, (int) round($session->duration_seconds / 60));
                 @endphp
                 <div id="session-{{ $session->id }}"
                      class="group flex flex-col justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs transition hover:border-slate-300 hover:shadow-card sm:flex-row sm:items-center sm:rounded-3xl sm:p-5">
@@ -98,10 +86,10 @@
                         {{-- Score Badge --}}
                         <div class="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl border {{ $scoreColor }}">
                             <span class="text-base font-extrabold tabular-nums leading-none">
-                                {{ $band !== null ? number_format($band, 1) : ($session->isCoaching() ? 'COACH' : ($session->isExam() ? '…' : number_format($session->overall_score, 0))) }}
+                                {{ $session->duration_seconds ? $minutesTalked : '–' }}
                             </span>
                             <span class="mt-1 text-[9px] font-bold uppercase tracking-wider opacity-75">
-                                {{ $band !== null ? 'Band' : ($session->isCoaching() ? 'Mode' : ($session->isExam() ? 'Proses' : 'Skor')) }}
+                                mnt
                             </span>
                         </div>
 
@@ -134,7 +122,7 @@
                     <div class="flex shrink-0 items-center justify-end gap-2 border-t border-slate-100 pt-3 sm:border-t-0 sm:pt-0">
                         <a href="{{ $session->reportUrl() }}"
                            class="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-brand-600 sm:flex-initial">
-                            <span>{{ $session->isExam() && ! $session->hasReport() ? 'Lanjutkan' : 'Buka Rapor' }}</span>
+                            <span>{{ $session->isExam() && ! $session->hasReport() ? 'Lanjutkan' : 'Buka Catatan' }}</span>
                             <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3"/></svg>
                         </a>
                         <button type="button"

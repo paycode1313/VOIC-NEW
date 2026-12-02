@@ -28,10 +28,10 @@
                 {{-- Center Hero Copy & Live Telemetry Preview --}}
                 <div class="relative z-10 my-8">
                     <h2 class="text-3xl font-extrabold leading-tight tracking-tight text-slate-900 xl:text-[34px]">
-                        Latihan bicara tatap muka dengan penguji AI standar global.
+                        Latihan ngomong sambil video call santai sama AI.
                     </h2>
                     <p class="mt-3 text-sm leading-relaxed text-slate-600">
-                        Simulasi wawancara kerja, sidang skripsi, dan pitching startup dengan analisis suara, struktur argumen, serta kontak mata secara langsung.
+                        Ngobrol sama HR, dosen penguji, atau investor, boleh campur Indonesia-Inggris. Bukan tes, nggak ada nilai, sesekali dikasih cara ngomong yang lebih enak.
                     </p>
 
                     {{-- Simulated Live AI Examiner Card --}}
@@ -43,8 +43,8 @@
                                     <span class="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-emerald-400 ring-2 ring-white"></span>
                                 </div>
                                 <div>
-                                    <p class="text-sm font-bold text-slate-900">VOIC-INTERVIEW · HR Recruiter</p>
-                                    <p class="text-xs text-brand-600">Wawancara Kerja · Bagian 3 (Follow-up)</p>
+                                    <p class="text-sm font-bold text-slate-900">HR Recruiter · Ngobrol santai</p>
+                                    <p class="text-xs text-brand-600">Video call · lagi ngobrol</p>
                                 </div>
                             </div>
                             <div class="flex items-center gap-1 rounded-full bg-brand-50 px-2.5 py-1 text-[11px] font-bold text-brand-700 ring-1 ring-brand-200">
@@ -60,16 +60,16 @@
                         {{-- Metric Pills --}}
                         <div class="mt-3.5 grid grid-cols-3 gap-2.5">
                             <div class="rounded-xl bg-white px-3 py-2.5 ring-1 ring-slate-200">
-                                <p class="text-[11px] font-medium text-slate-500">Band Score</p>
-                                <p class="mt-0.5 text-lg font-extrabold text-slate-900">8.5 <span class="text-xs font-semibold text-emerald-600">+1.2</span></p>
+                                <p class="text-[11px] font-medium text-slate-500">Durasi</p>
+                                <p class="mt-0.5 text-lg font-extrabold text-slate-900">06:42 <span class="text-xs font-semibold text-emerald-600">Santai</span></p>
                             </div>
                             <div class="rounded-xl bg-white px-3 py-2.5 ring-1 ring-slate-200">
                                 <p class="text-[11px] font-medium text-slate-500">Kontak Mata</p>
                                 <p class="mt-0.5 text-lg font-extrabold text-slate-900">94% <span class="text-xs font-semibold text-brand-600">Stabil</span></p>
                             </div>
                             <div class="rounded-xl bg-white px-3 py-2.5 ring-1 ring-slate-200">
-                                <p class="text-[11px] font-medium text-slate-500">Struktur STAR</p>
-                                <p class="mt-0.5 text-lg font-extrabold text-slate-900">91% <span class="text-xs font-semibold text-amber-600">Kuat</span></p>
+                                <p class="text-[11px] font-medium text-slate-500">Bahasa</p>
+                                <p class="mt-0.5 text-lg font-extrabold text-slate-900">ID+EN <span class="text-xs font-semibold text-amber-600">Campur</span></p>
                             </div>
                         </div>
                     </div>

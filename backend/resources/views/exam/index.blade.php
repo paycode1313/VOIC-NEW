@@ -44,7 +44,7 @@
                         <div class="pointer-events-none absolute inset-0 -z-10 opacity-80 transition duration-500 group-hover:opacity-100 [background:radial-gradient(45%_55%_at_50%_42%,rgb(var(--glow)/0.45),transparent_72%)]"></div>
                         <div class="relative">
                             <span class="voic-ring absolute inset-0 rounded-full border-2 opacity-0 transition group-hover:opacity-100" style="border-color: rgb(var(--glow) / 0.6)"></span>
-                            <img src="{{ asset($mode['examiner']['avatar']) }}" alt="{{ $mode['examiner']['name'] }}" loading="lazy"
+                            <img src="{{ asset($mode['examiner']['avatar']) }}" alt="{{ $blueprint->text($mode['examiner']['role'] ?? $mode['examiner']['name'], $language) }}" loading="lazy"
                                  class="relative h-28 w-28 rounded-full object-cover shadow-2xl ring-4 ring-white transition duration-500 group-hover:-rotate-3 group-hover:scale-105 sm:h-32 sm:w-32">
                             <span class="absolute -bottom-1 -right-1 inline-flex h-8 w-8 items-center justify-center rounded-full text-white ring-4 ring-white" style="background: rgb(var(--glow))">
                                 <span class="voic-wave text-[13px]" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -65,7 +65,7 @@
                     <div class="flex flex-1 flex-col p-4 sm:p-5">
                         <div class="flex items-start justify-between gap-3">
                             <div>
-                                <h2 class="text-2xl font-extrabold">{{ $mode['examiner']['name'] }}</h2>
+                                <h2 class="text-2xl font-extrabold">{{ $blueprint->text($mode['examiner']['role'] ?? $mode['examiner']['name'], $language) }}</h2>
                                 <p class="mt-0.5 text-sm font-semibold" style="color: rgb(var(--glow))">{{ $blueprint->text($mode['examiner']['title'], $language) }}</p>
                             </div>
                             <span class="mt-1 shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">~12 {{ $isEn ? 'min' : 'menit' }}</span>
@@ -101,25 +101,16 @@
             [$isEn ? 'Pick up tips along the way' : 'Dapat tips sambil jalan', $isEn ? 'Now and then a smoother way to say it, and a short recap when you hang up.' : 'Sesekali dikasih cara ngomong yang lebih enak, plus catatan singkat setelah telepon ditutup.', '#ddd6fe'],
         ]])
 
-        @if ($progress)
-            <section class="mt-14">
-                @include('exam.partials.progress', ['progress' => $progress, 'drill' => fn ($criterion) => app(\App\Services\Exam\ExamProgressService::class)->drillUrl($lastMode, $criterion)])
-            </section>
-        @endif
-
         @if ($recentSessions->isNotEmpty())
             <section class="mt-14">
-                <h2 class="text-sm font-bold uppercase tracking-wider text-slate-500">{{ $isEn ? 'Recent sessions' : 'Sesi terakhir' }}</h2>
+                <h2 class="text-sm font-bold uppercase tracking-wider text-slate-500">{{ $isEn ? 'Recent calls' : 'Telepon terakhir' }}</h2>
                 <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     @foreach ($recentSessions as $recent)
-                        @php $recentReport = $recent->feedback_notes['exam_report'] ?? null; @endphp
                         <a href="{{ $recent->reportUrl() }}" class="rounded-2xl border border-black/5 bg-white p-4 text-sm hover:shadow-sm dark:border-white/10 dark:bg-white/[0.03]">
                             <div class="flex items-center justify-between">
                                 <span class="font-semibold">{{ \Illuminate\Support\Str::limit($recent->scenario_type, 28) }}</span>
-                                @if ($recentReport)
-                                    <span class="rounded-full bg-slate-900 px-2 py-0.5 text-xs font-bold text-white dark:bg-white dark:text-slate-900">{{ number_format($recentReport['overall_band'], 1) }}</span>
-                                @elseif ($recent->hasReport())
-                                    <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800 dark:bg-emerald-400/15 dark:text-emerald-300">{{ $isEn ? 'Coach' : 'Coaching' }}</span>
+                                @if ($recent->hasReport())
+                                    <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800 dark:bg-emerald-400/15 dark:text-emerald-300">{{ $isEn ? 'Notes' : 'Catatan' }}</span>
                                 @else
                                     <span class="text-xs text-amber-600">{{ $isEn ? 'In progress' : 'Belum selesai' }}</span>
                                 @endif

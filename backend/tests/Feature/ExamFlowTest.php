@@ -44,7 +44,7 @@ class ExamFlowTest extends TestCase
         $this->get(route('exam.setup', 'sidang'))
             ->assertOk()
             ->assertSee('Judul skripsi')
-            ->assertSee('VOIC-SIDANG')->assertSee('Ngobrol dengan Dosen Penguji');
+            ->assertSee('Dosen Penguji')->assertSee('Ngobrol dengan Dosen Penguji')->assertDontSee('VOIC-SIDANG');
 
         $this->get('/latihan/tidak-ada')->assertNotFound();
     }
@@ -696,10 +696,8 @@ class ExamFlowTest extends TestCase
         $this->finishedSession();
         $this->finishedSession();
 
-        $this->get(route('exam.index'))->assertOk()
-            ->assertSee('Perkembangan band keseluruhan')
-            ->assertSee('Lihat sebagai tabel')
-            ->assertSee('Latih ini');
+        // The mode picker shows no band chart any more: the web app is a call, not a test.
+        $this->get(route('exam.index'))->assertOk()->assertDontSee('Perkembangan band keseluruhan');
 
         $this->get(route('exam.result', PracticeSession::latest('id')->first()))->assertSee('Latih ini sekarang');
 
