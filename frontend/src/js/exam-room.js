@@ -49,6 +49,12 @@ export function pickBrowserVoice(voices, lang, roleType) {
     return neutral.find(natural) || neutral[0] || exact.find(natural) || exact[0] || family[0] || null;
 }
 
+/** Chrome or Edge (desktop or Android): the browsers whose speech recognition really returns text. */
+export function trustedBrowserStt(nav = navigator) {
+    const brands = (nav.userAgentData?.brands || []).map((b) => b.brand);
+    return brands.some((brand) => brand === 'Google Chrome' || brand === 'Microsoft Edge');
+}
+
 export default function examRoom(config) {
     // Kept outside Alpine's reactive state: canvas and Web Audio objects must not be proxied.
     let avatar = null;
@@ -121,6 +127,7 @@ export default function examRoom(config) {
         lastBackchannel: -1,
         backchannelPlaying: null,
         engine: null,
+        emptyBrowserTurns: 0,
         aiStatus: null,
         firstSentenceMs: null,
         coachRemaining: config.initialState?.remaining_seconds ?? null,
@@ -249,6 +256,18 @@ export default function examRoom(config) {
             return this.isEn ? en : id;
         },
 
+        /** Recordings can be transcribed on the server (local Whisper or Groq/OpenAI Whisper). */
+        serverSttAvailable() {
+            return Boolean((this.aiStatus?.stt_local || this.aiStatus?.stt_cloud) && window.MediaRecorder);
+        },
+
+        /** The browser's recogniser does not work here: record and let the server transcribe from now on. */
+        switchToServerStt() {
+            this.voiceMode = 'local';
+            this.emptyBrowserTurns = 0;
+            this.hint = this.t('Pengenal suara di browser ini tidak jalan, jadi suaramu sekarang direkam. Ulangi jawabanmu ya.', "This browser's speech recognition does not work, so your voice is recorded now. Please say it again.");
+        },
+
         async checkEngine() {
             try {
                 const response = await fetch(this.config.statusUrl, { headers: { Accept: 'application/json' } });
@@ -257,8 +276,10 @@ export default function examRoom(config) {
                 this.engine = this.aiStatus.engine;
                 // Prefer fully local speech recognition when the AI laptop has Whisper ready.
                 // Speed mode "online": the browser's own recognition is instant, local Whisper takes seconds on a CPU.
-                const browserFirst = this.aiStatus.prefer_browser_stt && this.speechSupported;
-                if ((this.aiStatus.stt_local || this.aiStatus.stt_cloud) && window.MediaRecorder && !browserFirst) this.voiceMode = 'local';
+                // Only Chrome and Edge themselves: other Android browsers (Vivo, Samsung Internet, Mi, in-app
+                // browsers of WhatsApp or Instagram) offer the API but never return any text.
+                const browserFirst = this.aiStatus.prefer_browser_stt && this.speechSupported && trustedBrowserStt();
+                if (this.serverSttAvailable() && !browserFirst) this.voiceMode = 'local';
             } catch (e) { /* badges stay hidden */ }
         },
 
@@ -674,6 +695,11 @@ export default function examRoom(config) {
                 this.armSilenceTimer();
             };
             recognition.onerror = (event) => {
+                if (['service-not-allowed', 'network', 'language-not-supported', 'audio-capture'].includes(event.error) && this.serverSttAvailable()) {
+                    if (this.recognition === recognition) this.recognition = null;
+                    this.switchToServerStt();
+                    return;
+                }
                 if (event.error === 'not-allowed' || event.error === 'service-not-allowed' || event.error === 'network') {
                     this.voiceMode = 'typing';
                     this.errorMessage = event.error === 'network'
@@ -763,9 +789,16 @@ export default function examRoom(config) {
                 pendingText = (this.typingMode ? this.typed : this.liveAnswer).trim();
                 this.stopListening();
                 if (!pendingText) {
-                    if (!this.typingMode) this.hint = this.noVoiceHint();
+                    if (this.typingMode) return;
+                    // They held the mic and talked, yet the recogniser gave no text (twice, or while the mic
+                    // level showed speech): it does not work in this browser.
+                    this.emptyBrowserTurns = (this.emptyBrowserTurns || 0) + 1;
+                    const talked = this.vad.speechMs > 600 || durationSeconds >= 2;
+                    if (talked && (this.vad.speechMs > 600 || this.emptyBrowserTurns >= 2) && this.serverSttAvailable()) return this.switchToServerStt();
+                    this.hint = this.noVoiceHint();
                     return;
                 }
+                this.emptyBrowserTurns = 0;
                 form.append('answer', pendingText);
                 this.status = 'thinking';
                 this.pushUser(pendingText);
