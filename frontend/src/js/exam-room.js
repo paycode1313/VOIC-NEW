@@ -111,8 +111,9 @@ export default function examRoom(config) {
         cameraStream: null,
         faceSamples: { total: 0, visible: 0, looking: 0, smiling: 0, tense: 0 },
         faceLoop: null,
-        // Live label under the camera: 'relaxed' | 'smiling' | 'tense' | 'away' | null
+        // Live label under the camera: 'relaxed' | 'smiling' | 'surprised' | 'tense' | 'away' | null
         expression: null,
+        lastMoodRead: null,
         currentAudio: null,
         playToken: 0,
         // Instant "Hmm…" reactions played while the reply is being prepared (see playBackchannel).
@@ -581,12 +582,24 @@ export default function examRoom(config) {
             }, 1000);
         },
 
-        onCoachTimeUp() {
+        // The call is capped (config exam.coach_minutes, 10 minutes): at zero it closes on its own.
+        async onCoachTimeUp() {
             if (this.state.completed) return;
-            const silent = this.status === 'listening' && !this.holding && !this.liveAnswer.trim() && !this.typed.trim() && !(this.voiceMode === 'local' && this.vad.speaking);
-            // Mid-answer: let them finish; the server closes on that turn. Otherwise close now.
-            if (silent) return this.sendTimeUp();
             this.timeUpPending = true;
+            this.hint = this.t('Waktu panggilan habis, panggilan ditutup.', 'Time is up, the call is ending.');
+            // The goodbye is spoken first; if it never arrives (network), hang up anyway.
+            setTimeout(() => { if (!this.state.completed && this.status !== 'finishing') this.finish(); }, 30000);
+            // The examiner is talking or thinking: afterExaminerTurn closes once that turn is over.
+            if (!this.isListening) return;
+            // Mid-answer: send what they said so far right away (the server closes on that turn).
+            const talking = this.holding || this.liveAnswer.trim() || this.typed.trim() || (this.voiceMode === 'local' && this.vad.speaking);
+            if (talking) await this.submitAnswer();
+            if (this.isListening && !this.state.completed) this.sendTimeUp();
+        },
+
+        get coachRemainingLabel() {
+            const left = Math.max(0, this.coachRemaining ?? 0);
+            return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
         },
 
         async sendTimeUp() {
@@ -733,6 +746,7 @@ export default function examRoom(config) {
             form.append('timestamp_seconds', Math.round((Date.now() - this.sessionStartedAt) / 1000));
             const facial = this.facialSummary();
             if (facial) Object.entries(facial).forEach(([key, value]) => form.append(`facial[${key}]`, value));
+            if (this.isCoach && this.timeUpPending) form.append('time_up', '1');
 
             let pendingText = '';
             const wasLongTurn = this.status === 'long_turn';

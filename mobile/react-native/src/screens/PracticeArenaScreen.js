@@ -45,6 +45,13 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
   const isCoach = sessionType === 'coach' || initialPayload?.session_type === 'coach';
 
   const [secondsElapsed, setSecondsElapsed] = useState(0);
+  // A call lasts at most limit_seconds (10 minutes, set by the server). The server's remaining_seconds
+  // is the truth; it is re-read from every reply and counted down locally in between.
+  const limitSeconds = isCoach ? initialPayload?.limit_seconds ?? null : null;
+  const [remainingMark, setRemainingMark] = useState({
+    remaining: initialPayload?.remaining_seconds ?? limitSeconds,
+    at: 0,
+  });
   const [isTtsSpeaking, setIsTtsSpeaking] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isFinishing, setIsFinishing] = useState(false);
@@ -233,7 +240,22 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
     return `${m}:${s}`;
   };
 
+  const remainingSeconds =
+    limitSeconds === null || remainingMark.remaining === null || remainingMark.remaining === undefined
+      ? null
+      : Math.max(0, remainingMark.remaining - (secondsElapsed - remainingMark.at));
+
+  // Time is up: the call ends by itself, also in the middle of a recording.
+  useEffect(() => {
+    if (remainingSeconds === 0 && !isFinishing) {
+      finishSession();
+    }
+  }, [remainingSeconds, isFinishing]);
+
   const applyExaminerResponse = (res, userTextShown) => {
+    if (isCoach && typeof res.remaining_seconds === 'number') {
+      setRemainingMark({ remaining: res.remaining_seconds, at: secondsElapsed });
+    }
     if (userTextShown) {
       setLastUserTranscript(userTextShown);
       setMessages((prev) => [...prev, { id: `u-${Date.now()}`, sender: 'user', text: userTextShown }]);
@@ -447,7 +469,9 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
 
         <View style={styles.timerBadge}>
           <Animated.View style={[styles.timerDot, { transform: [{ scale: pulseAnim }] }]} />
-          <Text style={styles.timerText}>{formatTimer(secondsElapsed)}</Text>
+          <Text style={[styles.timerText, remainingSeconds !== null && remainingSeconds <= 60 && { color: colors.warning }]}>
+            {remainingSeconds !== null ? `Sisa ${formatTimer(remainingSeconds)}` : formatTimer(secondsElapsed)}
+          </Text>
         </View>
       </View>
 

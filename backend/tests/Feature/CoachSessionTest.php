@@ -67,9 +67,9 @@ class CoachSessionTest extends TestCase
 
         // The full coaching reply (4 sentences, ends without a question) is kept as is.
         $this->assertSame($reply, $response->json('examiner_message.text'));
-        // The call runs until they hang up: the limit is only an hour-long safety cap.
-        $this->assertSame(3600, $response->json('limit_seconds'));
-        $this->assertGreaterThan(3500, $response->json('remaining_seconds'));
+        // One call lasts at most 10 minutes.
+        $this->assertSame(600, $response->json('limit_seconds'));
+        $this->assertGreaterThan(580, $response->json('remaining_seconds'));
 
         Http::assertSent(function ($request) {
             if (! str_ends_with($request->url(), '/exam/respond')) {
@@ -142,6 +142,22 @@ class CoachSessionTest extends TestCase
             ->assertDontSee('Band');
 
         $this->postJson(route('exam.answer', $session), ['answer' => 'lagi', 'duration_seconds' => 1, 'timestamp_seconds' => 1])->assertStatus(409);
+    }
+
+    public function test_a_call_is_closed_by_the_server_after_ten_minutes_even_if_the_app_keeps_talking(): void
+    {
+        Http::fake(['*' => Http::response([], 503)]);
+        $session = $this->startCoach();
+
+        // An app that never sends time_up (or a tampered page): the first answer after 10:00 closes the call.
+        $this->travel(10)->minutes();
+        $this->travel(1)->seconds();
+        $this->postJson(route('exam.answer', $session), ['answer' => 'Masih mau cerita lagi nih kak.', 'duration_seconds' => 3, 'timestamp_seconds' => 601])
+            ->assertOk()
+            ->assertJsonPath('completed', true)
+            ->assertJsonPath('remaining_seconds', 0);
+
+        $this->postJson(route('exam.answer', $session), ['answer' => 'Halo?', 'duration_seconds' => 1, 'timestamp_seconds' => 610])->assertStatus(409);
     }
 
     public function test_coach_phrases_are_collected_from_quoted_examples(): void

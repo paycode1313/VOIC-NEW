@@ -20,11 +20,11 @@ return [
     'prep_seconds' => 60,
 
     /*
-    | The call (a coaching session): a free conversation with the examiner in its role. It runs until the
-    | visitor hangs up; this is only a safety cap so a forgotten tab does not stay open forever (the
-    | examiner starts saying goodbye 90 seconds before it).
+    | The call (a coaching session): a free conversation with the examiner in its role, at most this many
+    | minutes per call. The room shows the time left and hangs up by itself at 0:00 (the examiner starts
+    | saying goodbye 90 seconds before), and the server closes the call on the first turn after it.
     */
-    'coach_minutes' => (int) env('VOIC_COACH_MINUTES', 60),
+    'coach_minutes' => (int) env('VOIC_COACH_MINUTES', 10),
 
     /*
     | Public base URL for QR codes (LAN IP or tunnel), because "localhost" cannot be

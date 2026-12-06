@@ -134,9 +134,14 @@
                         </li>
                     </template>
                 </ol>
-                <span x-show="isCoach" x-cloak class="rounded-full px-2.5 py-1 text-xs font-semibold"
+                {{-- Calls are capped at exam.coach_minutes (10): the time left, amber in the last minute; at 0:00 the call ends itself. --}}
+                <span x-show="isCoach" x-cloak class="inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 font-mono text-xs font-semibold tabular-nums"
                       :class="coachRemaining <= 60 ? 'bg-amber-400/15 text-amber-700' : 'bg-slate-900/[0.06] text-slate-600'"
-                      x-text="state.part_title"></span>
+                      :title="state.part_title"
+                      :aria-label="t('Sisa waktu panggilan ', 'Call time left ') + coachRemainingLabel">
+                    <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2m6-2a10 10 0 11-20 0 10 10 0 0120 0z"/></svg>
+                    <span x-text="t('Sisa ', '') + coachRemainingLabel + (isEn ? ' left' : '')"></span>
+                </span>
             </div>
 
             <div class="flex min-h-0 flex-1 gap-3 px-3 sm:px-5">
@@ -292,8 +297,8 @@
                                 </span>
                             </div>
                             <span x-show="cameraOn && expression" x-cloak x-text="expressionLabel()"
-                                  :class="expression === 'tense' || expression === 'away' ? 'bg-amber-500/90' : 'bg-emerald-600/90'"
-                                  class="absolute right-1.5 top-1.5 rounded-full px-2 py-0.5 text-xs font-semibold"></span>
+                                  :class="expression === 'tense' || expression === 'away' ? 'bg-amber-500/90' : (expression === 'surprised' ? 'bg-sky-600/90' : 'bg-emerald-600/90')"
+                                  class="absolute right-1.5 top-1.5 rounded-full px-2 py-0.5 text-[10px] font-semibold text-white sm:text-xs"></span>
                             <span class="absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 rounded-md bg-white/90 px-1.5 py-0.5 text-xs font-semibold">
                                 <svg x-show="!isListening" class="h-3 w-3 text-rose-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M3 3l18 18M9 9v3a3 3 0 005.1 2.1M15 9.3V6a3 3 0 00-5.9-.8M19 11a7 7 0 01-1.1 3.8M5 11a7 7 0 0011 5.7M12 18v3"/></svg>
                                 <span x-show="isListening" x-cloak class="flex h-2.5 items-end gap-[2px]" aria-hidden="true">
