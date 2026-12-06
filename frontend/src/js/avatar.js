@@ -31,6 +31,8 @@ export default class TalkingAvatar {
         this.userTalking = false;
         this.analyser = null;
         this.simulated = false;
+        this.routedAt = null;
+        this.heard = false;
 
         this.open = 0; // smoothed jaw opening 0..1
         this.round = 0; // 0 = wide (i/e), 1 = round (o/u)
@@ -118,6 +120,15 @@ export default class TalkingAvatar {
     /** Fake lip movement for the browser voice, which exposes no audio signal. */
     simulate(on) {
         this.simulated = on;
+        // A clip routed to the analyser: watch that it really carries sound (see updateMouth).
+        this.routedAt = on ? null : performance.now();
+        this.heard = false;
+    }
+
+    /** A clip ended: the mouth rests until the next one (also between streamed sentences). */
+    voiceEnded() {
+        this.simulated = false;
+        this.routedAt = null;
     }
 
     setMood(mood) {
@@ -151,7 +162,7 @@ export default class TalkingAvatar {
         let target = 0;
         let roundTarget = this.round;
 
-        if (this.mood === 'speaking' && this.analyser) {
+        if (this.mood === 'speaking' && this.analyser && !this.simulated) {
             this.analyser.getByteTimeDomainData(this.levels);
             let sum = 0;
             for (let i = 0; i < this.levels.length; i++) {
@@ -160,6 +171,10 @@ export default class TalkingAvatar {
             }
             const rms = Math.sqrt(sum / this.levels.length);
             target = Math.min(1, Math.max(0, (rms - 0.015) * 5.5));
+            if (rms > 0.01) this.heard = true;
+            // The clip plays but the analyser hears nothing (the audio context was suspended, as on many
+            // phones, or the sound went another way): move the lips on a speech rhythm instead of freezing.
+            if (!this.heard && this.routedAt !== null && now - this.routedAt > 800) this.simulated = true;
 
             // Spectral centroid: bright vowels (i, e) spread the lips, dark ones (o, u) round them.
             this.analyser.getByteFrequencyData(this.spectrum);

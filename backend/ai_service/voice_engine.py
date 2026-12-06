@@ -58,13 +58,27 @@ PERSONA_EXPRESSION = {"hrd": (0.8, 0.9), "dosen_penguji": (0.6, 0.75), "investor
 
 # Suara online: batas waktu per kalimat, lalu jeda sebelum mencoba lagi setelah gagal (internet putus),
 # supaya tiap kalimat tidak menunggu timeout dulu sebelum jatuh ke Piper.
-EDGE_TIMEOUT_SECONDS = 6.0
-EDGE_COOLDOWN_SECONDS = 30.0
+# Di Wi-Fi yang tersendat, server suara online kadang menolak tiga koneksi berturut-turut ("NoAudioReceived")
+# lalu menjawab normal (0,6 detik) lagi. Satu kegagalan tidak boleh langsung mematikan suara online: jeda
+# baru dipasang setelah EDGE_FAILS_BEFORE_COOLDOWN kalimat berturut-turut gagal semua percobaannya.
+EDGE_TIMEOUT_SECONDS = 8.0
+EDGE_COOLDOWN_SECONDS = 10.0
+EDGE_FAILS_BEFORE_COOLDOWN = 3
 # Server suara online kadang menjawab dalam 0,9 detik, kadang 5-6 detik untuk kalimat yang sama. Jika belum
 # selesai setelah jeda ini, permintaan kedua dikirim paralel dan yang lebih dulu selesai dipakai (suara tetap sama).
-# Percobaan tambahan dimulai pada detik-detik ini (kadang dua koneksi sekaligus tersangkut, jadi ada percobaan ketiga).
-EDGE_HEDGE_AFTER_SECONDS = (1.0, 2.5)
+# Percobaan yang gagal langsung diganti koneksi baru, sampai jadwal ini habis.
+EDGE_HEDGE_AFTER_SECONDS = (1.0, 2.5, 4.0, 5.5)
 _edge_down_until = 0.0
+_edge_fail_streak = 0
+
+# Piper hanya punya suara perempuan (Indonesia: news_tts, Inggris: lessac). Penguji laki-laki tidak pernah
+# memakai suara itu (digeser nadanya pun tetap terdengar seperti perempuan yang robotik): tanpa suara online,
+# audio dikosongkan dan browser yang bicara dengan suara laki-laki (lihat speakBrowser di exam-room.js).
+MALE_ROLES = {"dosen_penguji", "investor"}
+
+
+def piper_fits(role_type: str) -> bool:
+    return role_type not in MALE_ROLES
 
 _stt_model = None
 _stt_lock = threading.Lock()
@@ -306,7 +320,7 @@ async def synthesize_edge(text: str, role_type: str, language: str, output_dir: 
         import edge_tts
     except ImportError:
         return None
-    global _edge_down_until
+    global _edge_down_until, _edge_fail_streak
     if time.monotonic() < _edge_down_until:
         return None  # internet baru saja gagal: langsung pakai suara offline
     voice, pitch, rate = EDGE_VOICES["en" if language == "en" else "id"].get(role_type, EDGE_VOICES["id"]["hrd"])
@@ -327,10 +341,15 @@ async def synthesize_edge(text: str, role_type: str, language: str, output_dir: 
             EDGE_TIMEOUT_SECONDS,
         )
         _edge_down_until = 0.0
+        _edge_fail_streak = 0
         return filename
     except Exception as exc:
-        print(f"edge-tts notice: {type(exc).__name__} {exc} (suara offline dipakai {int(EDGE_COOLDOWN_SECONDS)} detik)")
-        _edge_down_until = time.monotonic() + EDGE_COOLDOWN_SECONDS
+        _edge_fail_streak += 1
+        if _edge_fail_streak >= EDGE_FAILS_BEFORE_COOLDOWN:
+            _edge_down_until = time.monotonic() + EDGE_COOLDOWN_SECONDS
+            print(f"edge-tts notice: {type(exc).__name__} {exc} ({_edge_fail_streak}x gagal, suara cadangan {int(EDGE_COOLDOWN_SECONDS)} detik)")
+        else:
+            print(f"edge-tts notice: {type(exc).__name__} {exc} (kalimat ini pakai suara cadangan)")
         return None
 
 
@@ -394,10 +413,10 @@ async def synthesize(text: str, role_type: str = "hrd", language: str = "id", ou
     text = speech_text(text, language)  # "coding" -> "koding", "Rp 5.000.000" -> "5000000 rupiah", dst.
     # Piper has one Indonesian voice: English slang in the sentence is respelled for it ("honestly" -> "onestli").
     offline_text = offline_speech_text(text, language)
-    if prefer == "edge":
+    if prefer == "edge" or not piper_fits(role_type):
         filename = await synthesize_edge(text, role_type, language, output_dir)
-        if filename:
-            return filename
+        if filename or not piper_fits(role_type):
+            return filename  # laki-laki tanpa suara online: None, browser bicara dengan suara laki-laki
         return await asyncio.to_thread(synthesize_piper, offline_text, role_type, language, output_dir)
     filename = await asyncio.to_thread(synthesize_piper, offline_text, role_type, language, output_dir)
     if filename:

@@ -740,6 +740,8 @@ class RespondStreamRequest(RespondRequest):
     # Kirim audio di dalam stream (base64) agar browser tidak perlu request tambahan.
     # Penting di Windows: `php artisan serve` hanya punya satu worker.
     inline_audio: bool = False
+    # Mesin suara yang dipilih Laravel ("edge" di mode online), sama dengan /tts.
+    tts_engine: Optional[str] = None
 
 
 def audio_payload(filename: Optional[str], inline: bool) -> Dict:
@@ -865,7 +867,7 @@ async def respond_stream(req: RespondStreamRequest):
                 return None
             spoken.append(text)
             tts_started = time.time()
-            audio = await voice_engine.synthesize(text, req.role_type, req.language) if req.generate_voice else None
+            audio = await voice_engine.synthesize(text, req.role_type, req.language, prefer=req.tts_engine) if req.generate_voice else None
             if first_ms is None:
                 first_ms = int((time.time() - started) * 1000)
                 used["first_tts_ms"] = int((time.time() - tts_started) * 1000)

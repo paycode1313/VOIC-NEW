@@ -212,8 +212,9 @@ class ExaminerVoice
 
         try {
             $engine = $this->ttsEngine();
-            // The online voice needs 2-3 seconds per sentence (more on the first connection).
-            $response = Http::connectTimeout(1.0)->timeout($engine === 'edge' ? 10 : 5)->post($this->baseUrl().'/tts', [
+            // The online voice needs 1-3 seconds per sentence, up to 8 with retries on a shaky network; the male
+            // examiners use it in every mode (the offline Piper voice is a woman's).
+            $response = Http::connectTimeout(1.0)->timeout(10)->post($this->baseUrl().'/tts', [
                 'text' => $text,
                 'role_type' => $turn['role_type'],
                 'language' => $turn['language'],

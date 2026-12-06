@@ -568,6 +568,7 @@ class ExaminerService
                     'messages' => $messages,
                     'model' => $this->ollamaModel(),
                     'generate_voice' => true,
+                    'tts_engine' => $this->voice->ttsEngine(),
                     // Audio travels inside the stream: no extra request while the stream is open.
                     'inline_audio' => true,
                 ]);

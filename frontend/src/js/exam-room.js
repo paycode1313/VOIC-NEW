@@ -27,6 +27,28 @@ import { cameraMethods } from './exam-room/camera';
 const MIN_SPEECH_MS = 250; // ignore clicks and coughs
 const MAX_ANSWER_MS = 90000;
 
+// The thesis examiner and the investor are men, the HR recruiter a woman. Browser voices carry no gender
+// field, so it is read from the voice name (Windows/Edge: Ardi, Andika, Gadis; macOS/iOS: Damayanti; ...).
+const MALE_ROLES = ['dosen_penguji', 'investor'];
+const MALE_VOICE = /\b(male|pria|laki|ardi|andika|guy|andrew|brian|christopher|eric|roger|steffan|david|mark|daniel|george|james|alex|fred|tom|aaron|arthur)\b/i;
+const FEMALE_VOICE = /\b(female|wanita|perempuan|gadis|damayanti|ava|aria|jenny|emma|michelle|zira|hazel|susan|samantha|karen|moira|tessa|victoria|allison|ana)\b/i;
+
+export function pickBrowserVoice(voices, lang, roleType) {
+    const male = MALE_ROLES.includes(roleType);
+    const wanted = male ? MALE_VOICE : FEMALE_VOICE;
+    const unwanted = male ? FEMALE_VOICE : MALE_VOICE;
+    const exact = voices.filter((v) => v.lang.replace('_', '-') === lang);
+    const family = voices.filter((v) => v.lang.toLowerCase().startsWith(lang.slice(0, 2)));
+    const natural = (v) => /natural|online|google|neural/i.test(v.name);
+    for (const pool of [exact, family]) {
+        const right = pool.filter((v) => wanted.test(v.name));
+        if (right.length) return right.find(natural) || right[0];
+    }
+    // No voice known to have the right gender: at least avoid one known to have the wrong one.
+    const neutral = family.filter((v) => !unwanted.test(v.name));
+    return neutral.find(natural) || neutral[0] || exact.find(natural) || exact[0] || family[0] || null;
+}
+
 export default function examRoom(config) {
     // Kept outside Alpine's reactive state: canvas and Web Audio objects must not be proxied.
     let avatar = null;
@@ -393,10 +415,11 @@ export default function examRoom(config) {
                 const audio = new Audio(url);
                 this.currentAudio = audio;
                 this.connectVoice(audio, url);
-                audio.onended = () => resolve();
-                audio.onpause = () => resolve();
-                audio.onerror = () => reject(new Error('audio failed'));
-                audio.play().catch(reject);
+                const ended = () => avatar?.voiceEnded();
+                audio.onended = () => { ended(); resolve(); };
+                audio.onpause = () => { ended(); resolve(); };
+                audio.onerror = () => { ended(); reject(new Error('audio failed')); };
+                audio.play().catch((e) => { ended(); reject(e); });
             });
         },
 
@@ -411,13 +434,12 @@ export default function examRoom(config) {
                 const persona = { dosen_penguji: [0.92, 0.85], hrd: [1.04, 1.15], investor: [1.15, 1.0] }[this.config.roleType] || [1.0, 1.0];
                 utterance.rate = persona[0] * (this.isEn ? 1.0 : 1.04);
                 utterance.pitch = persona[1];
-                const voices = window.speechSynthesis.getVoices();
-                const voice = voices.find((v) => v.lang === lang && /natural|google|online/i.test(v.name)) || voices.find((v) => v.lang.startsWith(lang.slice(0, 2)));
+                const voice = pickBrowserVoice(window.speechSynthesis.getVoices(), lang, this.config.roleType);
                 if (voice) utterance.voice = voice;
                 // Chrome sometimes never fires onend; guard with a length-based timeout.
                 // The browser voice exposes no audio signal: move the lips on a speech-like rhythm.
                 avatar?.simulate(true);
-                const done = () => { clearTimeout(guard); avatar?.simulate(false); resolve(); };
+                const done = () => { clearTimeout(guard); avatar?.voiceEnded(); resolve(); };
                 const guard = setTimeout(done, Math.max(3000, text.length * 85));
                 utterance.onend = done;
                 utterance.onerror = done;
