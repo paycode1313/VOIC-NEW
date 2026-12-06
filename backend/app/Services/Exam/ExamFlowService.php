@@ -144,7 +144,7 @@ class ExamFlowService
      *
      * @return array<string, mixed>
      */
-    public function startCoach(PracticeSession $session, string $mode, string $language, ?string $topic): array
+    public function startCoach(PracticeSession $session, string $mode, string $language, ?string $topic, ?int $limitSeconds = null): array
     {
         $state = [
             'session_type' => self::TYPE_COACH,
@@ -160,7 +160,8 @@ class ExamFlowService
             'turn' => 0,
             'focus' => null,
             'started_at' => now()->timestamp,
-            'limit_seconds' => max(60, (int) config('exam.coach_minutes', 10) * 60),
+            // Usually exam.coach_minutes; shorter when less is left of today's minutes (CallAllowance).
+            'limit_seconds' => $limitSeconds ?? max(60, (int) config('exam.coach_minutes', 10) * 60),
         ];
 
         $definition = $this->blueprint->mode($mode);

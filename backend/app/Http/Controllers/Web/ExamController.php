@@ -10,6 +10,7 @@ use App\Models\AiRole;
 use App\Models\PracticeSession;
 use App\Models\SessionMessage;
 use App\Models\StudySurvey;
+use App\Services\Exam\CallAllowance;
 use App\Services\Exam\ExamBlueprint;
 use App\Services\Exam\ExamFlowService;
 use App\Services\Exam\ExaminerService;
@@ -88,12 +89,18 @@ class ExamController extends Controller
     /**
      * Create the session and open the exam room.
      */
-    public function start(StartExamRequest $request, string $mode, ExamFlowService $flow): RedirectResponse
+    public function start(StartExamRequest $request, string $mode, ExamFlowService $flow, CallAllowance $allowance): RedirectResponse
     {
         abort_unless($this->blueprint->hasMode($mode), 404);
 
         $definition = $this->blueprint->mode($mode);
         $language = $request->validated('language') ?? 'id';
+
+        // Today's call minutes (per account, or per IP for guests) are used up.
+        $remaining = $allowance->remainingSeconds($request);
+        if ($remaining !== null && $remaining < CallAllowance::MIN_CALL_SECONDS) {
+            return back()->withInput()->withErrors(['quota' => $allowance->message($language)]);
+        }
         $topic = $request->filled('topic') ? trim((string) $request->validated('topic')) : null;
         $user = $request->user();
 
@@ -126,6 +133,7 @@ class ExamController extends Controller
                 'is_guest' => true,
                 'guest_name' => $request->filled('guest_name') ? trim((string) $request->validated('guest_name')) : 'Pengunjung',
                 'guest_token' => $guestToken,
+                'guest_ip' => $request->ip(),
             ];
         }
 
@@ -148,7 +156,7 @@ class ExamController extends Controller
         }
 
         if ($request->validated('session_type') === ExamFlowService::TYPE_COACH) {
-            $flow->startCoach($session, $mode, $language, $topic);
+            $flow->startCoach($session, $mode, $language, $topic, $allowance->callSeconds($remaining));
         } else {
             $flow->start($session, $mode, $request->parts(), $language, $topic, focus: $request->validated('focus'));
         }

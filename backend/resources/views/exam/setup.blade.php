@@ -225,6 +225,7 @@
                     </span>
                 </label>
                 <x-input-error :messages="$errors->get('consent')" class="mt-2" />
+                <x-input-error :messages="$errors->get('quota')" class="mt-2" />
 
                 <button type="submit" :disabled="submitting"
                         class="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full px-6 py-4 text-base font-bold text-white shadow-lg transition hover:brightness-110 disabled:opacity-60" style="background: rgb(var(--glow))">

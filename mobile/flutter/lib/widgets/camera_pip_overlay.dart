@@ -108,37 +108,18 @@ class CameraPipOverlay extends StatelessWidget {
                   ],
                 ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
+              // Eye contact and expression are not measured in this app yet (the website measures them with
+              // MediaPipe): no made-up numbers here.
+              child: const Row(
                 children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.remove_red_eye_rounded, size: 10, color: VoicColors.accentCyan),
-                      const SizedBox(width: 3),
-                      Text(
-                        'Mata: ${(eyeContactRatio * 100).toInt()}%',
-                        style: const TextStyle(fontSize: 10, color: Colors.white, fontWeight: FontWeight.bold),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Row(
-                    children: [
-                      Icon(
-                        isSmiling ? Icons.sentiment_very_satisfied_rounded : Icons.sentiment_neutral_rounded,
-                        size: 10,
-                        color: isSmiling ? VoicColors.success : VoicColors.textMuted,
-                      ),
-                      const SizedBox(width: 3),
-                      Text(
-                        isSmiling ? 'Senyum' : 'Rileks',
-                        style: TextStyle(
-                          fontSize: 9,
-                          color: isSmiling ? VoicColors.success : VoicColors.textSecondary,
-                        ),
-                      ),
-                    ],
+                  Icon(Icons.sentiment_neutral_rounded, size: 10, color: VoicColors.textMuted),
+                  SizedBox(width: 3),
+                  Flexible(
+                    child: Text(
+                      'Ekspresi: di versi web',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 9, color: VoicColors.textSecondary),
+                    ),
                   ),
                 ],
               ),

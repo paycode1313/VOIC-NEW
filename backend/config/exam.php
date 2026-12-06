@@ -27,6 +27,12 @@ return [
     'coach_minutes' => (int) env('VOIC_COACH_MINUTES', 10),
 
     /*
+    | Call minutes per person per day (per account, or per IP address for guests; 0 = no limit). The booth
+    | laptop itself is not limited. When less than a full call is left, the next call is that much shorter.
+    */
+    'daily_call_minutes' => (int) env('VOIC_DAILY_CALL_MINUTES', 30),
+
+    /*
     | Public base URL for QR codes (LAN IP or tunnel), because "localhost" cannot be
     | opened from a visitor's phone. Example: http://192.168.1.50:8000
     */
@@ -88,6 +94,17 @@ return [
         'hrd' => env('VOIC_VOICE_INTERVIEW'),
         'dosen_penguji' => env('VOIC_VOICE_SIDANG'),
         'investor' => env('VOIC_VOICE_BISNIS'),
+    ],
+
+    /*
+    | VoiceStudio voice profile ids per examiner (services.voicestudio); `php artisan voic:voicestudio` lists
+    | them. Make them in the VoiceStudio app (Voice cloning, or Voice design: male, middle-aged, low pitch
+    | for the thesis examiner; male, young for the investor; female, young for HR). Speaks before ElevenLabs.
+    */
+    'voicestudio_voices' => [
+        'hrd' => env('VOIC_VOICESTUDIO_HRD'),
+        'dosen_penguji' => env('VOIC_VOICESTUDIO_DOSEN'),
+        'investor' => env('VOIC_VOICESTUDIO_INVESTOR'),
     ],
 
     /*

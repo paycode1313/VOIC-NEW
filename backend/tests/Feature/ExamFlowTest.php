@@ -954,6 +954,51 @@ class ExamFlowTest extends TestCase
         Http::assertNotSent(fn ($request) => str_contains($request->url(), 'api.elevenlabs.io'));
     }
 
+    public function test_voicestudio_speaks_for_its_examiner_and_steps_aside_for_a_minute_when_slow(): void
+    {
+        config(['services.voicestudio.url' => 'http://gpu-pc:3900/', 'exam.voicestudio_voices.dosen_penguji' => 'vs-pak-budi',
+            'services.elevenlabs.key' => 'test-key', 'exam.cloned_voices.dosen_penguji' => 'voice-eleven']);
+        $studioUp = true;
+        Http::fake(function ($request) use (&$studioUp) {
+            return match (true) {
+                str_starts_with($request->url(), 'http://gpu-pc:3900/elevenlabs/v1/text-to-speech/') => $studioUp
+                    ? Http::response('MP3', 200, ['Content-Type' => 'audio/mpeg'])
+                    : Http::response(['detail' => ['status' => 'busy']], 503),
+                str_contains($request->url(), 'api.elevenlabs.io') => Http::response('ELEVEN', 200, ['Content-Type' => 'audio/mpeg']),
+                str_ends_with($request->url(), '/tts') => Http::response(['audio_file' => 'brian.mp3']),
+                default => Http::response([], 503),
+            };
+        });
+
+        $session = $this->startExam('sidang', [1]);
+        $this->getJson(route('exam.opening', [$session, 0]))->assertOk()
+            ->assertJsonPath('audio_url', 'data:audio/mpeg;base64,'.base64_encode('MP3'));
+        // Through the ElevenLabs-compatible API, no key needed for a local server, Indonesian asked for.
+        Http::assertSent(fn ($request) => $request->url() === 'http://gpu-pc:3900/elevenlabs/v1/text-to-speech/vs-pak-budi?output_format=mp3_44100_64'
+            && $request['language_code'] === 'id'
+            && $request['model_id'] === 'eleven_multilingual_v2'
+            && ! $request->hasHeader('xi-api-key'));
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'api.elevenlabs.io'));
+
+        // Down or too slow: the next voice speaks, and VoiceStudio is skipped for a minute.
+        $studioUp = false;
+        $this->getJson(route('exam.opening', [$session, 1]))->assertOk()
+            ->assertJsonPath('audio_url', 'data:audio/mpeg;base64,'.base64_encode('ELEVEN'));
+        $this->assertTrue(Cache::has(ExaminerVoice::VOICESTUDIO_DOWN_KEY));
+        $studioUp = true;
+        $this->getJson(route('exam.opening', [$session, 0]))->assertOk()
+            ->assertJsonPath('audio_url', 'data:audio/mpeg;base64,'.base64_encode('ELEVEN'));
+
+        $this->travel(61)->seconds();
+        $this->getJson(route('exam.opening', [$session, 0]))->assertOk()
+            ->assertJsonPath('audio_url', 'data:audio/mpeg;base64,'.base64_encode('MP3'));
+
+        // An examiner without a VoiceStudio voice never calls it.
+        Http::fake(['*/tts' => Http::response(['audio_file' => 'gadis.mp3']), '*' => Http::response([], 503)]);
+        $this->getJson(route('exam.opening', [$this->startExam('wawancara', [1]), 0]))->assertOk();
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'gpu-pc'));
+    }
+
     public function test_the_reasoning_model_gets_room_to_think_and_a_second_model_covers_its_quota(): void
     {
         config(['exam.speed_mode' => 'online', 'services.groq.key' => 'test-key',

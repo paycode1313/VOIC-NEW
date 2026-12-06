@@ -11,8 +11,8 @@ use Illuminate\Support\Str;
 
 /**
  * The examiner's ears and voice: speech to text for recorded answers (local Whisper, or Groq/OpenAI
- * Whisper in online speed mode) and text to speech for every examiner sentence (a cloned ElevenLabs
- * voice when set, otherwise Edge or Piper through the local AI service). Every method fails quietly:
+ * Whisper in online speed mode) and text to speech for every examiner sentence (a VoiceStudio voice when
+ * set, then a cloned ElevenLabs voice, otherwise Edge or Piper through the local AI service). Every method fails quietly:
  * without a voice the room falls back to the browser's speech, without ears to typing.
  */
 class ExaminerVoice
@@ -203,11 +203,13 @@ class ExaminerVoice
      */
     public function synthesize(string $text, array $turn, bool $inline = false): ?string
     {
-        // A cloned voice (with the speaker's permission) speaks first; without internet or quota the
-        // usual voices below take over, so the exam never goes silent.
-        $cloned = $this->clonedVoice($text, (string) ($turn['role_type'] ?? ''));
-        if ($cloned !== null) {
-            return $cloned;
+        // VoiceStudio (self-hosted), then a cloned ElevenLabs voice (with the speaker's permission); when
+        // they are down, slow or out of quota the usual voices below take over, so the call never goes silent.
+        $roleType = (string) ($turn['role_type'] ?? '');
+        $own = $this->voiceStudio($text, $roleType, (string) ($turn['language'] ?? 'id'))
+            ?? $this->clonedVoice($text, $roleType);
+        if ($own !== null) {
+            return $own;
         }
 
         try {
@@ -247,20 +249,63 @@ class ExaminerVoice
             return null;
         }
 
+        return $this->elevenLabsSpeech('https://api.elevenlabs.io', $key, $voiceId, [
+            'text' => $text,
+            // The model detects Indonesian or English from the text itself.
+            'model_id' => (string) Config::get('services.elevenlabs.model', 'eleven_flash_v2_5'),
+        ], 10, "Cloned voice for {$roleType}");
+    }
+
+    public const VOICESTUDIO_DOWN_KEY = 'voic.voicestudio.down';
+
+    /**
+     * Speech from VoiceStudio (github.com/debpalash/VoiceStudio, a self-hosted ElevenLabs alternative) in
+     * the voice profile set up for this examiner (config exam.voicestudio_voices), through its
+     * ElevenLabs-compatible API, as an inline MP3 data URI. Null when it is not set up, failed in the last
+     * minute, or is slower than services.voicestudio.timeout: without an NVIDIA GPU one sentence can take
+     * minutes, so it belongs on a GPU machine (another PC on the network, or its Colab notebook + tunnel).
+     */
+    public function voiceStudio(string $text, string $roleType, string $language): ?string
+    {
+        $url = rtrim(trim((string) Config::get('services.voicestudio.url', '')), '/');
+        $voiceId = trim((string) Config::get("exam.voicestudio_voices.{$roleType}", ''));
+        if ($url === '' || $voiceId === '' || trim($text) === '' || Cache::has(self::VOICESTUDIO_DOWN_KEY)) {
+            return null;
+        }
+
+        $audio = $this->elevenLabsSpeech($url.'/elevenlabs', (string) Config::get('services.voicestudio.key', ''), $voiceId, [
+            'text' => $text,
+            'model_id' => (string) Config::get('services.voicestudio.model', 'eleven_multilingual_v2'),
+            'language_code' => $language === 'en' ? 'en' : 'id',
+        ], (float) Config::get('services.voicestudio.timeout', 6), "VoiceStudio voice for {$roleType}");
+
+        if ($audio === null) {
+            // Do not make every following sentence wait for the timeout too.
+            Cache::put(self::VOICESTUDIO_DOWN_KEY, true, now()->addSeconds(60));
+        }
+
+        return $audio;
+    }
+
+    /**
+     * One request to an ElevenLabs-style text-to-speech API (ElevenLabs itself or VoiceStudio), as an
+     * inline MP3 data URI, or null.
+     *
+     * @param  array<string, mixed>  $body
+     */
+    protected function elevenLabsSpeech(string $baseUrl, string $key, string $voiceId, array $body, float $timeout, string $label): ?string
+    {
         try {
-            $response = Http::connectTimeout(3)->timeout(10)
-                ->withHeaders(['xi-api-key' => $key, 'Accept' => 'audio/mpeg'])
-                ->post('https://api.elevenlabs.io/v1/text-to-speech/'.rawurlencode($voiceId).'?output_format=mp3_44100_64', [
-                    'text' => $text,
-                    // The model detects Indonesian or English from the text itself.
-                    'model_id' => (string) Config::get('services.elevenlabs.model', 'eleven_flash_v2_5'),
-                ]);
+            $headers = ['Accept' => 'audio/mpeg'] + ($key !== '' ? ['xi-api-key' => $key] : []);
+            $response = Http::connectTimeout(min(3, $timeout))->timeout($timeout)
+                ->withHeaders($headers)
+                ->post($baseUrl.'/v1/text-to-speech/'.rawurlencode($voiceId).'?output_format=mp3_44100_64', $body);
             if ($response->successful() && str_starts_with((string) $response->header('Content-Type'), 'audio/')) {
                 return 'data:audio/mpeg;base64,'.base64_encode($response->body());
             }
-            Log::warning("Cloned voice for {$roleType} failed: HTTP {$response->status()} ".Str::limit($response->body(), 200));
+            Log::warning("{$label} failed: HTTP {$response->status()} ".Str::limit($response->body(), 200));
         } catch (\Throwable $exception) {
-            Log::warning("Cloned voice for {$roleType} failed: ".$exception->getMessage());
+            Log::warning("{$label} failed: ".$exception->getMessage());
         }
 
         return null;
@@ -290,7 +335,7 @@ class ExaminerVoice
         $isEn = $language === 'en';
         $lines = (self::BACKCHANNELS[$roleType] ?? self::BACKCHANNELS['dosen_penguji'])[$isEn ? 'en' : 'id'];
         $engine = $this->ttsEngine();
-        $key = "voic.backchannel.{$roleType}.".($isEn ? 'en' : 'id').".{$engine}";
+        $key = "voic.backchannel.{$roleType}.".($isEn ? 'en' : 'id').".{$engine}".(Config::get('services.voicestudio.url') ? '.vs' : '');
 
         $cached = Cache::get($key);
         if (is_array($cached) && $cached !== []) {

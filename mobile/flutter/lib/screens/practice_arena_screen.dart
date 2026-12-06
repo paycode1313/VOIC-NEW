@@ -524,12 +524,6 @@ class _PracticeArenaScreenState extends State<PracticeArenaScreen> {
                 eyeContactRatio: _eyeContactRatio,
                 isSmiling: _isSmiling,
                 faceDetected: _faceDetected,
-                onToggleExpand: () {
-                  setState(() {
-                    _isSmiling = !_isSmiling;
-                    _eyeContactRatio = _isSmiling ? 0.95 : 0.65;
-                  });
-                },
               ),
             ),
           ],

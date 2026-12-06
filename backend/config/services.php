@@ -69,6 +69,18 @@ return [
         'model' => env('ELEVENLABS_MODEL', 'eleven_flash_v2_5'),
     ],
 
+    // VoiceStudio (github.com/debpalash/VoiceStudio): a self-hosted, open-source ElevenLabs alternative, used
+    // through its ElevenLabs-compatible API. URL of the app or server, e.g. http://127.0.0.1:3900 on this
+    // laptop or the address of a PC with an NVIDIA GPU; empty = off. The key is only needed from another
+    // machine (its OMNIVOICE_API_KEY). eleven_* model ids use the engine active in the app (OmniVoice by
+    // default, speaks Indonesian). Slower than the timeout (seconds) = the usual voice for that sentence.
+    'voicestudio' => [
+        'url' => env('VOICESTUDIO_URL'),
+        'key' => env('VOICESTUDIO_API_KEY'),
+        'model' => env('VOICESTUDIO_MODEL', 'eleven_multilingual_v2'),
+        'timeout' => (float) env('VOICESTUDIO_TIMEOUT', 6),
+    ],
+
     // Free backup when Groq's quota runs out (cloud.cerebras.ai, about 1M tokens a day). gpt-oss-120b is the
     // same model as Groq's first choice, so the examiner keeps the same voice; chat only (no speech-to-text).
     'cerebras' => [

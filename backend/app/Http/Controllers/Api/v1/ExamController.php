@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AiRole;
 use App\Models\PracticeSession;
 use App\Models\SessionMessage;
+use App\Services\Exam\CallAllowance;
 use App\Services\Exam\ExamBlueprint;
 use App\Services\Exam\ExamFlowService;
 use App\Services\Exam\ExaminerService;
@@ -78,7 +79,7 @@ class ExamController extends Controller
     /**
      * Start an exam and return the examiner's opening line.
      */
-    public function start(Request $request, string $mode, ExamFlowService $flow): JsonResponse
+    public function start(Request $request, string $mode, ExamFlowService $flow, CallAllowance $allowance): JsonResponse
     {
         abort_unless($this->blueprint->hasMode($mode), 404);
 
@@ -96,6 +97,12 @@ class ExamController extends Controller
         $language = $validated['language'] ?? 'id';
         $topic = isset($validated['topic']) ? trim($validated['topic']) : null;
 
+        // Same daily call minutes as on the website (per account).
+        $remaining = $allowance->remainingSeconds($request);
+        if ($remaining !== null && $remaining < CallAllowance::MIN_CALL_SECONDS) {
+            return response()->json(['success' => false, 'message' => $allowance->message($language), 'code' => 'daily_limit'], 429);
+        }
+
         $session = PracticeSession::create([
             'user_id' => $request->user()->id,
             'ai_role_id' => AiRole::where('role_type', $definition['role_type'])->value('id'),
@@ -106,7 +113,7 @@ class ExamController extends Controller
         ]);
 
         $payload = ($validated['session_type'] ?? 'exam') === ExamFlowService::TYPE_COACH
-            ? $flow->startCoach($session, $mode, $language, $topic)
+            ? $flow->startCoach($session, $mode, $language, $topic, $allowance->callSeconds($remaining))
             : $flow->start($session, $mode, array_map('intval', $validated['parts'] ?? [1, 2, 3]), $language, $topic);
 
         return response()->json(['success' => true] + $this->withAbsoluteAudioUrl($payload), 201);
