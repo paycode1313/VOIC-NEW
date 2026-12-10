@@ -8,7 +8,7 @@
         <section class="mx-auto max-w-2xl text-center">
             <span class="voic-rise inline-flex items-center gap-2 rounded-full border border-black/10 bg-white px-3 py-1 text-xs font-semibold text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
                 <span class="relative flex h-2 w-2"><span class="absolute inset-0 animate-ping rounded-full bg-emerald-400 opacity-75"></span><span class="relative h-2 w-2 rounded-full bg-emerald-500"></span></span>
-                {{ $isEn ? 'Three AI examiners, online now' : 'Tiga penguji AI, lagi online' }}
+                {{ $isEn ? 'Three people to call, online now' : 'Tiga teman ngobrol AI, lagi online' }}
             </span>
             <h1 class="voic-rise mt-5 text-[2.1rem] font-extrabold leading-[1.05] sm:text-6xl" style="--d: 80ms">
                 @if ($isEn)
@@ -68,7 +68,7 @@
                                 <h2 class="text-2xl font-extrabold">{{ $blueprint->text($mode['examiner']['role'] ?? $mode['examiner']['name'], $language) }}</h2>
                                 <p class="mt-0.5 text-sm font-semibold" style="color: rgb(var(--glow))">{{ $blueprint->text($mode['examiner']['title'], $language) }}</p>
                             </div>
-                            <span class="mt-1 shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">~12 {{ $isEn ? 'min' : 'menit' }}</span>
+                            <span class="mt-1 shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">{{ $isEn ? 'Relaxed' : 'Santai' }}</span>
                         </div>
                         @if ($traits !== [])
                             <div class="mt-3 flex flex-wrap gap-1.5">
@@ -79,9 +79,10 @@
                         @endif
                         <p class="mt-3 flex-1 text-sm leading-relaxed text-slate-600 dark:text-slate-400">{{ $blueprint->text($mode['tagline'], $language) }}</p>
 
+                        {{-- What you can chat about (the topics offered in setup), not the parts of a test. --}}
                         <div class="mt-3 flex flex-wrap gap-1.5">
-                            @foreach ($mode['parts'] as $number => $part)
-                                <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-white/10 dark:text-slate-300">{{ $number }}. {{ $blueprint->text($part['title'], $language) }}</span>
+                            @foreach (array_slice($mode['topics'] ?? [], 0, 3) as $topic)
+                                <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-white/10 dark:text-slate-300">{{ $blueprint->text($topic, $language) }}</span>
                             @endforeach
                         </div>
 

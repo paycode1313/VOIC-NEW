@@ -17,8 +17,8 @@
                     {{ $online ? '3 teman ngobrol AI lagi online' : 'AI berjalan di laptop, tanpa internet' }}
                 </span>
                 <h1 data-split data-split-delay="0.1" class="mt-5 text-[2.75rem] font-extrabold leading-[1] sm:text-6xl xl:text-[3.9rem]">
-                    Latihan <span class="voic-mark" style="--mark: #fde68a">ngomong</span><br class="hidden sm:block"> bareng
-                    <span class="whitespace-nowrap bg-gradient-to-r from-amber-500 via-indigo-500 to-violet-500 bg-clip-text text-transparent">lewat telepon.</span>
+                    Latihan <span class="voic-mark" style="--mark: #fde68a">ngomong</span><br class="hidden sm:block"> sambil
+                    <span class="whitespace-nowrap bg-gradient-to-r from-amber-500 via-indigo-500 to-violet-500 bg-clip-text text-transparent">nelpon AI.</span>
                 </h1>
                 <p class="voic-rise mt-6 max-w-xl text-lg text-slate-600 dark:text-slate-400" style="--d: 160ms">
                     Video call santai sama HR, dosen penguji, atau investor. Ngobrol aja, boleh campur Indonesia-Inggris, mereka bales kayak orang beneran. Bukan tes, nggak ada nilai: kamu latihan ngomong sambil ngobrol.

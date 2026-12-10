@@ -47,17 +47,20 @@ class VoicDoctor extends Command
         // 2. AI service, Ollama, voice.
         Cache::forget('voic.examiner.availability');
         $status = $examiner->diagnose();
-        $local = in_array($status['engine'], ['local_llm', 'ollama_cloud', 'openrouter'], true);
+        $ready = in_array($status['engine'], ['local_llm', 'ollama_cloud', 'openrouter', 'cloud_llm'], true);
         $ok = $this->report(
             (match ($status['engine']) {
-                'ollama_cloud' => 'Otak AI cloud lewat Ollama', 'openrouter' => 'Otak AI lewat OpenRouter', default => 'Otak AI lokal (Ollama)'
+                'cloud_llm' => 'Otak AI cloud',
+                'ollama_cloud' => 'Otak AI cloud lewat Ollama',
+                'openrouter' => 'Otak AI lewat OpenRouter',
+                default => 'Otak AI lokal (Ollama)',
             }).($status['model'] ? " · {$status['model']}" : ''),
-            $local,
+            $ready,
             $status['fix'] ?? 'Jalankan Ollama dan python ai_service\\ai_service.py'
         ) && $ok;
         if ($status['reason'] !== null) {
             $this->line("     <fg=yellow>{$status['reason']}</>");
-            if ($local && $status['fix']) {
+            if ($ready && $status['fix']) {
                 $this->line("     <fg=gray>Saran: {$status['fix']}</>");
             }
         }
@@ -71,61 +74,13 @@ class VoicDoctor extends Command
             $this->line('     <fg=gray>Perbaiki: ubah di .env menjadi AI_SERVICE_TIMEOUT=90 lalu php artisan config:clear</>');
         }
 
-        // 4. Load the model first, then time one real examiner turn on the warm model.
-        if ($local) {
-            $this->newLine();
-            $this->line('  Memuat model ke memori (bisa 10-60 detik di laptop tanpa GPU)…');
-            try {
-                $warm = Http::timeout(240)->post($url.'/exam/warmup');
-                if ($warm->status() === 404) {
-                    $this->line('     <fg=yellow>AI service masih versi lama. Tutup jendela VOIC_AI_SERVICE lalu jalankan ulang python ai_service\\ai_service.py</>');
-                } elseif ($warm->json('ok')) {
-                    $this->line('  <fg=green>✓</> Model '.$warm->json('model').' siap ('.$warm->json('seconds').' dtk'
-                        .($warm->json('stats.load_ms') ? ', memuat '.round($warm->json('stats.load_ms') / 1000, 1).' dtk' : '').')');
-                } else {
-                    $ok = $this->report('Model dimuat', false, (string) $warm->json('error')) && $ok;
-                }
-            } catch (\Throwable $exception) {
-                $ok = $this->report('Model dimuat', false, 'Memuat model lebih dari 4 menit: '.$exception->getMessage()) && $ok;
-            }
-
-            $this->line('  Menguji satu giliran penguji…');
-            $turn = [
-                'mode' => 'wawancara', 'role_type' => 'hrd', 'examiner_name' => 'VOIC-INTERVIEW', 'language' => 'id',
-                'topic' => 'Data Analyst', 'context_material' => null, 'part' => 1, 'part_title' => 'Perkenalan',
-                'directive' => ExaminerService::DIRECTIVE_FOLLOW_UP,
-                'question' => 'Boleh perkenalkan diri dulu?',
-                'answer' => 'Halo kak, saya Rina, lulusan statistika dan setahun magang jadi analis data di startup e-commerce.',
-                'history' => [['role' => 'assistant', 'content' => 'Boleh perkenalkan diri dulu?']],
-                'scripted' => '', 'planned_question' => null, 'transition' => null, 'turn' => 1, 'session_id' => 0,
-            ];
-            $started = microtime(true);
-            try {
-                $response = Http::timeout(180)->post($url.'/exam/respond', [
-                    'mode' => 'wawancara', 'role_type' => 'hrd', 'language' => 'id', 'directive' => 'follow_up',
-                    'part' => 1, 'question' => $turn['question'], 'answer' => $turn['answer'],
-                    'messages' => $examiner->buildMessages($turn),
-                ]);
-                $seconds = round(microtime(true) - $started, 1);
-                $reply = trim((string) $response->json('reply', ''));
-                $error = $response->json('error');
-                $speed = $response->json('stats.tokens_per_second');
-
-                $ok = $this->report("Balasan AI dalam {$seconds} detik", $reply !== '', $error ? (string) $error : 'Lihat jendela VOIC_AI_SERVICE untuk pesan error-nya.') && $ok;
-                if ($reply !== '') {
-                    $this->line("     <fg=cyan>Peserta:</> {$turn['answer']}");
-                    $this->line("     <fg=cyan>Penguji:</> {$reply}");
-                }
-                if ($speed !== null) {
-                    $this->line('     <fg=gray>Kecepatan: '.$speed.' token/dtk · prompt '.round(((int) $response->json('stats.prompt_ms')) / 1000, 1).' dtk untuk '.$response->json('stats.prompt_tokens').' token</>');
-                }
-                if ($issues = array_diff((array) $response->json('issues', []), ['empty'])) {
-                    $this->line('     <fg=yellow>Catatan kualitas: '.implode(', ', $issues).'</>');
-                }
-                $this->adviseOnSpeed($seconds, $speed, (string) $response->json('model', $status['model'] ?? ''), $error);
-            } catch (\Throwable $exception) {
-                $ok = $this->report('Balasan AI', false, $exception->getMessage()) && $ok;
-            }
+        // 4. Time one real examiner turn on the active engine (cloud API or warm local model).
+        if ($ready) {
+            $turn = $this->sampleTurn();
+            $turnOk = $status['engine'] === 'cloud_llm'
+                ? $this->checkCloudTurn($examiner, $turn)
+                : $this->checkLocalTurn($examiner, $url, $status, $turn);
+            $ok = $turnOk && $ok;
         }
 
         $this->newLine();
@@ -138,6 +93,119 @@ class VoicDoctor extends Command
         $this->components->error('Ada yang perlu diperbaiki (lihat tanda ✗ di atas).');
 
         return self::FAILURE;
+    }
+
+    /**
+     * Build a realistic sample turn used to verify the active examiner engine.
+     *
+     * @return array<string, mixed>
+     */
+    protected function sampleTurn(): array
+    {
+        return [
+            'mode' => 'wawancara',
+            'role_type' => 'hrd',
+            'examiner_name' => 'VOIC-INTERVIEW',
+            'language' => 'id',
+            'topic' => 'Data Analyst',
+            'context_material' => null,
+            'part' => 1,
+            'part_title' => 'Perkenalan',
+            'directive' => ExaminerService::DIRECTIVE_FOLLOW_UP,
+            'question' => 'Boleh perkenalkan diri dulu?',
+            'answer' => 'Halo kak, saya Rina, lulusan statistika dan setahun magang jadi analis data di startup e-commerce.',
+            'history' => [['role' => 'assistant', 'content' => 'Boleh perkenalkan diri dulu?']],
+            'scripted' => '',
+            'planned_question' => null,
+            'transition' => null,
+            'turn' => 1,
+            'session_id' => 0,
+        ];
+    }
+
+    /**
+     * Time one examiner turn against the configured cloud provider.
+     *
+     * @param  array<string, mixed>  $turn
+     */
+    protected function checkCloudTurn(ExaminerService $examiner, array $turn): bool
+    {
+        $this->newLine();
+        $this->line('  Menguji satu giliran penguji cloud…');
+        $started = microtime(true);
+        $reply = $examiner->callCloudModel($examiner->buildMessages(['cloud' => true] + $turn), timeout: 15);
+        $seconds = round(microtime(true) - $started, 1);
+        $resolved = $reply !== null ? $examiner->resolveModelReply($reply, $turn) : null;
+        $text = trim((string) ($resolved['text'] ?? $reply ?? ''));
+
+        $ok = $this->report(
+            "Balasan AI cloud dalam {$seconds} detik",
+            $text !== '',
+            'Periksa koneksi internet dan API key (GROQ_API_KEY / CEREBRAS_API_KEY / OPENAI_API_KEY) di .env.'
+        );
+        if ($text !== '') {
+            $this->line("     <fg=cyan>Peserta:</> {$turn['answer']}");
+            $this->line("     <fg=cyan>Penguji:</> {$text}");
+        }
+
+        return $ok;
+    }
+
+    /**
+     * Load the local model and time one real examiner turn on it.
+     *
+     * @param  array<string, mixed>  $status
+     * @param  array<string, mixed>  $turn
+     */
+    protected function checkLocalTurn(ExaminerService $examiner, string $url, array $status, array $turn): bool
+    {
+        $ok = true;
+        $this->newLine();
+        $this->line('  Memuat model ke memori (bisa 10-60 detik di laptop tanpa GPU)…');
+        try {
+            $warm = Http::timeout(240)->post($url.'/exam/warmup');
+            if ($warm->status() === 404) {
+                $this->line('     <fg=yellow>AI service masih versi lama. Tutup jendela VOIC_AI_SERVICE lalu jalankan ulang python ai_service\\ai_service.py</>');
+            } elseif ($warm->json('ok')) {
+                $this->line('  <fg=green>✓</> Model '.$warm->json('model').' siap ('.$warm->json('seconds').' dtk'
+                    .($warm->json('stats.load_ms') ? ', memuat '.round($warm->json('stats.load_ms') / 1000, 1).' dtk' : '').')');
+            } else {
+                $ok = $this->report('Model dimuat', false, (string) $warm->json('error')) && $ok;
+            }
+        } catch (\Throwable $exception) {
+            $ok = $this->report('Model dimuat', false, 'Memuat model lebih dari 4 menit: '.$exception->getMessage()) && $ok;
+        }
+
+        $this->line('  Menguji satu giliran penguji…');
+        $started = microtime(true);
+        try {
+            $response = Http::timeout(180)->post($url.'/exam/respond', [
+                'mode' => 'wawancara', 'role_type' => 'hrd', 'language' => 'id', 'directive' => 'follow_up',
+                'part' => 1, 'question' => $turn['question'], 'answer' => $turn['answer'],
+                'messages' => $examiner->buildMessages($turn),
+            ]);
+            $seconds = round(microtime(true) - $started, 1);
+            $reply = trim((string) $response->json('reply', ''));
+            $error = $response->json('error');
+            $speed = $response->json('stats.tokens_per_second');
+
+            $ok = $this->report("Balasan AI dalam {$seconds} detik", $reply !== '', $error ? (string) $error : 'Lihat jendela VOIC_AI_SERVICE untuk pesan error-nya.') && $ok;
+            if ($reply !== '') {
+                $this->line("     <fg=cyan>Peserta:</> {$turn['answer']}");
+                $this->line("     <fg=cyan>Penguji:</> {$reply}");
+            }
+            if ($speed !== null) {
+                $this->line('     <fg=gray>Kecepatan: '.$speed.' token/dtk · prompt '.round(((int) $response->json('stats.prompt_ms')) / 1000, 1).' dtk untuk '.$response->json('stats.prompt_tokens').' token</>');
+            }
+            if ($issues = array_diff((array) $response->json('issues', []), ['empty'])) {
+                $this->line('     <fg=yellow>Catatan kualitas: '.implode(', ', $issues).'</>');
+            }
+            $this->adviseOnSpeed($seconds, $speed, (string) $response->json('model', $status['model'] ?? ''), $error);
+        } catch (\Throwable $exception) {
+            $ok = $this->report('Balasan AI', false, $exception->getMessage()) && $ok;
+        }
+
+        return $ok;
     }
 
     /**

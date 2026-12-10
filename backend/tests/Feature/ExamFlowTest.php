@@ -591,6 +591,51 @@ class ExamFlowTest extends TestCase
             ->assertFailed();
     }
 
+    public function test_doctor_recognizes_cloud_llm_in_online_speed_mode(): void
+    {
+        config(['exam.speed_mode' => 'online', 'services.groq.key' => 'test-key', 'services.groq.model' => 'openai/gpt-oss-120b']);
+        Http::fake([
+            '*/voice/status' => Http::response([
+                'llm' => ['available' => true, 'models' => ['voic-coach:latest'], 'exam_model_ready' => true],
+                'stt' => ['available' => true],
+                'tts' => ['local' => true],
+            ]),
+            'https://api.groq.com/*' => Http::response([
+                'choices' => [['message' => ['content' => 'Salam kenal, Rina. Proyek analisis apa yang paling berkesan saat magang kemarin?']]],
+            ]),
+        ]);
+
+        $this->artisan('voic:doctor')
+            ->expectsOutputToContain('Otak AI cloud · openai/gpt-oss-120b')
+            ->expectsOutputToContain('Balasan AI cloud')
+            ->assertSuccessful();
+    }
+
+    public function test_doctor_fails_when_cloud_llm_cannot_reply_in_online_speed_mode(): void
+    {
+        config([
+            'exam.speed_mode' => 'online',
+            'services.groq.key' => 'test-key',
+            'services.groq.fallback_model' => '',
+            'services.groq.third_model' => '',
+            'services.cerebras.key' => '',
+            'services.openai.key' => '',
+        ]);
+        Http::fake([
+            '*/voice/status' => Http::response([
+                'llm' => ['available' => true, 'models' => ['voic-coach:latest'], 'exam_model_ready' => true],
+                'stt' => ['available' => true],
+                'tts' => ['local' => true],
+            ]),
+            'https://api.groq.com/*' => Http::response(['error' => ['message' => 'Invalid API Key']], 401),
+        ]);
+
+        $this->artisan('voic:doctor')
+            ->expectsOutputToContain('Otak AI cloud')
+            ->expectsOutputToContain('GROQ_API_KEY')
+            ->assertFailed();
+    }
+
     public function test_exam_cannot_start_without_consent(): void
     {
         $this->offline();
