@@ -3,6 +3,9 @@
 namespace App\Services\Exam;
 
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Promises\LazyPromise;
+use Illuminate\Http\Client\Pool;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
@@ -224,17 +227,92 @@ class ExaminerVoice
                 'engine' => $engine,
             ]);
 
-            if (! $response->successful()) {
-                return null;
-            }
-
-            $data = $response->json('audio_data');
-            $file = $response->json('audio_file');
-
-            return $this->audioSource(is_string($data) ? $data : null, is_string($file) ? $file : null);
+            return $this->ttsAudio($response);
         } catch (\Throwable) {
             return null;
         }
+    }
+
+    /**
+     * Voice every sentence of a reply and hand them over in order, each as soon as it and the ones before
+     * it are ready. The online voice takes 1-5 s per sentence; asked one after the other, a three-sentence
+     * reply kept the caller waiting 10 s or more (measured 2026-12-10), so they are all asked at once.
+     *
+     * @param  list<string>  $sentences
+     * @param  array<string, mixed>  $turn
+     * @param  callable(string, ?string): void  $onSentence
+     */
+    public function synthesizeEach(array $sentences, array $turn, callable $onSentence): void
+    {
+        // An own voice (VoiceStudio, ElevenLabs) has its own timeouts and fallbacks: one sentence at a time.
+        if (count($sentences) < 2 || $this->hasOwnVoice((string) ($turn['role_type'] ?? ''))) {
+            foreach ($sentences as $sentence) {
+                $onSentence($sentence, $this->synthesize($sentence, $turn, inline: true));
+            }
+
+            return;
+        }
+
+        $engine = $this->ttsEngine();
+        // One pool shares one curl handler, so waiting for the first sentence moves the others along too.
+        $pool = new Pool(Http::getFacadeRoot());
+        $pending = [];
+        foreach ($sentences as $i => $sentence) {
+            try {
+                $promise = $pool->as((string) $i)->connectTimeout(1.0)->timeout(10)->post($this->baseUrl().'/tts', [
+                    'text' => $sentence,
+                    'role_type' => $turn['role_type'],
+                    'language' => $turn['language'],
+                    'inline' => true,
+                    'engine' => $engine,
+                ]);
+                if ($promise instanceof LazyPromise) {
+                    $promise->buildPromise();
+                }
+                $pending[$i] = $promise;
+            } catch (\Throwable) {
+                $pending[$i] = null;
+            }
+        }
+
+        foreach ($sentences as $i => $sentence) {
+            try {
+                $audio = $pending[$i] !== null ? $this->ttsAudio($pending[$i]->wait()) : null;
+            } catch (\Throwable) {
+                $audio = null;
+            }
+            $onSentence($sentence, $audio);
+        }
+    }
+
+    /**
+     * Whether this examiner speaks with a VoiceStudio or cloned ElevenLabs voice (see synthesize()).
+     */
+    protected function hasOwnVoice(string $roleType): bool
+    {
+        $studio = trim((string) Config::get('services.voicestudio.url', '')) !== ''
+            && trim((string) Config::get("exam.voicestudio_voices.{$roleType}", '')) !== ''
+            && ! Cache::has(self::VOICESTUDIO_DOWN_KEY);
+        $cloned = trim((string) Config::get("exam.cloned_voices.{$roleType}", '')) !== ''
+            && (string) Config::get('services.elevenlabs.key', '') !== '';
+
+        return $studio || $cloned;
+    }
+
+    /**
+     * The audio in a /tts answer of the local AI service: an inline data URI or a file URL, null on failure
+     * (an async request hands over the connection error itself instead of throwing it).
+     */
+    protected function ttsAudio(mixed $response): ?string
+    {
+        if (! $response instanceof Response || ! $response->successful()) {
+            return null;
+        }
+
+        $data = $response->json('audio_data');
+        $file = $response->json('audio_file');
+
+        return $this->audioSource(is_string($data) ? $data : null, is_string($file) ? $file : null);
     }
 
     /**

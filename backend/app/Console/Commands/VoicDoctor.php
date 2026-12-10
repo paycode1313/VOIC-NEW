@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 #[Signature('voic:doctor')]
 #[Description('Check that the local AI examiner (Ollama, ai_service.py, Whisper, Piper) is ready for the booth')]
@@ -26,7 +27,19 @@ class VoicDoctor extends Command
         $this->components->info("Memeriksa AI lokal VOIC ({$url})");
 
         // 1. Web app basics.
-        $migrated = Schema::hasColumn('practice_sessions', 'exam_state');
+        // A stopped MySQL (Laragon not started) used to crash the whole check with a stack trace. Sessions and
+        // the cache live in the database too, so nothing else works without it: stop here.
+        try {
+            $migrated = Schema::hasColumn('practice_sessions', 'exam_state');
+        } catch (\Throwable $exception) {
+            $this->report(
+                'Database bisa dihubungi ('.Config::get('database.default').')',
+                false,
+                'nyalakan MySQL (Laragon: Start All), lalu jalankan lagi. '.Str::limit($exception->getMessage(), 120),
+            );
+
+            return self::FAILURE;
+        }
         $ok = $this->report('Database sudah dimigrasi', $migrated, 'php artisan migrate') && $ok;
         $built = file_exists(public_path('build/manifest.json'));
         $ok = $this->report('Aset web sudah di-build', $built, 'cd frontend && npm install && npm run build') && $ok;

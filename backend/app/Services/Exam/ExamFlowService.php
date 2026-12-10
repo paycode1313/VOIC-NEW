@@ -189,6 +189,26 @@ class ExamFlowService
     }
 
     /**
+     * The visitor picked up ("Mulai ngobrol"): the call clock starts now instead of when the session was made,
+     * so time on the waiting screen (mic test, camera permission) is not taken off the call or today's
+     * minutes. Only once, and only before the first answer, so it cannot be used to reset the clock.
+     *
+     * @return int seconds left in the call
+     */
+    public function pickUp(PracticeSession $session): int
+    {
+        $state = $session->exam_state ?? [];
+        if (self::isCoach($state) && ($state['phase'] ?? null) === self::PHASE_ANSWERING
+            && (int) ($state['turn'] ?? 0) === 0 && empty($state['picked_up'])) {
+            $state['started_at'] = now()->timestamp;
+            $state['picked_up'] = true;
+            $session->forceFill(['exam_state' => $state])->save();
+        }
+
+        return self::remainingSeconds($state);
+    }
+
+    /**
      * Whether a session is a coaching conversation.
      *
      * @param  array<string, mixed>  $state

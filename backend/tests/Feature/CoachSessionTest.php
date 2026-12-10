@@ -48,6 +48,28 @@ class CoachSessionTest extends TestCase
         $this->assertSame('Ngobrol dengan HR · Data Analyst', $session->scenario_type);
     }
 
+    public function test_the_call_clock_starts_when_the_call_is_picked_up_and_only_once(): void
+    {
+        Http::fake(['*' => Http::response([], 503)]);
+        $session = $this->startCoach();
+
+        // The visitor spent four minutes on the "Yuk ngobrol" screen (mic test, camera permission, reading).
+        $this->travel(4)->minutes();
+        $this->getJson(route('exam.state', $session))->assertOk()->assertJsonPath('remaining_seconds', 360);
+
+        // Picking up starts the ten minutes; the wait is not counted against the call or today's minutes.
+        $this->postJson(route('exam.pickup', $session))->assertOk()->assertJsonPath('remaining_seconds', 600);
+        $this->assertSame(0, app(\App\Services\Exam\CallAllowance::class)->usedSeconds(request()));
+
+        // Only the first pick-up counts: calling it again later cannot reset the clock.
+        $this->travel(3)->minutes();
+        $this->postJson(route('exam.pickup', $session))->assertOk()->assertJsonPath('remaining_seconds', 420);
+
+        // Someone else's call cannot be picked up.
+        $this->flushSession();
+        $this->postJson(route('exam.pickup', $session))->assertForbidden();
+    }
+
     public function test_coach_turn_teaches_with_the_coach_persona_and_never_moves_through_parts(): void
     {
         $reply = 'Seru banget, magang di e-commerce itu modal bagus. Coba buka dengan hasilnya, misalnya: "Saya membantu tim menaikkan konversi 15 persen." Sekarang coba ucapkan ulang perkenalanmu dengan kalimat itu.';

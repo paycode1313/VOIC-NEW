@@ -384,7 +384,10 @@ export default function examRoom(config) {
             this.startVoiceAnalyser();
             this.loadBackchannels();
             if (this.voiceMode !== 'typing') await this.ensureMic();
-            if (this.isCoach) this.startCoachTimer();
+            if (this.isCoach) {
+                this.pickUp();
+                this.startCoachTimer();
+            }
             const opening = this.state.examiner_message;
             const sentences = opening?.sentences?.length && openingVoice
                 ? opening.sentences.map((text, i) => ({ text, audio: openingVoice[i] }))
@@ -393,8 +396,21 @@ export default function examRoom(config) {
             if (await this.playSentences(sentences)) this.afterExaminerTurn();
         },
 
-        // Voice the greeting one sentence at a time, in order, before the candidate presses start:
-        // the first sentence is ready in well under a second, the rest arrive while it plays.
+        // The call clock starts now, not when the session was made (time spent on the waiting screen is the
+        // visitor's own). The server answers with the full call length; offline, the room keeps its count.
+        async pickUp() {
+            if (!this.config.pickupUrl) return;
+            try {
+                const response = await fetch(this.config.pickupUrl, {
+                    method: 'POST',
+                    headers: { Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
+                });
+                const data = response.ok ? await response.json() : null;
+                if (typeof data?.remaining_seconds === 'number') this.coachRemaining = data.remaining_seconds;
+            } catch (e) { /* keep counting from the page's own value */ }
+        },
+
+        // Voice the greeting's sentences before the candidate presses start, so the call opens at once.
         prefetchOpening() {
             const sentences = this.state?.examiner_message?.sentences;
             if (!sentences?.length || !this.config.openingUrl) return;
@@ -402,8 +418,9 @@ export default function examRoom(config) {
                 .then((r) => (r.ok ? r.json() : null))
                 .then((data) => data?.audio_url || null)
                 .catch(() => null); // no voice: the browser reads the sentence
-            let previous = Promise.resolve();
-            openingVoice = sentences.map((_, i) => (previous = previous.then(() => fetchOne(i))));
+            // All at once: the online voice takes 1-5 s per sentence, so one after the other left gaps
+            // between the greeting's sentences (they are still played in order).
+            openingVoice = sentences.map((_, i) => fetchOne(i));
         },
 
         // ----- Examiner voice: a queue of sentences -----------------------

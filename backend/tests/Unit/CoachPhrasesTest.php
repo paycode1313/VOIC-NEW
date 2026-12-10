@@ -27,6 +27,14 @@ class CoachPhrasesTest extends TestCase
         $this->assertSame(['Saya dulu sering kesulitan mengatur prioritas, jadi saya mulai pakai teknik Pomodoro.'], $this->phrases([$line]));
     }
 
+    public function test_a_tip_the_model_put_in_quotes_as_a_whole_gives_only_the_sentence_inside(): void
+    {
+        // Seen live (2026-12-10): the cloud model quoted its whole tip, the reusable sentence in single quotes inside.
+        $line = "\"Btw, bisa juga bilang gini: 'Saya biasanya pakai teknik data profiling dulu di Python buat identifikasi missing values'.\" Oh, terus biasanya kamu validasi datanya gimana?";
+
+        $this->assertSame(['Saya biasanya pakai teknik data profiling dulu di Python buat identifikasi missing values'], $this->phrases([$line]));
+    }
+
     public function test_straight_quotes_pair_up_too(): void
     {
         $line = 'Coba bilang "Saya terbuka negosiasi berdasarkan tanggung jawab dan pasar." lalu "Boleh saya tahu kisaran dari perusahaan?"';

@@ -274,6 +274,10 @@ class ExamReportService
             foreach ($matches as $match) {
                 [$phrase, $offset] = ($match[1][1] ?? -1) >= 0 ? $match[1] : $match[2];
                 $phrase = trim($phrase);
+                // The whole tip in quotes ("Btw, bisa juga bilang gini: 'Saya biasanya ...'."): the sentence inside.
+                if (preg_match('/:\s*[\'‘]([^\'‘’]{15,})[\'’]\W*$/u', $phrase, $inner)) {
+                    $phrase = trim($inner[1]);
+                }
                 // An example sentence, not a word to look at ("hindari kata “saya terlalu perfeksionis”").
                 $before = mb_strtolower(substr((string) $line, max(0, $offset - 40), min(40, $offset)));
                 // A template with gaps ("Kelemahan saya …, jadi …") is not a sentence to reuse as it is.

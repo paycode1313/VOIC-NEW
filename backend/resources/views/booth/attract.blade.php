@@ -1,11 +1,11 @@
 @php
     $blueprint = app(\App\Services\Exam\ExamBlueprint::class);
     $glows = ['amber' => '245 158 11', 'indigo' => '99 102 241', 'violet' => '139 92 246'];
-    // What each examiner "says" when calling in: a short greeting and a real first question.
+    // What each caller "says" when calling in: the start of the real call opening (config exam.modes.*.coach).
     $lines = [
-        'wawancara' => 'Halo! Aku HRD yang bakal ngobrol sama kamu hari ini. Coba ceritain dong, kenapa kami harus milih kamu?',
-        'sidang' => 'Halo, selamat datang. Saya dosen penguji kamu hari ini. Coba jelasin, kenapa kamu milih metode itu, terus batasannya apa?',
-        'pitching' => 'Halo, saya investor yang bakal dengerin pitch kamu. Masalah apa yang mau kamu selesaikan, dan siapa yang mau bayar?',
+        'wawancara' => 'Halo, aku HR yang bakal ngobrol sama kamu hari ini. Santai aja ya. So, kamu lagi ngincer posisi apa nih?',
+        'sidang' => 'Halo, saya dosen penguji. Santai aja, ini bukan sidang. Penelitianmu basically tentang apa sih?',
+        'pitching' => 'Halo, saya investor. Anggap aja kita lagi ngopi, no pressure. Jadi, startup kamu ngapain sih?',
     ];
     $callers = collect($modes)->map(fn ($mode, $key) => [
         'mode' => $key,
@@ -43,17 +43,17 @@
             {{-- Pitch --}}
             <div>
                 <p class="inline-flex items-center gap-2 rounded-full bg-emerald-400/15 px-3 py-1 text-sm font-bold text-emerald-600">
-                    <span class="h-2 w-2 animate-pulse rounded-full bg-emerald-400"></span>3 penguji AI lagi online
+                    <span class="h-2 w-2 animate-pulse rounded-full bg-emerald-400"></span>3 teman ngobrol AI lagi online
                 </p>
                 <h1 class="mt-5 text-5xl font-extrabold leading-[1.02] tracking-tight xl:text-6xl [@media(min-height:900px)]:xl:text-7xl">
-                    Berani ditelepon<br><span class="bg-clip-text text-transparent transition-all duration-1000" :style="'background-image: linear-gradient(90deg, rgb(' + caller.glow + '), #7dd3fc)'">penguji AI?</span>
+                    Latihan ngomong<br><span class="bg-clip-text text-transparent transition-all duration-1000" :style="'background-image: linear-gradient(90deg, rgb(' + caller.glow + '), #7dd3fc)'">sambil nelpon AI.</span>
                 </h1>
                 <p class="mt-5 max-w-xl text-lg text-slate-600 xl:text-xl">
-                    Latihan wawancara kerja, sidang skripsi, atau pitching bisnis lewat video call. Penguji nyimak jawabanmu, nanya balik, lalu kasih rapor.
+                    Video call santai sama HR, dosen penguji, atau investor. Ngobrol aja, boleh campur Indonesia-Inggris, mereka bales kayak orang beneran. Bukan tes, nggak ada nilai.
                 </p>
 
                 <ol class="mt-6 grid max-w-xl grid-cols-2 gap-3 sm:grid-cols-4">
-                    @foreach (['Tulis nama', 'Pilih penguji', 'Ngobrol ±12 menit', 'Dapat rapor'] as $n => $step)
+                    @foreach (['Tulis nama', 'Pilih mau nelpon siapa', 'Ngobrol maks. '.config('exam.coach_minutes').' menit', 'Dapat catatan singkat'] as $n => $step)
                         <li class="rounded-2xl bg-slate-900/[0.06] px-3 py-3 ring-1 ring-slate-900/10">
                             <span class="text-xs font-bold text-slate-600">0{{ $n + 1 }}</span>
                             <p class="mt-0.5 text-sm font-semibold leading-snug">{{ $step }}</p>
@@ -108,7 +108,7 @@
 
                     <div class="mt-5 flex items-start justify-center gap-14">
                         <div class="flex flex-col items-center gap-2">
-                            <button type="button" @click="next(true)" aria-label="Penguji berikutnya"
+                            <button type="button" @click="next(true)" aria-label="Telepon berikutnya"
                                     class="inline-flex h-16 w-16 items-center justify-center rounded-full bg-rose-600 text-white shadow-lg shadow-rose-900/40 transition hover:scale-105 hover:bg-rose-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
                                 <svg class="h-7 w-7 rotate-[135deg]" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 006.6 6.6l2.2-2.2a1 1 0 011-.25 11.4 11.4 0 003.6.57 1 1 0 011 1V20a1 1 0 01-1 1A17 17 0 013 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.45.57 3.57a1 1 0 01-.25 1z"/></svg>
                             </button>
@@ -126,14 +126,16 @@
                     </div>
                 </div>
 
-                {{-- Phones --}}
+                {{-- Phones (hidden while the QR would point at this laptop's own localhost: the phone gets nowhere) --}}
+                @if ($phoneReachable)
                 <div class="mt-4 flex items-center gap-4 rounded-2xl bg-slate-900/[0.06] p-3 pr-5 ring-1 ring-slate-900/10">
                     <div id="attract-qr" data-url="{{ $startUrl }}" class="h-20 w-20 shrink-0 rounded-xl bg-white p-1.5 [&_svg]:h-full [&_svg]:w-full"></div>
                     <div>
                         <p class="font-bold">Atau coba dari HP kamu</p>
-                        <p class="mt-0.5 text-sm text-slate-600">Pindai, pilih penguji, ngobrol. Gratis, tanpa daftar.</p>
+                        <p class="mt-0.5 text-sm text-slate-600">Pindai, pilih mau nelpon siapa, ngobrol. Gratis, tanpa daftar.</p>
                     </div>
                 </div>
+                @endif
             </div>
         </div>
     </div>

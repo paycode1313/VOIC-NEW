@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Sleep;
 use Tests\TestCase;
 
@@ -576,6 +577,17 @@ class ExamFlowTest extends TestCase
 
         $this->artisan('voic:doctor')
             ->expectsOutputToContain('tidak bisa dihubungi')
+            ->assertFailed();
+    }
+
+    public function test_doctor_reports_a_stopped_database_instead_of_crashing(): void
+    {
+        Http::fake(fn () => throw new ConnectionException('Connection refused'));
+        Schema::shouldReceive('hasColumn')->andThrow(new \RuntimeException('SQLSTATE[HY000] [2002] No connection could be made'));
+
+        $this->artisan('voic:doctor')
+            ->expectsOutputToContain('Database bisa dihubungi')
+            ->expectsOutputToContain('Laragon')
             ->assertFailed();
     }
 

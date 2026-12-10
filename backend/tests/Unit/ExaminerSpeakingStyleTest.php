@@ -294,4 +294,22 @@ class ExaminerSpeakingStyleTest extends TestCase
         $this->assertStringNotContainsString('VOIC Bisnis', $prompt);
         $this->assertStringContainsString('jangan pernah menyebut dirimu VOIC, AI', $prompt);
     }
+
+    public function test_in_a_call_the_examiner_stops_after_its_question_instead_of_answering_it(): void
+    {
+        $examiner = app(ExaminerService::class);
+        $turn = ['directive' => ExaminerService::DIRECTIVE_COACH, 'session_type' => 'coach', 'language' => 'id'];
+
+        // Seen live (2026-12-10): the cloud model asked, then answered its own question, so the caller could not tell
+        // whose turn it was.
+        $this->assertSame(
+            'Oke, berarti masih ada ruang buat scaling. Gimana kamu rencanain supaya warung lain bisa adopt tutorial kamu?',
+            $examiner->resolveModelReply('Oke, berarti masih ada ruang buat scaling. Gimana kamu rencanain supaya warung lain bisa adopt tutorial kamu? honestly, maybe dengan reminder atau konten tambahan.', $turn)['text'],
+        );
+        // A ready-to-say line after the question is the help itself and stays.
+        $tip = 'Gimana kamu jelasinnya ke mereka? Btw, bisa juga bilang gini: "Aku bikin video tutorial tiga menit."';
+        $this->assertSame($tip, $examiner->resolveModelReply($tip, $turn)['text']);
+        // Without a question nothing changes.
+        $this->assertSame('Oke, make sense. Coba ceritain lagi ya.', $examiner->resolveModelReply('Oke, make sense. Coba ceritain lagi ya.', $turn)['text']);
+    }
 }

@@ -336,9 +336,7 @@ class ExaminerService
             if ($result !== null) {
                 if ($onSentence !== null) {
                     // Voice sentence by sentence, so the first words are heard while the rest is still being synthesized.
-                    foreach ($this->sentences($result['text']) as $sentence) {
-                        $onSentence($sentence, $this->voice->synthesize($sentence, $turn, inline: true));
-                    }
+                    $this->voice->synthesizeEach($this->sentences($result['text']), $turn, $onSentence);
                 } else {
                     $result['audio_url'] = $this->voice->synthesize($result['text'], $turn);
                 }
@@ -1557,6 +1555,8 @@ class ExaminerService
             $reply = $this->clean($raw, $turn['directive'] === self::DIRECTIVE_COACH ? 5 : 3);
             if ($turn['directive'] === self::DIRECTIVE_COACH_CLOSE) {
                 $reply = $this->stripQuestions($reply, 3);
+            } else {
+                $reply = $this->endOnQuestion($reply);
             }
 
             return mb_strlen($reply) < 8 ? null : ['text' => $reply, 'reply' => $reply];
@@ -2044,6 +2044,32 @@ class ExaminerService
         $sentences = preg_split('/(?<=[.!?])\s+/u', $text) ?: [];
 
         return trim(implode(' ', array_slice($sentences, 0, $maxSentences)));
+    }
+
+    /**
+     * End a call turn on its question: what the model adds after it ("...tutorial kamu? honestly, maybe dengan
+     * reminder.") answers the question itself and leaves the caller unsure whose turn it is. A quoted
+     * ready-to-say line after the question is the help itself and stays.
+     */
+    protected function endOnQuestion(string $text): string
+    {
+        $sentences = preg_split('/(?<=[.!?])\s+/u', trim($text)) ?: [];
+        $last = null;
+        foreach ($sentences as $i => $sentence) {
+            if (str_ends_with(trim($sentence), '?')) {
+                $last = $i;
+            }
+        }
+        if ($last === null || $last === count($sentences) - 1) {
+            return $text;
+        }
+
+        $after = implode(' ', array_slice($sentences, $last + 1));
+        if (preg_match('/["“\'‘].{6,}["”\'’]/u', $after)) {
+            return $text;
+        }
+
+        return trim(implode(' ', array_slice($sentences, 0, $last + 1)));
     }
 
     /**

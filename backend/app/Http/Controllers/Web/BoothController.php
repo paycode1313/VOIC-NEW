@@ -33,23 +33,25 @@ class BoothController extends Controller
         }
 
         $today = PracticeSession::query()->takenByPeople()->whereNotNull('exam_mode')->whereDate('created_at', today())->get();
-        $finished = $today->filter(fn (PracticeSession $session) => isset($session->feedback_notes['exam_report']));
+        // Hung-up calls (a coach report) and finished API exams alike: the website only makes calls since 2026-12-02,
+        // so counting exam reports alone left the booth stats at 0 all day.
+        $finished = $today->filter(fn (PracticeSession $session) => $session->hasReport());
 
         return view('booth.index', [
             'status' => $examiner->availability(),
             'stats' => [
                 'started' => $today->count(),
                 'finished' => $finished->count(),
-                'average' => $finished->isEmpty() ? null : round($finished->avg(fn ($session) => $session->feedback_notes['exam_report']['overall_band']), 1),
+                'minutes' => (int) round($finished->sum('duration_seconds') / 60),
             ],
-            'leaders' => $this->leaders($finished),
+            'callers' => $this->callers($finished),
             'startUrl' => PublicUrl::to('latihan'),
             'phoneReachable' => PublicUrl::reachableFromPhone(),
         ]);
     }
 
     /**
-     * Full-screen leaderboard for a second monitor (auto-refreshes).
+     * Full-screen board for a second monitor (auto-refreshes): who already took a call today, no scores.
      */
     public function board(Request $request): View|RedirectResponse
     {
@@ -58,11 +60,13 @@ class BoothController extends Controller
         }
 
         $finished = PracticeSession::query()->takenByPeople()->whereNotNull('exam_mode')->whereDate('created_at', today())->get()
-            ->filter(fn (PracticeSession $session) => isset($session->feedback_notes['exam_report']));
+            ->filter(fn (PracticeSession $session) => $session->hasReport());
 
         return view('booth.board', [
-            'leaders' => $this->leaders($finished, 10),
+            'callers' => $this->callers($finished, 10),
+            'count' => $finished->count(),
             'startUrl' => PublicUrl::to('latihan'),
+            'phoneReachable' => PublicUrl::reachableFromPhone(),
         ]);
     }
 
@@ -76,6 +80,7 @@ class BoothController extends Controller
             'modes' => $this->blueprint->modes(),
             'today' => PracticeSession::query()->takenByPeople()->whereNotNull('exam_mode')->whereDate('created_at', today())->count(),
             'startUrl' => PublicUrl::to('latihan'),
+            'phoneReachable' => PublicUrl::reachableFromPhone(),
         ]);
     }
 
@@ -217,16 +222,16 @@ class BoothController extends Controller
     }
 
     /**
-     * Today's best results; only first names are shown on screen.
+     * Today's calls, newest first, one line per person (their latest call); only first names are shown on screen.
+     * A call, not an exam: no score is shown or ranked.
      *
      * @param  Collection<int, PracticeSession>  $finished
-     * @return list<array{name: string, mode: string, band: float, time: string}>
+     * @return list<array{name: string, callee: string, minutes: int, time: string}>
      */
-    protected function leaders(Collection $finished, int $limit = 8): array
+    protected function callers(Collection $finished, int $limit = 8): array
     {
         return $finished
-            ->sortByDesc(fn (PracticeSession $session) => $session->feedback_notes['exam_report']['overall_band'])
-            // A visitor who tries again is listed once, with their best band (sorted above, so the first one kept).
+            ->sortByDesc(fn (PracticeSession $session) => $session->created_at->getTimestamp() * 100000 + $session->id)
             // An account counts as one person; a guest by full name and campus; unnamed visitors are never merged.
             ->unique(function (PracticeSession $session) {
                 if ($session->user_id !== null) {
@@ -239,12 +244,16 @@ class BoothController extends Controller
                     : 'guest:'.$name.'|'.mb_strtolower(trim((string) ($session->feedback_notes['campus'] ?? '')));
             })
             ->take($limit)
-            ->map(fn (PracticeSession $session) => [
-                'name' => Str::of($session->getParticipantName())->explode(' ')->first() ?: 'Pengunjung',
-                'mode' => $this->blueprint->text($this->blueprint->mode($session->exam_mode)['title'], 'id'),
-                'band' => (float) $session->feedback_notes['exam_report']['overall_band'],
-                'time' => $session->created_at->format('H:i'),
-            ])
+            ->map(function (PracticeSession $session) {
+                $examiner = $this->blueprint->mode($session->exam_mode)['examiner'] ?? [];
+
+                return [
+                    'name' => Str::ucfirst((string) Str::of($session->getParticipantName())->explode(' ')->first()) ?: 'Pengunjung',
+                    'callee' => $this->blueprint->text($examiner['role'] ?? $examiner['name'] ?? '', 'id'),
+                    'minutes' => max(1, (int) round(((int) $session->duration_seconds) / 60)),
+                    'time' => $session->created_at->format('H:i'),
+                ];
+            })
             ->values()
             ->all();
     }

@@ -14,6 +14,7 @@
         'statusUrl' => route('exam.status'),
         'streamUrl' => route('exam.answer.stream', $session),
         'stateUrl' => route('exam.state', $session),
+        'pickupUrl' => route('exam.pickup', $session),
         'backchannelUrl' => route('exam.backchannels', $session),
         // Template: the room puts the sentence number in place of the trailing 0.
         'openingUrl' => route('exam.opening', [$session, 0]),

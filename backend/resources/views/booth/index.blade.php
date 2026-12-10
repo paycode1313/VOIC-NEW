@@ -9,7 +9,7 @@
             <h1 class="flex flex-wrap items-center gap-3 text-2xl font-extrabold tracking-tight">Operator booth @include('booth.partials.net-status')</h1>
             <div class="flex gap-2">
                 <a href="{{ route('attract') }}" class="rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900">Buka layar sambut</a>
-                <a href="{{ route('booth.board') }}" target="_blank" class="rounded-full border border-black/10 px-4 py-2 text-sm font-semibold hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/10">Buka papan skor ↗</a>
+                <a href="{{ route('booth.board') }}" target="_blank" class="rounded-full border border-black/10 px-4 py-2 text-sm font-semibold hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/10">Buka papan booth ↗</a>
                 <form method="POST" action="{{ route('booth.lock') }}">@csrf<button class="rounded-full px-4 py-2 text-sm font-semibold text-slate-500 hover:bg-black/5 dark:hover:bg-white/10">Kunci</button></form>
             </div>
         </div>
@@ -17,7 +17,7 @@
         @unless ($phoneReachable)
             <div class="mt-4 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-400/10 dark:text-amber-200 dark:ring-amber-400/20">
                 <p class="font-bold">QR belum bisa dibuka dari HP</p>
-                <p class="mt-1">Semua QR (rapor pengunjung dan "Mulai dari HP") mengarah ke <span class="font-mono">{{ $startUrl }}</span>, yang hanya jalan di laptop ini. Isi <span class="font-mono">VOIC_PUBLIC_URL</span> di <span class="font-mono">backend/.env</span> dengan IP LAN laptop (mis. <span class="font-mono">http://192.168.1.50:8000</span>) atau alamat tunnel, lalu jalankan ulang VOIC. Sampai saat itu rapor pengunjung tampil tanpa QR.</p>
+                <p class="mt-1">Semua QR (catatan pengunjung dan "Mulai dari HP") mengarah ke <span class="font-mono">{{ $startUrl }}</span>, yang hanya jalan di laptop ini. Isi <span class="font-mono">VOIC_PUBLIC_URL</span> di <span class="font-mono">backend/.env</span> dengan IP LAN laptop (mis. <span class="font-mono">http://192.168.1.50:8000</span>) atau alamat tunnel, lalu jalankan ulang VOIC. Sampai saat itu catatan pengunjung tampil tanpa QR.</p>
             </div>
         @endunless
 
@@ -58,7 +58,7 @@
                         </span>
                     </div>
                     <template x-if="h && h.turns.total === 0">
-                        <p class="mt-2 text-sm text-slate-500">Belum ada giliran penguji.</p>
+                        <p class="mt-2 text-sm text-slate-500">Belum ada balasan AI.</p>
                     </template>
                     <template x-if="h && h.turns.total > 0">
                         <div>
@@ -81,7 +81,7 @@
         </div>
 
         <div class="mt-4 grid gap-4 sm:grid-cols-3">
-            @foreach ([['Sesi dimulai hari ini', $stats['started']], ['Sesi selesai', $stats['finished']], ['Rata-rata band', $stats['average'] !== null ? number_format($stats['average'], 1) : '–']] as [$label, $value])
+            @foreach ([['Telepon dimulai hari ini', $stats['started']], ['Telepon selesai', $stats['finished']], ['Menit ngobrol', $stats['minutes']]] as [$label, $value])
                 <div class="rounded-3xl border border-black/5 bg-white p-5 dark:border-white/10 dark:bg-white/[0.03]">
                     <p class="text-xs font-semibold text-slate-500">{{ $label }}</p>
                     <p class="mt-1 text-3xl font-extrabold">{{ $value }}</p>
@@ -91,8 +91,8 @@
 
         <div class="mt-4 grid gap-4 md:grid-cols-[1.4fr_1fr]">
             <div class="rounded-3xl border border-black/5 bg-white p-6 dark:border-white/10 dark:bg-white/[0.03]">
-                <p class="text-sm font-bold">Peringkat hari ini</p>
-                @include('booth.partials.leaders', ['leaders' => $leaders])
+                <p class="text-sm font-bold">Yang udah nelpon hari ini</p>
+                @include('booth.partials.callers', ['callers' => $callers])
             </div>
             <div class="rounded-3xl border border-black/5 bg-white p-6 text-center dark:border-white/10 dark:bg-white/[0.03]">
                 <p class="text-sm font-bold">Mulai dari HP pengunjung</p>

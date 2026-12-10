@@ -355,6 +355,17 @@ class ExamController extends Controller
     }
 
     /**
+     * The visitor picked up the call: its clock starts now (see ExamFlowService::pickUp()).
+     */
+    public function pickUp(PracticeSession $practiceSession, ExamFlowService $flow): JsonResponse
+    {
+        abort_unless($practiceSession->isExam(), 404);
+        Gate::authorize('update', $practiceSession);
+
+        return response()->json(['remaining_seconds' => $flow->pickUp($practiceSession)]);
+    }
+
+    /**
      * The voice of one sentence of the opening greeting. The room asks for them in order as soon as
      * it loads, so the call opens at once and the examiner starts talking after the first sentence.
      */

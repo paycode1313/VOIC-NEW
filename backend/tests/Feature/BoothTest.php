@@ -59,43 +59,66 @@ class BoothTest extends TestCase
         $this->post(route('booth.unlock'), ['pin' => ''])->assertSessionHasErrors('pin');
     }
 
-    public function test_leaderboard_shows_todays_best_results_with_first_names_only(): void
+    public function test_the_board_lists_todays_calls_with_first_names_and_no_scores(): void
     {
-        foreach ([['Budi Santoso', 6.5], ['Rina Wulandari', 7.5], ['Kemarin Saja', 9.0]] as [$name, $band]) {
+        foreach ([['Budi Santoso', 'pitching', 250, 0], ['Rina Wulandari', 'wawancara', 400, 1], ['Kemarin Saja', 'sidang', 300, 2], ['Belum Tutup', 'sidang', 0, 3]] as [$name, $mode, $seconds, $order]) {
+            $notes = ['guest_name' => $name];
+            if ($name !== 'Belum Tutup') {
+                $notes['coach_report'] = ['type' => 'coach', 'stats' => ['turns' => 4]];
+            }
             $session = PracticeSession::create([
                 'user_id' => null,
-                'scenario_type' => 'Sidang Skripsi',
-                'exam_mode' => 'sidang',
-                'feedback_notes' => ['guest_name' => $name, 'exam_report' => ['overall_band' => $band]],
+                'scenario_type' => 'Ngobrol',
+                'exam_mode' => $mode,
+                'duration_seconds' => $seconds,
+                'feedback_notes' => $notes,
             ]);
-            if ($name === 'Kemarin Saja') {
-                $session->forceFill(['created_at' => now()->subDay()])->save();
-            }
+            $session->forceFill(['created_at' => $name === 'Kemarin Saja' ? now()->subDay() : now()->subMinutes(10 - $order)])->save();
         }
 
+        // Newest first; a call still going (no report yet) and yesterday's are not on it.
         $this->withSession(['booth_unlocked' => true])->get(route('booth.board'))->assertOk()
-            ->assertSeeInOrder(['Rina', '7.5', 'Budi', '6.5'])
+            ->assertSee('2 orang udah berani nelpon')
+            ->assertSeeInOrder(['Rina', 'nelpon HR Recruiter', '7 mnt', 'Budi', 'nelpon Investor', '4 mnt'])
             ->assertDontSee('Wulandari')
-            ->assertDontSee('Kemarin');
+            ->assertDontSee('Kemarin')
+            ->assertDontSee('Belum');
+
+        // The operator sees the same calls and the minutes talked, not an average score.
+        $this->withSession(['booth_unlocked' => true])->get(route('booth.index'))->assertOk()
+            ->assertSee('Telepon selesai')
+            ->assertSee('Menit ngobrol')
+            ->assertDontSee('band')
+            ->assertSeeInOrder(['Rina', 'Budi']);
     }
 
-    public function test_a_visitor_who_tries_again_is_listed_once_with_their_best_band(): void
+    public function test_a_visitor_who_calls_again_is_listed_once(): void
     {
-        // Rina tried three times; anonymous visitors are different people and all stay.
-        foreach ([['Rina Wulandari', 'UB', 5.5], ['Rina Wulandari', 'UB', 7.0], ['rina wulandari', 'ub', 6.0], ['Budi Santoso', 'UM', 6.5], ['Pengunjung', null, 4.0], ['Pengunjung', null, 4.5]] as [$name, $campus, $band]) {
+        // Rina called three times; anonymous visitors are different people and all stay.
+        foreach ([['Rina Wulandari', 'UB'], ['Rina Wulandari', 'UB'], ['rina wulandari', 'ub'], ['Budi Santoso', 'UM'], ['Pengunjung', null], ['Pengunjung', null]] as [$name, $campus]) {
             PracticeSession::create([
                 'user_id' => null,
-                'scenario_type' => 'Wawancara Kerja',
+                'scenario_type' => 'Ngobrol',
                 'exam_mode' => 'wawancara',
-                'feedback_notes' => ['guest_name' => $name, 'campus' => $campus, 'exam_report' => ['overall_band' => $band]],
+                'duration_seconds' => 120,
+                'feedback_notes' => ['guest_name' => $name, 'campus' => $campus, 'coach_report' => ['type' => 'coach']],
             ]);
         }
 
-        $page = $this->withSession(['booth_unlocked' => true])->get(route('booth.board'))->assertOk()
-            ->assertSeeInOrder(['Rina', '7.0', 'Budi', '6.5']);
+        $page = $this->withSession(['booth_unlocked' => true])->get(route('booth.board'))->assertOk();
         $this->assertSame(1, substr_count($page->getContent(), '>Rina<'), 'Rina is listed once');
-        $this->assertStringNotContainsString('5.5', $page->getContent());
+        $this->assertSame(1, substr_count($page->getContent(), '>Budi<'));
         $this->assertSame(2, substr_count($page->getContent(), '>Pengunjung<'));
+    }
+
+    public function test_the_board_hides_a_phone_qr_that_points_at_the_laptop_itself(): void
+    {
+        config(['exam.public_url' => null]);
+        URL::forceRootUrl('http://127.0.0.1:8000');
+
+        $this->withSession(['booth_unlocked' => true])->get(route('booth.board'))->assertOk()
+            ->assertDontSee('id="board-qr"', false)
+            ->assertSee('Angkat teleponnya di laptop booth');
     }
 
     public function test_next_visitor_clears_the_guest_session(): void
@@ -115,13 +138,27 @@ class BoothTest extends TestCase
     public function test_welcome_screen_is_public_and_shows_the_examiners_calling(): void
     {
         $this->get(route('attract'))->assertOk()
-            ->assertSee('Berani ditelepon')
+            // A call, not an exam: no examiner wording, report or fixed exam length on the booth screen.
+            ->assertSee('sambil nelpon AI.')
+            ->assertSee('Ngobrol maks. '.config('exam.coach_minutes').' menit')
+            ->assertDontSee('rapor')
+            ->assertDontSee('Berani ditelepon')
             ->assertSee('HR Recruiter')
             ->assertSee('Dosen Penguji')
             ->assertSee('Investor')
             ->assertSee('Angkat')
             ->assertSee('http://192.168.1.50:8000/latihan')
             ->assertSee("sessionStorage.setItem('voic_kiosk', '1')", false);
+    }
+
+    public function test_the_welcome_screen_hides_a_phone_qr_that_points_at_the_laptop_itself(): void
+    {
+        config(['exam.public_url' => null]);
+        URL::forceRootUrl('http://127.0.0.1:8000');
+
+        $this->get(route('attract'))->assertOk()
+            ->assertDontSee('Atau coba dari HP kamu')
+            ->assertDontSee('id="attract-qr"', false);
     }
 
     public function test_picking_up_forgets_the_previous_visitor_and_opens_that_examiner(): void
