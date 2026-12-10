@@ -277,11 +277,17 @@ class ExamReportService
                 // The whole tip in quotes ("Btw, bisa juga bilang gini: 'Saya biasanya ...'."): the sentence inside.
                 if (preg_match('/:\s*[\'‘]([^\'‘’]{15,})[\'’]\W*$/u', $phrase, $inner)) {
                     $phrase = trim($inner[1]);
+                } elseif (preg_match('/^(?:btw|by the way)\b[^:]{0,40}:\s*(.{15,})$/iu', $phrase, $inner)) {
+                    // ...or without inner quotes ("btw, bisa juga bilang gini: I discovered an odd sales dip ...").
+                    $phrase = trim($inner[1]);
                 }
                 // An example sentence, not a word to look at ("hindari kata “saya terlalu perfeksionis”").
                 $before = mb_strtolower(substr((string) $line, max(0, $offset - 40), min(40, $offset)));
                 // A template with gaps ("Kelemahan saya …, jadi …") is not a sentence to reuse as it is.
-                if (str_contains($phrase, '…') || str_contains($phrase, '...') || count(preg_split('/\s+/u', $phrase) ?: []) < 5 || preg_match('/(hindari|jangan|bukan|avoid|instead of|not)\b[^.!?]*$/u', $before)) {
+                // Advice in quotes ("Kalau kamu mau cerita pola aneh, coba mulai dengan konteks...") is not a sentence
+                // the caller says (seen in the booth rehearsal, 2026-12-10).
+                $advice = preg_match('/^(?:\.{2,}|…)?\s*(?:kalau kamu|jika kamu|coba|cobain|jangan|sebaiknya|usahakan|pastikan|highlight|try|make sure|if you|you (?:could|should|can|might))\b/iu', $phrase);
+                if ($advice || str_contains($phrase, '…') || str_contains($phrase, '...') || count(preg_split('/\s+/u', $phrase) ?: []) < 5 || preg_match('/(hindari|jangan|bukan|avoid|instead of|not)\b[^.!?]*$/u', $before)) {
                     continue;
                 }
                 $phrases[] = $phrase;

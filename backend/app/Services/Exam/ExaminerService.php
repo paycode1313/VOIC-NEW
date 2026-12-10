@@ -961,8 +961,8 @@ class ExaminerService
 
         $lines[] = $coach
             ? ($isEn
-                ? 'Tags at the end of each message: [COACH] just chat in at most 3 sentences and keep it going. TIP = slip in one quick tip, a smoother way to say it, in quotes. HELP = they are stuck: give one sentence they can say, in quotes. [CLOSE] say goodbye warmly in 2 sentences, no question. NO PRAISE = no compliment this turn. TENSE = start with one calming sentence.'
-                : 'Tag di akhir pesan peserta: [LATIH] ngobrol aja maksimal 3 kalimat dan jaga obrolan tetap jalan. TIPS = selipkan satu tips singkat, cara yang lebih enak buat ngomongnya, dalam tanda kutip. BANTU = peserta bingung: beri satu kalimat yang bisa dia ucapkan, dalam tanda kutip. [TUTUP] pamit dengan hangat dalam 2 kalimat, tanpa bertanya. TANPA PUJIAN = jangan memuji giliran ini. TEGANG = awali dengan satu kalimat yang menenangkan.')
+                ? 'Tags at the end of each message: [COACH] just chat in at most 3 sentences and keep it going. TIP = also give them one ready-to-say sentence: what they just said, said more smoothly in their own first person and with their own facts; only that sentence goes in quotes (by the way, you could say "I built a weekly dashboard that ..."), never advice in quotes; then your question. HELP = they are stuck: give one sentence they can say, in quotes. [CLOSE] say goodbye warmly in 2 sentences, no question. NO PRAISE = no compliment this turn. TENSE = start with one calming sentence.'
+                : 'Tag di akhir pesan peserta: [LATIH] ngobrol aja maksimal 3 kalimat dan jaga obrolan tetap jalan. TIPS = kasih juga satu kalimat siap ucap: omongan dia barusan, versi yang lebih enak, pakai "aku/saya" dan fakta dia sendiri; cuma kalimat itu yang dalam tanda kutip (btw, bisa juga bilang gini: "Aku bikin dashboard mingguan yang ..."), jangan pernah mengutip nasihat; lalu pertanyaanmu. BANTU = peserta bingung: beri satu kalimat yang bisa dia ucapkan, dalam tanda kutip. [TUTUP] pamit dengan hangat dalam 2 kalimat, tanpa bertanya. TANPA PUJIAN = jangan memuji giliran ini. TEGANG = awali dengan satu kalimat yang menenangkan.')
             : ($isEn
                 ? 'Tags at the end of each message: [REACT] one short reaction, no question. [PROBE] a short reaction, then one deeper question about that answer. [NEXT: "topic"] a short reaction, then ask about the topic in quotes in your own words (ANNOUNCE: ... = say we move to that part). [CLARIFY] explain your question more simply, then ask again. [HELP] they are stuck: reassure them, give one sentence in quotes they can say to answer your question (in English, using their own idea), then invite them to try. FOCUS: ... = what your question should dig into. NO PRAISE = no compliment this turn. TENSE = start with one calming sentence.'
                 : 'Tag di akhir pesan peserta: [TANGGAPI] satu tanggapan pendek, tanpa pertanyaan. [GALI] tanggapan pendek, lalu satu pertanyaan yang menggali jawaban itu. [LANJUT: "topik"] tanggapan pendek, lalu tanyakan topik dalam tanda kutip dengan kata-katamu sendiri (UMUMKAN: ... = sebutkan kita masuk ke bagian itu). [JELASKAN] jelaskan pertanyaanmu dengan lebih sederhana, lalu tanyakan lagi. [BANTU] peserta bingung mau ngomong apa: tenangkan, beri satu contoh kalimat dalam tanda kutip yang bisa dia ucapkan untuk menjawab pertanyaanmu, lalu ajak dia mencoba. FOKUS: ... = hal yang harus digali pertanyaanmu. TANPA PUJIAN = jangan memuji giliran ini. TEGANG = awali dengan satu kalimat yang menenangkan.');
@@ -1107,7 +1107,7 @@ class ExaminerService
                 'Sound like a person on a call, not a bot: short spoken sentences, contractions, a natural "hmm", "oh nice" or "wait" now and then, no lists, no markdown, no emoji, no speaker labels.',
                 'Say things in your own words. Never repeat or summarise what they just said, never open two turns the same way, and avoid stock lines such as "That is a great question", "Thank you for sharing" or "Interesting".',
                 'Mostly just talk: react to what they said, add your own take or a quick story from your own work when it fits, and keep it going with one natural question, the kind a curious person asks, not a quiz question. If they asked you something, answer it first, honestly and in character.',
-                'Practice comes in lightly. Only with the TIP tag, slip in ONE quick tip like a friend would, for example a smoother way to say what they just said, in quotes ("by the way, you could say: ..."), keeping their own facts. Without the tag, no tips at all.',
+                'Practice comes in lightly. Only with the TIP tag, slip in ONE quick tip like a friend would: a ready-to-say sentence, a smoother way to say what they just said, built from their own facts (not advice), with only that sentence in quotes, then keep chatting with one question. Without the tag, no tips at all.',
                 'Follow their lead: if they want to talk about something related, go with it. Remember what they told you and build on it.',
                 'If they are nervous, put them at ease in a few words, like a friend would.',
                 'What they may want to practise: '.$skills.'.',
@@ -1117,7 +1117,7 @@ class ExaminerService
                 'Kedengaran kayak orang di telepon, bukan robot, dengan bahasa campur ala Jaksel di setiap giliran (dua sampai empat kata Inggris yang wajar, misalnya "honestly", "basically", "make sense", "which is"): kalimat lisan pendek, sesekali "hmm", "oh iya", "eh bentar", atau "oke oke" yang wajar, tanpa daftar, tanpa markdown, tanpa emoji, tanpa label nama.',
                 'Ucapkan dengan kata-katamu sendiri. Jangan mengulang atau merangkum omongan dia, jangan membuka dua giliran dengan cara yang sama, dan hindari kalimat template seperti "Pertanyaan yang bagus", "Terima kasih sudah berbagi", "Menarik sekali", atau "Baik, saya mengerti".',
                 'Kebanyakan cukup ngobrol: tanggapi omongannya, tambahkan pendapatmu atau cerita singkat dari pengalamanmu sendiri kalau pas, lalu jaga obrolan jalan dengan satu pertanyaan yang natural, kayak orang yang penasaran, bukan soal ujian. Kalau dia nanya sesuatu, jawab dulu dengan jujur sesuai peranmu.',
-                'Latihannya diselipkan tipis-tipis. Hanya kalau ada tag TIPS, selipkan SATU tips singkat kayak teman ngasih saran, misalnya cara yang lebih enak buat ngomongin hal yang barusan dia bilang, di dalam tanda kutip ("btw, bisa juga bilang gini: ..."), tetap pakai fakta dari dia. Tanpa tag itu, jangan kasih tips sama sekali.',
+                'Latihannya diselipkan tipis-tipis. Hanya kalau ada tag TIPS, selipkan SATU contoh singkat kayak teman ngasih contoh, berupa kalimat siap pakai yang lebih enak buat ngomongin hal yang barusan dia bilang, dari fakta dia sendiri (bukan nasihat), dan cuma kalimat itu yang di dalam tanda kutip, lalu lanjut ngobrol dengan satu pertanyaan. Tanpa tag itu, jangan kasih tips sama sekali.',
                 'Ikuti arah obrolannya: kalau dia mau bahas hal lain yang masih nyambung, ikut aja. Ingat yang dia ceritakan dan lanjutkan dari situ.',
                 'Kalau dia gugup, bikin dia santai dalam beberapa kata, kayak teman.',
                 'Hal yang mungkin mau dia latih: '.$skills.'.',
@@ -1260,7 +1260,7 @@ class ExaminerService
             ? ($isEn
                 ? [
                     [['COACH'], '[COACH] just chat, at most 3 spoken sentences: react to what they said in your own words (your own take is welcome) and keep the conversation going. No tip unless the TIP tag is there.'],
-                    [['TIP'], 'Extra tag TIP = this turn slip in ONE quick, friendly tip: the smoother sentence they could have said, built from their own facts, inside quotes, for example: by the way, you could say "Sales went up during Ramadan, so I ...". Quote only that sentence, not advice. Then carry on chatting. At most 4 sentences.'],
+                    [['TIP'], 'Extra tag TIP = this turn slip in ONE quick, friendly tip: the smoother sentence they could have said, built from their own facts, inside quotes, for example: by the way, you could say "Sales went up during Ramadan, so I ...". Quote only that sentence, not advice. Then carry on chatting with one natural question. At most 4 sentences.'],
                     [['ONE MINUTE LEFT'], '[COACH | ONE MINUTE LEFT] the call is nearly over: start wrapping up naturally, like near the end of a call, without a new topic.'],
                     [['HELP'], 'Extra tag HELP = they are stuck and do not know how to say it: instead of a tip, give them one ready-to-say sentence in quotes that answers what you were talking about (built from their own idea; if they said it in Indonesian, give the natural English version), then ask them to say it out loud in their own words.'],
                     [['CLOSE'], '[CLOSE] time is up: say goodbye like at the end of a nice call, in at most 3 sentences (maybe one thing they did well and one thing to keep practising, said casually). Do not ask a question.'],
@@ -1269,7 +1269,7 @@ class ExaminerService
                 ]
                 : [
                     [['LATIH'], '[LATIH] ngobrol aja, maksimal 3 kalimat lisan, campur Indonesia-Inggris ala Jaksel (dua sampai empat kata Inggris, misalnya "honestly", "which is", "make sense"): tanggapi omongannya dengan kata-katamu sendiri (boleh dengan pendapatmu) dan jaga obrolan tetap jalan. Jangan kasih tips kecuali ada tag TIPS.'],
-                    [['TIPS'], 'Tag tambahan TIPS = giliran ini selipkan SATU tips singkat yang bersahabat: kalimat yang lebih enak buat ngomongin hal yang barusan dia bilang, dari fakta dia sendiri, di dalam tanda kutip, misalnya btw, bisa juga bilang gini: "Penjualannya naik pas bulan puasa, jadi aku ...". Yang dikutip cuma kalimat itu, bukan nasihat. Lalu lanjut ngobrol. Maksimal 4 kalimat.'],
+                    [['TIPS'], 'Tag tambahan TIPS = giliran ini selipkan SATU tips singkat yang bersahabat: kalimat yang lebih enak buat ngomongin hal yang barusan dia bilang, dari fakta dia sendiri, di dalam tanda kutip, misalnya btw, bisa juga bilang gini: "Penjualannya naik pas bulan puasa, jadi aku ...". Yang dikutip cuma kalimat itu, bukan nasihat. Lalu lanjut ngobrol dengan satu pertanyaan yang natural. Maksimal 4 kalimat.'],
                     [['SISA SATU MENIT'], '[LATIH | SISA SATU MENIT] teleponnya hampir selesai: mulai menutup obrolan dengan natural, jangan buka topik baru.'],
                     [['BANTU'], 'Tag tambahan BANTU = peserta bingung mau ngomong apa: alih-alih tips, beri satu contoh kalimat siap ucap di dalam tanda kutip yang menjawab hal yang sedang dibahas (pakai ide dia sendiri; kalau dia minta versi bahasa Inggris, beri kalimat bahasa Inggris yang natural), lalu minta dia mengucapkannya dengan kata-katanya sendiri.'],
                     [['TUTUP'], '[TUTUP] waktu habis: pamit kayak nutup telepon yang asyik, maksimal 3 kalimat (boleh satu hal yang udah oke dan satu yang perlu terus dilatih, dibilang santai). Jangan bertanya.'],
@@ -1556,7 +1556,7 @@ class ExaminerService
             if ($turn['directive'] === self::DIRECTIVE_COACH_CLOSE) {
                 $reply = $this->stripQuestions($reply, 3);
             } else {
-                $reply = $this->endOnQuestion($reply);
+                $reply = $this->endOnQuestion($this->tidyTip($reply));
             }
 
             return mb_strlen($reply) < 8 ? null : ['text' => $reply, 'reply' => $reply];
@@ -2073,6 +2073,30 @@ class ExaminerService
     }
 
     /**
+     * A tip the model put in quotes as a whole ("btw, bisa juga bilang gini: Aku ...") becomes
+     * Btw, bisa juga bilang gini: "Aku ...": the caption shows which sentence to say, and the voice does
+     * not read a lowercase "btw" as the start of a quote. Seen live 2026-12-10.
+     */
+    protected function tidyTip(string $text): string
+    {
+        // A quote opened with the prompt's own placeholder dots ('"..coba highlight dulu...').
+        $text = preg_replace('/(^|\s)(["“])\s*(?:\.{2,}|…)\s*/u', '$1$2', $text) ?? $text;
+        // Advice in quotes ('"Kalau mau highlight dampaknya, coba sebutin persentasenya." Jadi...?') is said as advice,
+        // without quotes: on screen quotes mark a sentence to say (the cloud model still quotes advice now and then).
+        $text = preg_replace_callback(
+            '/["“]((?:kalau (?:kamu )?mau|jika (?:kamu )?mau|kalau kamu|coba|cobain|kamu bisa|sebaiknya|pastikan|try|make sure|if you|you could|you can)\b[^"”]{10,})["”]/iu',
+            fn (array $m): string => Str::ucfirst($m[1]),
+            $text,
+        ) ?? $text;
+
+        return preg_replace_callback(
+            '/["“]\s*(btw|by the way)\b,?\s*([^"”:]{0,40}?)\s*:\s*(.+?)\s*["”]/iu',
+            fn (array $m): string => Str::ucfirst(Str::lower($m[1])).', '.trim($m[2]).': "'.trim($m[3]).'"',
+            $text,
+        ) ?? $text;
+    }
+
+    /**
      * Drop sentences ending with a question mark.
      */
     protected function stripQuestions(string $text, int $limit = 2): string
@@ -2161,7 +2185,9 @@ class ExaminerService
      */
     public static function splitSentences(string $text): array
     {
-        $parts = preg_split('/(?<=[.!?])\s+/u', trim($text)) ?: [];
+        // Also after a closing quote: 'Btw, bisa juga bilang gini: "...naik." Terus...?' was one long piece,
+        // voiced in one go (10 s before the caller heard anything, booth rehearsal 2026-12-10).
+        $parts = preg_split('/(?<=[.!?]|[.!?]["”’])\s+/u', trim($text)) ?: [];
 
         return array_values(array_filter(array_map('trim', $parts), fn ($part) => $part !== '')) ?: [trim($text)];
     }

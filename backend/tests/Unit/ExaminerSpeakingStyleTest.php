@@ -312,4 +312,35 @@ class ExaminerSpeakingStyleTest extends TestCase
         // Without a question nothing changes.
         $this->assertSame('Oke, make sense. Coba ceritain lagi ya.', $examiner->resolveModelReply('Oke, make sense. Coba ceritain lagi ya.', $turn)['text']);
     }
+
+    public function test_a_tip_quoted_as_a_whole_quotes_only_the_sentence_to_say(): void
+    {
+        $examiner = app(ExaminerService::class);
+        $turn = ['directive' => ExaminerService::DIRECTIVE_COACH, 'session_type' => 'coach', 'language' => 'id'];
+
+        // Seen live (2026-12-10, booth rehearsal): the model copied the prompt's example and quoted the whole tip.
+        $this->assertSame(
+            'Nice, itu contoh yang kuat. Btw, bisa juga bilang gini: "I built a weekly sales dashboard for the marketing team." Terus, tim marketingnya pakai tiap minggu?',
+            $examiner->resolveModelReply('Nice, itu contoh yang kuat. "btw, bisa juga bilang gini: I built a weekly sales dashboard for the marketing team." Terus, tim marketingnya pakai tiap minggu?', $turn)['text'],
+        );
+        // Already right: unchanged.
+        $tip = 'Oke. Btw, bisa juga bilang gini: "Aku bikin video tutorial tiga menit." Kamu bikinnya sendiri?';
+        $this->assertSame($tip, $examiner->resolveModelReply($tip, $turn)['text']);
+        // Advice in quotes (also opened with the prompt's placeholder dots) is said without quotes.
+        $this->assertSame('Coba highlight dulu impact-nya. Terus, metriknya apa?', $examiner->resolveModelReply('"..coba highlight dulu impact-nya." Terus, metriknya apa?', $turn)['text']);
+        $this->assertSame(
+            'Kalau mau ceritain temuan pola, kamu bisa mulai dengan ‘Saya menemukan pola X’. Nah, pakai tools apa?',
+            $examiner->resolveModelReply('"Kalau mau ceritain temuan pola, kamu bisa mulai dengan ‘Saya menemukan pola X’." Nah, pakai tools apa?', $turn)['text'],
+        );
+    }
+
+    public function test_a_sentence_ending_in_a_closing_quote_is_voiced_on_its_own(): void
+    {
+        // Voiced as one piece, a quoted tip plus the question took 10 s before the caller heard anything.
+        $this->assertSame(
+            ['Oke, nice.', 'Btw, bisa juga bilang gini: "Aku bikin dashboard mingguan."', 'Terus, metriknya apa?'],
+            ExaminerService::splitSentences('Oke, nice. Btw, bisa juga bilang gini: "Aku bikin dashboard mingguan." Terus, metriknya apa?'),
+        );
+        $this->assertSame(['"Kalau kamu cerita, mulai dari konteks.”', 'Oke?'], ExaminerService::splitSentences('"Kalau kamu cerita, mulai dari konteks.” Oke?'));
+    }
 }

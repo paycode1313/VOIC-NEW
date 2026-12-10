@@ -277,7 +277,47 @@ def synthesize_piper(text: str, role_type: str, language: str, output_dir: str) 
         return None
 
     _shift_wav_pitch(output_path, pitch, PERSONA_SENTENCE_SILENCE.get(role_type, 0.0))
-    return filename
+    return _compress_to_mp3(output_dir, filename)
+
+
+def _compress_to_mp3(output_dir: str, filename: str) -> str:
+    """
+    WAV Piper -> MP3 48 kbps (PyAV, sudah terpasang bersama faster-whisper): sekitar 8x lebih kecil
+    (satu kalimat 360 KB -> 46 KB, ~60 ms). Audio dikirim base64 di dalam stream jawaban; WAV 0,4-1 MB per
+    kalimat membuat kalimat terakhir tiba beberapa detik terlambat di HP lewat tunnel. Gagal: tetap WAV.
+    """
+    wav_path = os.path.join(output_dir, filename)
+    mp3_name = filename[:-4] + ".mp3"
+    mp3_path = os.path.join(output_dir, mp3_name)
+    try:
+        import av
+
+        # MP3 hanya mengenal laju sampel standar; nada yang digeser menulis laju lain (mis. 23814 Hz).
+        with av.open(wav_path) as src, av.open(mp3_path, "w", format="mp3") as dst:
+            stream = dst.add_stream("libmp3lame", rate=24000, layout="mono")
+            stream.bit_rate = 48000
+            resampler = av.AudioResampler(format="s32p", layout="mono", rate=24000)
+            for frame in src.decode(audio=0):
+                for resampled in resampler.resample(frame):
+                    for packet in stream.encode(resampled):
+                        dst.mux(packet)
+            for resampled in resampler.resample(None):
+                for packet in stream.encode(resampled):
+                    dst.mux(packet)
+            for packet in stream.encode(None):
+                dst.mux(packet)
+    except Exception as exc:
+        print(f"Piper mp3 notice: {exc}")
+        try:
+            os.unlink(mp3_path)
+        except OSError:
+            pass
+        return filename
+    try:
+        os.unlink(wav_path)
+    except OSError:
+        pass
+    return mp3_name
 
 
 def _shift_wav_pitch(path: str, factor: float, trailing_silence: float = 0.0) -> None:
