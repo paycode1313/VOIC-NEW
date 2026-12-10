@@ -25,6 +25,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -97,7 +98,12 @@ class ExamController extends Controller
         $language = $request->validated('language') ?? 'id';
 
         // Today's call minutes (per account, or per IP for guests) are used up.
-        $remaining = $allowance->remainingSeconds($request);
+        // A guest's minutes are counted per browser: a first visit gets a new id (kept for a year).
+        $device = $request->user() ? null : ($allowance->deviceId($request) ?? Str::random(32));
+        if ($device !== null) {
+            Cookie::queue(CallAllowance::DEVICE_COOKIE, $device, 60 * 24 * 365);
+        }
+        $remaining = $allowance->remainingSeconds($request, $device);
         if ($remaining !== null && $remaining < CallAllowance::MIN_CALL_SECONDS) {
             return back()->withInput()->withErrors(['quota' => $allowance->message($language)]);
         }
@@ -134,6 +140,7 @@ class ExamController extends Controller
                 'guest_name' => $request->filled('guest_name') ? trim((string) $request->validated('guest_name')) : 'Pengunjung',
                 'guest_token' => $guestToken,
                 'guest_ip' => $request->ip(),
+                'guest_device' => $device,
             ];
         }
 

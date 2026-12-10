@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\PracticeSession;
 use App\Models\User;
+use App\Services\Exam\CallAllowance;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -19,8 +20,15 @@ class CallAllowanceTest extends TestCase
         config(['exam.coach_minutes' => 10, 'exam.daily_call_minutes' => 25]);
     }
 
-    private function startCall(string $ip = '203.0.113.7')
+    private const PHONE = 'phoneAphoneAphoneAphoneAphoneA12';
+
+    private function startCall(string $ip = '203.0.113.7', ?string $browser = self::PHONE)
     {
+        $this->defaultCookies = [];
+        if ($browser !== null) {
+            $this->withCookie(CallAllowance::DEVICE_COOKIE, $browser);
+        }
+
         return $this->withServerVariables(['REMOTE_ADDR' => $ip])->post(route('exam.start', 'wawancara'), [
             'topic' => 'Data Analyst', 'session_type' => 'coach', 'consent' => '1',
         ]);
@@ -52,10 +60,27 @@ class CallAllowanceTest extends TestCase
         $this->startCall()->assertSessionHasErrors('quota');
         $this->assertSame(3, PracticeSession::count());
 
-        // Someone else (another address) still can, and so can this guest tomorrow.
-        $this->startCall('198.51.100.4')->assertRedirect();
+        // Someone else (another browser) still can, and so can this guest tomorrow.
+        $this->startCall(browser: 'phoneBphoneBphoneBphoneBphoneB12')->assertRedirect();
         $this->travel(1)->days();
         $this->startCall()->assertRedirect();
+    }
+
+    public function test_phones_on_the_same_wifi_are_counted_each_on_their_own(): void
+    {
+        // All phones on the venue's Wi-Fi reach the tunnel from one public address.
+        config(['exam.daily_call_minutes' => 10]);
+        $this->startCall()->assertRedirect();
+        $this->travel(10)->minutes();
+        $this->hangUp(PracticeSession::latest('id')->firstOrFail());
+        $this->startCall()->assertSessionHasErrors('quota');
+
+        // A new phone on that Wi-Fi, without the cookie yet, gets its own minutes and its own id.
+        $this->startCall(browser: null)->assertRedirect()->assertCookie(CallAllowance::DEVICE_COOKIE);
+        $new = PracticeSession::latest('id')->firstOrFail();
+        $this->assertSame(600, $new->exam_state['limit_seconds']);
+        $this->assertMatchesRegularExpression('/^[A-Za-z0-9]{32}$/', $new->feedback_notes['guest_device']);
+        $this->assertNotSame(self::PHONE, $new->feedback_notes['guest_device']);
     }
 
     public function test_hanging_up_early_only_counts_the_minutes_talked(): void

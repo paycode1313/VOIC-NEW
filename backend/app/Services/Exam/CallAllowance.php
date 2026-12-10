@@ -7,8 +7,10 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Config;
 
 /**
- * Call minutes per person per day (config exam.daily_call_minutes): counted per account, or per IP address
- * for guests (behind the Cloudflare tunnel the visitor's own address, see trustProxies). Calls are capped at
+ * Call minutes per person per day (config exam.daily_call_minutes): counted per account, and for guests on the
+ * website per browser (the voic_caller cookie). Guests used to be counted per IP address, but behind the
+ * Cloudflare tunnel every phone on the venue's Wi-Fi shares one public address, so three calls from phones at
+ * the booth locked out all the others (a caller without a browser id is still counted per IP). Calls are capped at
  * exam.coach_minutes each; this stops someone from starting call after call on the AI quota. The booth
  * laptop itself (requests from 127.0.0.1) is not limited: every visitor there shares it.
  */
@@ -17,6 +19,19 @@ class CallAllowance
     /** Below this many seconds left, a new call is not worth starting. */
     public const MIN_CALL_SECONDS = 60;
 
+    /** Cookie with a random id per browser, so guests on the website are counted per browser. */
+    public const DEVICE_COOKIE = 'voic_caller';
+
+    /**
+     * The guest browser's id from its cookie, or null when it has none (yet).
+     */
+    public function deviceId(Request $request): ?string
+    {
+        $id = $request->cookie(self::DEVICE_COOKIE);
+
+        return is_string($id) && preg_match('/^[A-Za-z0-9]{32}$/', $id) ? $id : null;
+    }
+
     public function dailySeconds(): int
     {
         return max(0, (int) Config::get('exam.daily_call_minutes', 30)) * 60;
@@ -24,26 +39,31 @@ class CallAllowance
 
     /**
      * Seconds of calls left today for whoever sent the request, or null when there is no limit for them.
+     * $device: the guest browser's id on the website (see deviceId); without it guests are counted per IP.
      */
-    public function remainingSeconds(Request $request): ?int
+    public function remainingSeconds(Request $request, ?string $device = null): ?int
     {
         $daily = $this->dailySeconds();
         if ($daily === 0 || ($request->user() === null && $this->isLocal($request))) {
             return null;
         }
 
-        return max(0, $daily - $this->usedSeconds($request));
+        return max(0, $daily - $this->usedSeconds($request, $device));
     }
 
     /**
      * Seconds spent in calls today: from each call's start to its end (or now, while it runs), never more
      * than that call's own limit.
      */
-    public function usedSeconds(Request $request): int
+    public function usedSeconds(Request $request, ?string $device = null): int
     {
         $query = PracticeSession::query()->where('created_at', '>=', now()->startOfDay())->whereNotNull('exam_state');
         $user = $request->user();
-        $user ? $query->where('user_id', $user->id) : $query->whereNull('user_id')->where('feedback_notes->guest_ip', $request->ip());
+        match (true) {
+            $user !== null => $query->where('user_id', $user->id),
+            $device !== null => $query->whereNull('user_id')->where('feedback_notes->guest_device', $device),
+            default => $query->whereNull('user_id')->where('feedback_notes->guest_ip', $request->ip()),
+        };
 
         return (int) $query->get(['id', 'exam_state', 'created_at', 'updated_at'])->sum(function (PracticeSession $session): int {
             $state = $session->exam_state ?? [];
