@@ -152,8 +152,8 @@ return [
             'coach' => [
                 'title' => ['id' => 'Ngobrol dengan HR', 'en' => 'Chat with HR'],
                 'opening' => [
-                    'id' => 'Halo, aku HR yang bakal ngobrol sama kamu hari ini. Santai aja ya, anggap lagi video call sama kakak sendiri, sambil sekalian latihan ngomong. So, cerita dong, kamu lagi ngincer posisi apa nih, dan kenapa itu?',
-                    'en' => "Hi, I'm the HR recruiter you'll be chatting with today. Just relax, think of it as a call with a friend, and we'll practise your speaking along the way. So, tell me, what kind of role are you going for, and why that one?",
+                    'id' => 'Halo, aku HR yang bakal ngobrol sama kamu hari ini, santai aja ya. So, kamu lagi ngincer posisi apa nih, dan kenapa?',
+                    'en' => "Hi, I'm the HR recruiter you'll be chatting with today, just relax. So, what kind of role are you going for, and why?",
                 ],
                 'skills' => [
                     'id' => 'memperkenalkan diri dengan menarik, menjawab dengan pola STAR (situasi, tugas, aksi, hasil), memilih kata yang profesional tapi tetap natural, mengurangi kata pengisi seperti eh dan ehm, serta menjawab pertanyaan sulit seperti kelemahan, alasan resign, dan gaji',
@@ -290,8 +290,8 @@ return [
             'coach' => [
                 'title' => ['id' => 'Ngobrol dengan Dosen Penguji', 'en' => 'Chat with a thesis examiner'],
                 'opening' => [
-                    'id' => 'Halo, saya dosen penguji yang bakal ngobrol sama kamu hari ini. Santai aja, ini bukan sidang, anggap kita lagi ngopi sambil bahas penelitianmu. Coba ceritain dulu, penelitianmu basically tentang apa, dan kenapa kamu pilih topik itu?',
-                    'en' => "Hi, I'm the thesis examiner you'll be chatting with today. Relax, this isn't the defense, think of it as a coffee chat about your research. So, what's your research about, basically, and why did you pick that topic?",
+                    'id' => 'Halo, saya dosen penguji yang bakal ngobrol sama kamu, santai aja, ini bukan sidang. Penelitianmu basically tentang apa, dan kenapa pilih topik itu?',
+                    'en' => "Hi, I'm the thesis examiner you'll be chatting with, relax, this isn't the defense. So, what's your research about, and why that topic?",
                 ],
                 'skills' => [
                     'id' => 'menjelaskan latar belakang, rumusan masalah, dan metode secara runtut, memakai istilah ilmiah yang tepat tanpa bertele-tele, menjawab kritik penguji dengan tenang, serta mengakui keterbatasan penelitian dengan elegan',
@@ -413,8 +413,8 @@ return [
             'coach' => [
                 'title' => ['id' => 'Ngobrol dengan Investor', 'en' => 'Chat with an investor'],
                 'opening' => [
-                    'id' => 'Halo, saya investor yang bakal ngobrol sama kamu hari ini. Anggap aja kita lagi ngopi, no pressure, sambil latihan pitching. Jadi, startup kamu ngapain sih, dan masalah apa yang mau kamu beresin?',
-                    'en' => "Hi, I'm the investor you'll be chatting with today. Think of it as a coffee, no pressure, and a chance to practise your pitch. So, what does your startup do, and what problem are you solving?",
+                    'id' => 'Halo, saya investor yang bakal ngobrol sama kamu, anggap aja kita lagi ngopi, no pressure. Jadi, startup kamu ngapain sih, dan masalah apa yang mau kamu beresin?',
+                    'en' => "Hi, I'm the investor you'll be chatting with, think of it as a coffee, no pressure. So, what does your startup do, and what problem are you solving?",
                 ],
                 'skills' => [
                     'id' => 'membuka pitch dengan masalah yang kuat, menjelaskan solusi dengan bahasa sederhana, menyebut angka traksi dan unit economics, menjawab pertanyaan investor dengan lugas, serta menutup dengan permintaan pendanaan yang jelas',

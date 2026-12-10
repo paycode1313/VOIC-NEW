@@ -42,7 +42,11 @@ class CoachSessionTest extends TestCase
         $session = $this->startCoach();
 
         $this->assertTrue($session->isCoaching());
-        $this->assertStringContainsString('Santai aja', $session->messages()->first()->message);
+        $opening = $session->messages()->first()->message;
+        $this->assertStringContainsString('santai aja', $opening);
+        // Short: at a booth the visitor waits for the whole greeting before they can talk.
+        $this->assertLessThanOrEqual(2, preg_match_all('/[.?!](\s|$)/u', $opening));
+        $this->assertStringEndsWith('?', $opening);
 
         $this->get(route('exam.room', $session))->assertOk()->assertSee('remaining_seconds', false);
         $this->assertSame('Ngobrol dengan HR · Data Analyst', $session->scenario_type);

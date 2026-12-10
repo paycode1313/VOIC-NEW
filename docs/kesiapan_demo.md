@@ -1,96 +1,76 @@
-# Checklist Kesiapan Demo Innofest
+# Checklist Kesiapan Booth
 
 > Struktur repo: `frontend/` (tampilan web), `backend/` (Laravel + `ai_service/`), `mobile/`. Jalankan perintah `php artisan` dan `python ai_service/...` dari folder `backend/`, dan perintah `npm` dari folder `frontend/`.
 
-Tujuannya: demo 3 menit yang **selalu berhasil**, apa pun yang terjadi di lokasi.
+Di booth, pengunjung **menelpon** salah satu dari tiga teman ngobrol AI (HR Recruiter, Dosen Penguji, Investor) lewat video call santai,
+maksimal `VOIC_COACH_MINUTES` menit (bawaan 10). Bukan tes: tidak ada nilai. Setelah menutup telepon, pengunjung mendapat catatan singkat.
 Skenario demonya ada di [pitch_deck_innofest.md](pitch_deck_innofest.md#skenario-demo-booth-3-menit).
 
 ---
 
-## 1. Laptop demo & kecepatan AI
+## 1. Kecepatan balasan
 
-Ukur dulu di laptop yang akan dibawa:
+Mode yang dipakai di booth: **online** (`VOIC_SPEED_MODE=online`). Ukur di laptop yang akan dibawa:
 ```bash
 php artisan voic:latency --live
 ```
 
-| Hasil (90% giliran) | Artinya | Tindakan |
-|---|---|---|
-| < 3 dtk | Terasa seperti ngobrol | Siap demo |
-| 3–8 dtk | Masih bisa, terasa menunggu | Isi jeda dengan avatar "berpikir"; latih narasi selama menunggu |
-| > 8 dtk | Demo terasa macet | Pilih salah satu solusi di bawah |
+Hasil uji 10 Des 2026 (laptop i5-8250U, tanpa GPU, Wi-Fi rumah):
+- **Groq** (gpt-oss-120b) menjawab dalam ±1 detik. Cadangannya: qwen/qwen3.8-27b, lalu openai/gpt-oss-20b di Groq, lalu
+  penguji offline. Isi `CEREBRAS_API_KEY` (gratis, cloud.cerebras.ai) sebagai cadangan tambahan.
+- **Suara online (edge-tts)** yang paling lama: 2,7–6 detik per kalimat hari itu. Kalimat-kalimat satu balasan kini disuarakan
+  bersamaan, jadi satu balasan (3 kalimat) selesai ±6 detik; kalimat pertama mulai terdengar ±5 detik setelah pengunjung selesai bicara.
+- **Kuota gratis Groq: 8.000 token per menit**, satu giliran memakai ±1.300–1.900 token, jadi kira-kira 4–5 balasan per menit untuk
+  **semua** pengunjung bersama. Tanggal 2 Des sempat kena batas (error 429). Di booth, sebaiknya maksimal 2 orang menelpon bersamaan.
+- Pengenalan suara: Chrome dan Edge memakai pengenal suara browser; browser lain (Samsung Internet, VivoBrowser, Mi Browser, browser
+  di dalam WhatsApp/Instagram) merekam dan dikirim ke Whisper Groq (±2 detik).
 
-Hasil di laptop pengembangan saat ini (i5-8250U, RAM 8 GB, tanpa GPU):
-- **AI lokal: median ±25 detik**, masuk kategori macet.
-- **Mode online** (`VOIC_SPEED_MODE=online`, Groq + edge-tts): median 5,4 detik sampai suara pertama (17 giliran, 15 Nov 2026,
-  sebelum perbaikan). Dari pengukuran, Groq hanya butuh ±1 detik; sisanya suara online yang sesekali tertahan. Setelah
-  perbaikan 16 Nov (permintaan suara paralel, reaksi instan "Hmm…"), **ukur ulang** dengan `voic:latency --live`.
-- Whisper lokal ("small") butuh ±3,3 detik untuk 5,7 detik rekaman di CPU ini; pengaturan lain tidak mempercepat berarti.
-  Untuk demo, pengenal suara browser (online) jauh lebih cepat.
-
-Pilihan solusi, urut dari yang paling disarankan:
-1. **Laptop dengan GPU NVIDIA** (pinjam dari anggota tim/kampus). Jalankan `python backend/ai_service/setup_models.py --gpu`.
-   Model 3B di GPU biasanya menjawab dalam 1–2 detik.
-2. **Model lebih kecil** (mis. 1,5B) untuk laptop tanpa GPU: kira-kira 2× lebih cepat, kualitas sedikit turun.
-   Model hasil distilasi (`voic-coach`) sebaiknya dilatih dari model kecil ini.
-3. **AI cloud saat demo.** `GROQ_API_KEY` sudah didukung, tetapi hanya sebagai cadangan otomatis ketika AI lokal tidak menjawab.
-   Alternatifnya `VOIC_AI_MODEL=openrouter/...` (penguji langsung lewat OpenRouter; kuota gratis 50 permintaan per hari).
-   Sangat cepat, tetapi butuh internet, dan klaim "100% offline" harus diganti menjadi "bisa offline, demo ini memakai mode online".
-
-Pastikan juga ketiga komponen lokal siap:
+Cek semua komponen:
 ```bash
 php artisan voic:doctor
 ```
-- **Whisper (suara → teks)** dan **Piper (suara penguji)** harus ✓. Jika belum: `cd backend/ai_service && python setup_models.py`
-  (butuh internet sekali untuk mengunduh model).
-- Suara online (edge-tts) **berfungsi kembali** (dicek 16 Nov 2026). Waktunya per kalimat biasanya ±0,5 detik, tetapi
-  servernya sesekali tertahan 5-6 detik; karena itu permintaan yang lambat otomatis dikirim ulang secara paralel
-  (setelah 1 dan 2,5 detik). Jika tetap gagal, Piper mengambil alih selama 30 detik.
-- Tanpa Piper dan tanpa internet, suara penguji jatuh ke suara bawaan browser. Tanpa Whisper, pengenalan suara memakai
-  layanan online browser (butuh internet).
-- Ubah `AI_SERVICE_TIMEOUT=90` di `.env` untuk laptop tanpa GPU (saran dari `voic:doctor`).
+- Kalau MySQL belum jalan, `voic:doctor` akan bilang: nyalakan Laragon (Start All).
+- Tanpa internet, suara penguji wanita jatuh ke Piper, penguji pria memakai suara bawaan browser.
 
 ---
 
-## 2. H-7
-
-- [ ] `voic:latency --live` di laptop demo memenuhi target (lihat bagian 1)
-- [ ] `voic:doctor` semua ✓ tanpa internet (matikan Wi-Fi, lalu cek lagi)
-- [ ] Data uji coba pengguna terkumpul, `voic:study-report` sudah dijalankan, angka masuk pitch deck
-- [ ] Rekam **video demo cadangan 2 menit** (layar + suara): satu ujian singkat sampai rapor dan QR
-- [ ] Siapkan 2 skenario topik yang sudah terbukti lancar (mis. "Data Analyst di e-commerce", "Aplikasi kasir untuk warung")
-- [ ] Latih demo 3 menit minimal 5 kali dengan stopwatch, termasuk saat AI sengaja dimatikan
-
-## 3. H-1
+## 2. H-1
 
 - [ ] `git pull`, `composer install` + `php artisan migrate` (di `backend/`), `npm run build` (di `frontend/`)
+- [ ] **`php artisan config:clear`** (atau `config:cache`). Laptop ini menyimpan konfigurasi lama di `bootstrap/cache/config.php`;
+      tanpa langkah ini, perubahan di `config/` dan `.env` tidak terpakai.
+- [ ] Isi di `.env`:
+  - `VOIC_BOOTH_PIN`: **wajib**, tanpa ini panel `/booth` terkunci.
+  - `VOIC_PUBLIC_URL`: alamat tunnel (https) atau IP laptop di jaringan booth. Tanpa ini, QR untuk HP disembunyikan.
+  - `CEREBRAS_API_KEY`: cadangan kalau kuota Groq habis.
 - [ ] `jalankan_voic.bat` berjalan sampai halaman `/latihan` terbuka
-- [ ] Atur `VOIC_BOOTH_PIN` dan `VOIC_PUBLIC_URL` (IP laptop di jaringan booth) di `.env`
-- [ ] Coba QR rapor dari HP di jaringan yang sama
+- [ ] Coba telepon dari HP lewat QR (kamera HP butuh link https)
 - [ ] Isi daya laptop, bawa charger dan stop kontak
 
-## 4. Perlengkapan
+## 3. Perlengkapan
 
 - [ ] **Headset dengan mikrofon** (minimal 2). Booth pameran bising; mikrofon laptop akan menangkap suara sekitar.
-- [ ] Speaker kecil (agar penonton ikut mendengar penguji) atau splitter audio
-- [ ] Layar kedua untuk papan skor `/booth/papan`
-- [ ] HP cadangan sebagai hotspot (jika memakai solusi AI cloud)
+- [ ] Speaker kecil (agar penonton ikut mendengar) atau splitter audio
+- [ ] Layar kedua untuk `/sambut` (layar sambut) atau `/booth/papan` (daftar yang sudah nelpon hari ini)
+- [ ] HP cadangan sebagai hotspot
 - [ ] Flashdisk berisi video demo cadangan dan PDF pitch deck
 
-## 5. Hari H: 10 menit sebelum juri datang
+## 4. Hari H: 10 menit sebelum buka
 
-1. Jalankan `jalankan_voic.bat`, lalu `php artisan voic:doctor`.
-2. Lakukan **satu latihan pemanasan** sampai selesai. Model AI dimuat ke memori dan giliran pertama juri tidak lambat.
-3. Buka `/booth` (masukkan PIN) dan `/booth/papan` di layar kedua.
+1. Nyalakan Laragon, jalankan `jalankan_voic.bat`, lalu `php artisan voic:doctor`.
+2. Lakukan **satu telepon pemanasan** sampai selesai.
+3. Buka `/booth` (masukkan PIN) dan `/sambut` atau `/booth/papan` di layar kedua.
 4. Pasang headset, cek volume.
 
-## 6. Jika terjadi masalah saat demo
+Batas harian: `VOIC_DAILY_CALL_MINUTES` (bawaan 30) menit per akun, atau per IP untuk tamu. Laptop booth sendiri (127.0.0.1) tidak dibatasi.
+
+## 5. Jika terjadi masalah
 
 | Masalah | Tindakan cepat |
 |---|---|
-| Ruangan terlalu bising | Pakai headset; atau tekan **"⌨️ Ketik saja"** di ruang ujian dan juri menjawab dengan mengetik |
-| AI lambat menjawab | Ceritakan yang terjadi selama menunggu: "AI-nya sedang berpikir di laptop ini, tanpa internet" |
-| AI mati / error | Aplikasi otomatis memakai penguji cadangan offline, demo tetap berjalan. Setelahnya cek `voic:doctor` |
-| Suara penguji tidak keluar | Cek volume/headset; teks balasan tetap muncul di layar |
+| Ruangan terlalu bising | Pakai headset; atau buka menu **⋯ → "Ketik saja"** di ruang telepon |
+| AI lambat menjawab | Kemungkinan kuota Groq habis; kurangi jumlah orang yang menelpon bersamaan, tunggu satu menit |
+| AI mati / error | Aplikasi otomatis memakai cadangan offline, telepon tetap berjalan. Setelahnya cek `voic:doctor` |
+| Suara penguji tidak keluar | Cek volume/headset; teks balasan tetap muncul di layar (menu ⋯ → "Tampilkan teks") |
+| HP pengunjung tidak bisa buka QR | Pastikan `VOIC_PUBLIC_URL` terisi dan HP di jaringan yang sama (atau pakai tunnel) |
 | Laptop hang | Putar video demo cadangan sambil restart |
-| Juri minta coba sendiri | Pindai QR di papan skor dengan HP juri |
