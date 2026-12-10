@@ -39,6 +39,12 @@ return [
     'public_url' => env('VOIC_PUBLIC_URL'),
 
     /*
+    | Log of the Cloudflare quick tunnel that jalankan_voic.bat starts in online mode: without
+    | VOIC_PUBLIC_URL, the QR codes use the https://....trycloudflare.com address found in it.
+    */
+    'tunnel_log' => env('VOIC_TUNNEL_LOG', storage_path('logs/tunnel.log')),
+
+    /*
     | Guest sessions and recorded answers are deleted after this many days (voic:prune).
     */
     'retention_days' => (int) env('VOIC_RETENTION_DAYS', 7),

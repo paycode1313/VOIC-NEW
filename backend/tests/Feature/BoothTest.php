@@ -121,6 +121,37 @@ class BoothTest extends TestCase
             ->assertSee('Angkat teleponnya di laptop booth');
     }
 
+    public function test_the_qr_codes_use_the_tunnel_started_for_the_booth(): void
+    {
+        config(['exam.public_url' => null]);
+        URL::forceRootUrl('http://127.0.0.1:8000');
+        $log = tempnam(sys_get_temp_dir(), 'tunnel');
+        // As cloudflared writes it: a failed request first (its API address is not the tunnel), then the new address.
+        file_put_contents($log, implode("\n", [
+            '{"level":"info","message":"Requesting new quick Tunnel on trycloudflare.com..."}',
+            '{"level":"error","message":"failed to request quick Tunnel: Post \\"https://api.trycloudflare.com/tunnel\\""}',
+            '{"level":"info","message":"|  https://old-dead-link.trycloudflare.com  |"}',
+            '{"level":"info","message":"|  https://brave-call-booth.trycloudflare.com  |"}',
+        ]));
+        config(['exam.tunnel_log' => $log]);
+
+        try {
+            $this->withSession(['booth_unlocked' => true])->get(route('booth.board'))->assertOk()
+                ->assertSee('id="board-qr"', false)
+                ->assertSee('https://brave-call-booth.trycloudflare.com/latihan', false);
+
+            // Set by hand, VOIC_PUBLIC_URL still wins.
+            config(['exam.public_url' => 'http://192.168.1.50:8000']);
+            $this->assertSame('http://192.168.1.50:8000/latihan', \App\Services\PublicUrl::to('latihan'));
+        } finally {
+            unlink($log);
+        }
+
+        // Once the script stopped the tunnel and deleted its log, the QR is hidden again.
+        config(['exam.public_url' => null]);
+        $this->assertFalse(\App\Services\PublicUrl::reachableFromPhone());
+    }
+
     public function test_next_visitor_clears_the_guest_session(): void
     {
         $this->withSession([

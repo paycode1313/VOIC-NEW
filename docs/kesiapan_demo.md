@@ -37,14 +37,15 @@ php artisan voic:doctor
 ## 2. H-1
 
 - [ ] `git pull`, `composer install` + `php artisan migrate` (di `backend/`), `npm run build` (di `frontend/`)
-- [ ] **`php artisan config:clear`** (atau `config:cache`). Laptop ini menyimpan konfigurasi lama di `bootstrap/cache/config.php`;
-      tanpa langkah ini, perubahan di `config/` dan `.env` tidak terpakai.
 - [ ] Isi di `.env`:
-  - `VOIC_BOOTH_PIN`: **wajib**, tanpa ini panel `/booth` terkunci.
-  - `VOIC_PUBLIC_URL`: alamat tunnel (https) atau IP laptop di jaringan booth. Tanpa ini, QR untuk HP disembunyikan.
-  - `CEREBRAS_API_KEY`: cadangan kalau kuota Groq habis.
-- [ ] `jalankan_voic.bat` berjalan sampai halaman `/latihan` terbuka
-- [ ] Coba telepon dari HP lewat QR (kamera HP butuh link https)
+  - `VOIC_BOOTH_PIN`: **wajib**, tanpa ini panel `/booth` terkunci (sudah diisi 10 Des 2026).
+  - `CEREBRAS_API_KEY` (opsional): cadangan kalau kuota ketiga model Groq habis.
+  - `VOIC_PUBLIC_URL`: **biarkan kosong** kalau memakai mode Online. Kalau diisi, nilai ini menggantikan link tunnel.
+- [ ] `jalankan_voic.bat`, pilih **[2] Online**, berjalan sampai halaman `/latihan` terbuka. Skrip ini sendiri menjalankan
+      `config:clear`/`config:cache`, migrasi, dan `npm run build` kalau tampilan berubah sejak build terakhir.
+- [ ] Link https://....trycloudflare.com muncul di jendela VOIC_TUNNEL dan **otomatis dipakai** QR di `/sambut`, `/booth/papan`,
+      dan halaman catatan (linknya berganti tiap kali dinyalakan, jadi jangan disalin ke `.env`).
+- [ ] Coba telepon dari HP lewat QR (mikrofon dan kamera HP butuh link https, jadi hanya lewat tunnel)
 - [ ] Isi daya laptop, bawa charger dan stop kontak
 
 ## 3. Perlengkapan
@@ -72,5 +73,5 @@ Batas harian: `VOIC_DAILY_CALL_MINUTES` (bawaan 30) menit per akun, atau per IP 
 | AI lambat menjawab | Kemungkinan kuota Groq habis; kurangi jumlah orang yang menelpon bersamaan, tunggu satu menit |
 | AI mati / error | Aplikasi otomatis memakai cadangan offline, telepon tetap berjalan. Setelahnya cek `voic:doctor` |
 | Suara penguji tidak keluar | Cek volume/headset; teks balasan tetap muncul di layar (menu ⋯ → "Tampilkan teks") |
-| HP pengunjung tidak bisa buka QR | Pastikan `VOIC_PUBLIC_URL` terisi dan HP di jaringan yang sama (atau pakai tunnel) |
+| QR tidak muncul / HP tidak bisa buka | Cek jendela VOIC_TUNNEL masih jalan (mode Online); kalau tunnel mati, jalankan ulang `jalankan_voic.bat` |
 | Laptop hang | Putar video demo cadangan sambil restart |
