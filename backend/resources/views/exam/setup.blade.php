@@ -16,6 +16,13 @@
 {{-- Setup as a short wizard before the call: your name once, a topic with one tap, then the phone rings.
      Every session is a call with the examiner in its role, a chat to practise in, not a test. --}}
 <x-exam-layout :title="$blueprint->text($mode['title'], $language)" :back="route('exam.index', $isEn ? ['lang' => 'en'] : [])">
+    {{-- The camera's face model (about 6.6 MB through the tunnel) downloads while the visitor fills this in,
+         so in the call the camera reads their face at once. The files are cached (see ApacheConfig). --}}
+    @if (is_file(public_path('vendor/mediapipe/face_landmarker.task')))
+        @foreach (['vision_bundle.mjs', 'wasm/vision_wasm_internal.js', 'wasm/vision_wasm_internal.wasm', 'face_landmarker.task'] as $file)
+            <link rel="prefetch" href="{{ asset('vendor/mediapipe/'.$file) }}">
+        @endforeach
+    @endif
     <div class="mx-auto max-w-6xl px-4 pb-20 pt-8 sm:px-6 sm:pt-12" style="--glow: {{ $glow }}"
          x-data="{
             ...@js($wizard),

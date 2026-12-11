@@ -11,14 +11,25 @@ const LOCAL_MEDIAPIPE = '/vendor/mediapipe';
 // Kept outside Alpine's reactive state: through Alpine's proxy MediaPipe throws "Task is not initialized
 // with video mode" on every frame, so eye contact was never measured. One exam room per page.
 let faceLandmarker = null;
+// The one load of the model (about 6.6 MB through the tunnel), shared by the preload and the camera.
+let faceModelLoading = null;
 
 export const cameraMethods = {
-    async toggleCamera() {
-        if (this.cameraOn) return this.stopCamera();
+    toggleCamera() {
+        return this.cameraOn ? this.stopCamera() : this.startCamera();
+    },
+
+    /**
+     * Turns the camera on. `quiet` is for the call opening it by itself: a laptop without a camera,
+     * or a visitor who says no to it, gets no error message (the camera button is still there).
+     */
+    async startCamera(quiet = false) {
+        if (this.cameraOn || this.cameraStarting) return;
+        this.cameraStarting = true;
         try {
             if (!navigator.mediaDevices?.getUserMedia) {
                 // Phones only give the camera to HTTPS pages (the tunnel link, not http://192.168...).
-                this.errorMessage = this.t('Kamera butuh koneksi HTTPS. Buka lewat link https.', 'The camera needs HTTPS. Open the https link.');
+                if (!quiet) this.errorMessage = this.t('Kamera butuh koneksi HTTPS. Buka lewat link https.', 'The camera needs HTTPS. Open the https link.');
                 return;
             }
             this.cameraStream = await navigator.mediaDevices.getUserMedia({
@@ -31,8 +42,12 @@ export const cameraMethods = {
             await this.$refs.video.play();
             this.loadFaceModel();
         } catch (e) {
+            this.cameraStream?.getTracks().forEach((track) => track.stop());
+            this.cameraStream = null;
             this.cameraOn = false;
-            this.errorMessage = this.t('Kamera tidak bisa diakses.', 'Camera unavailable.');
+            if (!quiet) this.errorMessage = this.t('Kamera tidak bisa diakses.', 'Camera unavailable.');
+        } finally {
+            this.cameraStarting = false;
         }
     },
 
@@ -57,14 +72,33 @@ export const cameraMethods = {
         };
     },
 
-    async loadFaceModel() {
-        if (faceLandmarker) return this.startFaceLoop();
-        try {
+    /**
+     * Starts downloading and preparing the face model while the visitor is still on the waiting screen,
+     * so the camera reads their face as soon as it is on instead of about 15 s later. Once loaded the
+     * files stay in the phone's cache (see ApacheConfig), so a second call does not download them again.
+     */
+    preloadFaceModel() {
+        if (!navigator.mediaDevices?.getUserMedia) return; // no camera on this page (http on a phone)
+        const later = window.requestIdleCallback ?? ((fn) => setTimeout(fn, 1500));
+        later(() => this.ensureFaceModel().catch(() => {}), { timeout: 3000 });
+    },
+
+    ensureFaceModel() {
+        if (faceLandmarker) return Promise.resolve(faceLandmarker);
+        faceModelLoading ??= (async () => {
             const { base, model } = await this.mediapipeBase();
+            // The model (3.7 MB) downloads alongside the runtime instead of after it: over the tunnel
+            // one after the other took about 50 s on a phone that had neither yet.
+            const modelBytes = fetch(model).then((r) => {
+                if (!r.ok) throw new Error(`face model ${r.status}`);
+                return r.arrayBuffer();
+            });
+            modelBytes.catch(() => {}); // awaited below; not an unhandled rejection meanwhile
             const vision = await import(/* @vite-ignore */ `${base}/vision_bundle.mjs`);
             const fileset = await vision.FilesetResolver.forVisionTasks(`${base}/wasm`);
+            const modelAssetBuffer = new Uint8Array(await modelBytes);
             const options = (delegate) => ({
-                baseOptions: { modelAssetPath: model, delegate },
+                baseOptions: { modelAssetBuffer, delegate },
                 runningMode: 'VIDEO',
                 numFaces: 1,
                 outputFacialTransformationMatrixes: true,
@@ -76,7 +110,27 @@ export const cameraMethods = {
             } catch (gpuError) {
                 faceLandmarker = await vision.FaceLandmarker.createFromOptions(fileset, options('CPU'));
             }
-            this.startFaceLoop();
+            // The first reading holds the page for a few seconds (shaders, buffers): do it now on a blank
+            // picture, on the waiting screen, rather than on the camera while the greeting starts.
+            try {
+                const blank = document.createElement('canvas');
+                blank.width = 64;
+                blank.height = 64;
+                blank.getContext('2d').fillRect(0, 0, 64, 64);
+                faceLandmarker.detectForVideo(blank, performance.now());
+            } catch (e) { /* only a warm-up */ }
+            return faceLandmarker;
+        })().catch((e) => {
+            faceModelLoading = null; // a network hiccup: the camera may try again
+            throw e;
+        });
+        return faceModelLoading;
+    },
+
+    async loadFaceModel() {
+        try {
+            await this.ensureFaceModel();
+            if (this.cameraOn) this.startFaceLoop();
         } catch (e) {
             console.warn('Face model unavailable', e);
         }

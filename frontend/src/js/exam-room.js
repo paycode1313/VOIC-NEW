@@ -114,6 +114,7 @@ export default function examRoom(config) {
         releasing: false,
         holdToTalk: window.matchMedia?.('(hover: none) and (pointer: coarse)').matches ?? false,
         cameraOn: false,
+        cameraStarting: false,
         cameraStream: null,
         faceSamples: { total: 0, visible: 0, looking: 0, smiling: 0, tense: 0 },
         faceLoop: null,
@@ -187,6 +188,7 @@ export default function examRoom(config) {
             this.$watch('vad.speaking', (speaking) => avatar?.setUserTalking(Boolean(speaking)));
             this.$nextTick(() => this.startAvatar());
             this.prefetchOpening();
+            this.preloadFaceModel();
             window.addEventListener('beforeunload', () => this.teardown());
             const typingTarget = (e) => !('ptt' in (e.target?.dataset || {})) && (/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target?.tagName || '') || e.target?.isContentEditable);
             // Space works like a click on the mic: once to turn it on, once more to send.
@@ -384,6 +386,9 @@ export default function examRoom(config) {
             this.startVoiceAnalyser();
             this.loadBackchannels();
             if (this.voiceMode !== 'typing') await this.ensureMic();
+            // It is a video call: the camera comes on by itself (after the microphone, so phones ask one at a
+            // time) and the face is read on this device. Not awaited, so the greeting is not held up.
+            this.startCamera(true);
             if (this.isCoach) {
                 this.pickUp();
                 this.startCoachTimer();

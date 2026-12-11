@@ -32,6 +32,8 @@ class ApacheConfigTest extends TestCase
             $this->assertStringContainsString('php8apache2_4.dll', $config);
             // The examiner's streamed reply must not be held back by compression.
             $this->assertStringNotContainsString('ndjson', explode('AddOutputFilterByType', $config)[1]);
+            // Phones keep the face model instead of downloading 6.6 MB on every call.
+            $this->assertStringContainsString('/vendor/mediapipe">'."\n".'    Header set Cache-Control "public, max-age=2592000"', $config);
         } finally {
             File::deleteDirectory($apache);
         }

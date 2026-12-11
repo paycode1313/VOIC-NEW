@@ -22,6 +22,9 @@ Hasil uji 10 Des 2026 (laptop i5-8250U, tanpa GPU, Wi-Fi rumah):
   bersamaan, jadi satu balasan (3 kalimat) selesai ±6 detik; kalimat pertama mulai terdengar ±5 detik setelah pengunjung selesai bicara.
 - **Kuota gratis Groq: 8.000 token per menit**, satu giliran memakai ±1.300–1.900 token, jadi kira-kira 4–5 balasan per menit untuk
   **semua** pengunjung bersama. Tanggal 2 Des sempat kena batas (error 429). Di booth, sebaiknya maksimal 2 orang menelpon bersamaan.
+- **Kamera** menyala sendiri saat telepon dimulai (pengunjung bisa mematikannya). Wajah dibaca di perangkat itu sendiri
+  (kontak mata, ekspresi; video tidak dikirim), dan teman ngobrol AI menanggapi kalau pengunjung tampak tegang atau tidak menatap
+  layar. Model wajahnya ±6,6 MB lewat tunnel: HP mengunduhnya sejak halaman isi nama, lalu menyimpannya di cache.
 - Pengenalan suara: Chrome dan Edge memakai pengenal suara browser; browser lain (Samsung Internet, VivoBrowser, Mi Browser, browser
   di dalam WhatsApp/Instagram) merekam dan dikirim ke Whisper Groq (±2 detik).
 
@@ -63,7 +66,7 @@ php artisan voic:doctor
 3. Buka `/booth` (masukkan PIN) dan `/sambut` atau `/booth/papan` di layar kedua.
 4. Pasang headset, cek volume.
 
-Batas harian: `VOIC_DAILY_CALL_MINUTES` (bawaan 30) menit per akun, atau per IP untuk tamu. Laptop booth sendiri (127.0.0.1) tidak dibatasi.
+Batas harian: `VOIC_DAILY_CALL_MINUTES` (bawaan 30) menit per akun, atau per browser untuk tamu (HP-HP di satu Wi-Fi dihitung sendiri-sendiri). Laptop booth sendiri (127.0.0.1) tidak dibatasi.
 
 ## 5. Jika terjadi masalah
 
