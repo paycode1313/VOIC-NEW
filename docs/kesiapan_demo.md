@@ -44,6 +44,7 @@ php artisan voic:doctor
   - `VOIC_BOOTH_PIN`: **wajib**, tanpa ini panel `/booth` terkunci (sudah diisi 10 Des 2026).
   - `CEREBRAS_API_KEY` (opsional): cadangan kalau kuota ketiga model Groq habis.
   - `VOIC_PUBLIC_URL`: **biarkan kosong** kalau memakai mode Online. Kalau diisi, nilai ini menggantikan link tunnel.
+  - `APP_LOCALE=id`: dengan `en` pesan error (mis. salah kata sandi) muncul dalam bahasa Inggris (laptop booth sudah `id` sejak 14 Des 2026).
 - [ ] `jalankan_voic.bat`, pilih **[2] Online**, berjalan sampai halaman `/latihan` terbuka. Skrip ini sendiri menjalankan
       `config:clear`/`config:cache`, migrasi, dan `npm run build` kalau tampilan berubah sejak build terakhir.
 - [ ] Link https://....trycloudflare.com muncul di jendela VOIC_TUNNEL dan **otomatis dipakai** QR di `/sambut`, `/booth/papan`,
