@@ -443,12 +443,7 @@ class ExaminerService
             return null;
         }
 
-        $said = mb_strtolower(implode(' ', [
-            $turn['answer'] ?? '', $turn['question'] ?? '', $turn['topic'] ?? '', $turn['scripted'] ?? '', $turn['planned_question'] ?? '',
-            ...array_map(fn ($item) => (string) ($item['content'] ?? ''), (array) ($turn['history'] ?? [])),
-        ]));
-        // The model says numbers as words ("40 toko" comes back as "empat puluh toko"): both forms count as said.
-        $said .= ' '.preg_replace_callback('/\d+/', fn ($m) => self::numberInWords((int) $m[0]), preg_replace('/(?<=\d)[.,](?=\d{3}(?!\d))/', '', $said) ?? $said);
+        $said = $this->saidText($turn);
         preg_match_all(self::NUMBER_TOKEN, mb_strtolower($sentence), $numbers);
         foreach ($numbers[0] as $number) {
             if (! preg_match('/(?<![\p{L}\p{N}])'.preg_quote($number, '/').'(?![\p{L}\p{N}])/u', $said)) {
@@ -484,6 +479,54 @@ class ExaminerService
         }
 
         return $sentence;
+    }
+
+    /**
+     * Everything said in this session so far (answer, questions, history), lowercased, with each number also in
+     * words: the model says numbers as words ("40 toko" comes back as "empat puluh toko"), both forms count as said.
+     *
+     * @param  array<string, mixed>  $turn
+     */
+    protected function saidText(array $turn): string
+    {
+        $said = mb_strtolower(implode(' ', [
+            $turn['answer'] ?? '', $turn['question'] ?? '', $turn['topic'] ?? '', $turn['scripted'] ?? '', $turn['planned_question'] ?? '',
+            ...array_map(fn ($item) => (string) ($item['content'] ?? ''), (array) ($turn['history'] ?? [])),
+        ]));
+
+        return $said.' '.preg_replace_callback('/\d+/', fn ($m) => self::numberInWords((int) $m[0]), preg_replace('/(?<=\d)[.,](?=\d{3}(?!\d))/', '', $said) ?? $said);
+    }
+
+    /**
+     * A number in a sentence to say ("...omzet naik sekitar 5% dalam sebulan." seen live 2026-12-14) that the caller
+     * never said becomes "sekian" ("a certain"): the sentence is theirs to say, so it must not claim results they did
+     * not mention. Only inside quotes, where the sentence to say is; the examiner's own talk is left alone.
+     *
+     * @param  array<string, mixed>  $turn
+     */
+    protected function withoutInventedNumbers(string $text, array $turn): string
+    {
+        if (! preg_match('/\d/', $text)) {
+            return $text;
+        }
+        $said = $this->saidText($turn);
+        $isEn = ($turn['language'] ?? 'id') === 'en';
+
+        return preg_replace_callback('/(["“])([^"“”]{6,})(["”])/u', fn (array $quote): string => $quote[1].(preg_replace_callback(
+            '/(?<![\p{L}\p{N}])(\d+(?:[.,]\d+)?)(\s*(?:%|persen\b|percent\b))?/iu',
+            function (array $m) use ($said, $isEn): string {
+                // Said as digits or as words ("tiga warung" then "3 warung").
+                foreach ([$m[1], ctype_digit($m[1]) ? self::numberInWords((int) $m[1]) : null] as $form) {
+                    if ($form !== null && preg_match('/(?<![\p{L}\p{N}])'.preg_quote(mb_strtolower($form), '/').'(?![\p{L}\p{N}])/u', $said)) {
+                        return $m[0];
+                    }
+                }
+                $percent = ($m[2] ?? '') !== '';
+
+                return $isEn ? ($percent ? 'a certain percent' : 'a certain number of') : ($percent ? 'sekian persen' : 'sekian');
+            },
+            $quote[2],
+        ) ?? $quote[2]).$quote[3], $text) ?? $text;
     }
 
     /**
@@ -1567,7 +1610,7 @@ class ExaminerService
             if ($turn['directive'] === self::DIRECTIVE_COACH_CLOSE) {
                 $reply = $this->stripQuestions($reply, 3);
             } else {
-                $reply = $this->endOnQuestion($this->tidyTip($this->withoutGreeting($reply)));
+                $reply = $this->endOnQuestion($this->tidyTip($this->withoutInventedNumbers($this->withoutGreeting($reply), $turn)));
             }
 
             return mb_strlen($reply) < 8 ? null : ['text' => $reply, 'reply' => $reply];

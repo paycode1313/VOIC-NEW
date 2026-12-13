@@ -91,8 +91,9 @@ class CoachSessionTest extends TestCase
             ->assertJsonPath('session_type', 'coach')
             ->assertJsonPath('completed', false);
 
-        // The full coaching reply (4 sentences, ends without a question) is kept as is.
-        $this->assertSame($reply, $response->json('examiner_message.text'));
+        // The full coaching reply (4 sentences, ends without a question) is kept, except the number she never said
+        // in the sentence to say: she fills in her own.
+        $this->assertSame(str_replace('konversi 15 persen', 'konversi sekian persen', $reply), $response->json('examiner_message.text'));
         // One call lasts at most 10 minutes.
         $this->assertSame(600, $response->json('limit_seconds'));
         $this->assertGreaterThan(580, $response->json('remaining_seconds'));

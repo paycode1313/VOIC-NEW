@@ -342,6 +342,16 @@ class ExaminerSpeakingStyleTest extends TestCase
         $this->assertSame('Wah, fresh graduate statistik, keren. Skill apa yang paling kamu suka?', $examiner->resolveModelReply('Hai Tes! Wah, fresh graduate statistik, keren. Skill apa yang paling kamu suka?', $turn)['text']);
         $this->assertSame('Iya, aku masih di sini kok. Lanjut ceritanya?', $examiner->resolveModelReply('Halo, iya, aku masih di sini kok. Lanjut ceritanya?', $turn)['text']);
         $this->assertSame('Halo, oke?', $examiner->resolveModelReply('Halo, oke?', $turn)['text']);
+        // A number in the sentence to say that the caller never said becomes "sekian"; one they said stays.
+        $said = $turn + ['answer' => 'Gimana ya cara jelasin impact-nya?', 'history' => [['role' => 'user', 'content' => 'Kita udah coba di tiga warung, tim sales cek tiap pagi.']]];
+        $this->assertSame(
+            '"Dashboard itu bikin tim sales ambil keputusan cepat, dan omzet naik sekitar sekian persen dalam sebulan." Coba ucapin pakai kata-katamu, ya?',
+            $examiner->resolveModelReply('"Dashboard itu bikin tim sales ambil keputusan cepat, dan omzet naik sekitar 5% dalam sebulan." Coba ucapin pakai kata-katamu, ya?', $said)['text'],
+        );
+        $this->assertSame('Btw, bisa juga bilang gini: "Udah dipakai di 3 warung." Terus?', $examiner->resolveModelReply('Btw, bisa juga bilang gini: "Udah dipakai di 3 warung." Terus?', $said)['text']);
+        // The examiner's own talk outside quotes is not touched.
+        $this->assertSame('Biasanya 80 persen startup gagal di tahun pertama. Kamu siap?', $examiner->resolveModelReply('Biasanya 80 persen startup gagal di tahun pertama. Kamu siap?', $said)['text']);
+        $this->assertSame('Nice. You could say "We have a certain number of active users in Malang." What do they like?', $examiner->resolveModelReply('Nice. You could say "We have 12 active users in Malang." What do they like?', ['language' => 'en'] + $said)['text']);
         // An apostrophe in English is not a quote.
         $english = "Nice. You could say: I'm the one who built the dashboard, and it's still used. What was hard?";
         $this->assertSame($english, $examiner->resolveModelReply($english, $turn)['text']);
