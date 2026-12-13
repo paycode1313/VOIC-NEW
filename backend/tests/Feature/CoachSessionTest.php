@@ -259,7 +259,7 @@ class CoachSessionTest extends TestCase
                 return Http::response([], 503);
             }
             $last = (string) collect($request->data()['messages'])->last()['content'];
-            if (str_contains($last, 'Ringkas sesi coaching ini')) {
+            if (str_contains($last, 'Ringkas telepon latihan ini')) {
                 return Http::response(['choices' => [['finish_reason' => 'stop', 'message' => ['content' => "BAGUS:\n- Kamu sudah menyebut magang enam bulan sebagai bukti.\nLATIH:\n- Tutup jawaban kelemahan dengan langkah perbaikan.\nKALIMAT:\n- \"Kelemahan saya terlalu detail, sekarang saya pakai timeboxing.\""]]]]);
             }
 
@@ -272,7 +272,7 @@ class CoachSessionTest extends TestCase
 
         // "Selesai" does not wait for the AI: the rule-based notes show with a spinner first.
         $this->assertSame('pending', $session->refresh()->feedback_notes['coach_report']['summary_source']);
-        Http::assertNotSent(fn ($request) => str_contains((string) json_encode($request->data()), 'Ringkas sesi coaching ini'));
+        Http::assertNotSent(fn ($request) => str_contains((string) json_encode($request->data()), 'Ringkas telepon latihan ini'));
         $this->get(route('exam.result', $session))->assertOk()->assertSee('Coach lagi nulis catatan');
 
         // The report page then asks for the AI's notes, which replace the block.
