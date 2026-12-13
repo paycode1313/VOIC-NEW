@@ -258,7 +258,10 @@
                     @if ($phrases !== [])
                         <ul class="mt-4 space-y-2.5">
                             @foreach ($phrases as $phrase)
-                                <li class="rounded-2xl bg-slate-50 px-4 py-3 text-sm leading-relaxed text-slate-700 ring-1 ring-slate-200/70">“{{ $phrase }}”</li>
+                                <li class="flex items-start gap-3 rounded-2xl bg-slate-50 px-4 py-3 text-sm leading-relaxed text-slate-700 ring-1 ring-slate-200/70">
+                                    <span class="flex-1">“{{ $phrase['text'] }}”</span>
+                                    @include('exam.partials.hear-button', ['url' => $phrase['url'], 'text' => $phrase['text'], 'language' => $phrase['language'], 'isEn' => false])
+                                </li>
                             @endforeach
                         </ul>
                     @else

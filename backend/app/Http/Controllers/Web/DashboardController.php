@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\Exam\ExaminerVoice;
 use App\Services\Exam\ExamBlueprint;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
@@ -48,16 +49,22 @@ class DashboardController extends Controller
     }
 
     /**
-     * The latest sentences the examiner taught during calls ("bisa juga bilang gini: ..."), newest first.
+     * The latest sentences the examiner taught during calls ("bisa juga bilang gini: ..."), newest first, each with
+     * the address that voices it (the Dengar button) and its language.
      *
-     * @return list<string>
+     * @return list<array{text: string, url: string, language: string}>
      */
     protected function recentPhrases(User $user, int $limit = 6): array
     {
-        return $user->practiceSessions()->latest()->take(20)->get(['feedback_notes'])
-            ->flatMap(fn ($session) => (array) ($session->feedback_notes['coach_report']['phrases'] ?? []))
-            ->filter(fn ($phrase) => is_string($phrase) && trim($phrase) !== '')
-            ->unique()->take($limit)->values()->all();
+        return $user->practiceSessions()->latest()->take(20)->get(['id', 'feedback_notes', 'exam_state'])
+            ->flatMap(fn ($session) => collect((array) ($session->feedback_notes['coach_report']['phrases'] ?? []))
+                ->filter(fn ($phrase) => is_string($phrase) && trim($phrase) !== '')
+                ->map(fn (string $phrase, int $index) => [
+                    'text' => $phrase,
+                    'url' => route('exam.phrase', [$session->id, $index]),
+                    'language' => ExaminerVoice::looksEnglish($phrase) ? 'en' : (string) ($session->exam_state['language'] ?? 'id'),
+                ]))
+            ->unique('text')->take($limit)->values()->all();
     }
 
     /**

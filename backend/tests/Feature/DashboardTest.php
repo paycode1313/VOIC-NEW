@@ -68,4 +68,20 @@ class DashboardTest extends TestCase
         $response->assertSee('Sidang Skripsi');
         $response->assertSee('Pitching Startup');
     }
+
+    public function test_sentences_picked_up_in_calls_can_be_heard_from_the_dashboard(): void
+    {
+        $user = User::factory()->create(['has_completed_onboarding' => true]);
+        $session = PracticeSession::factory()->create([
+            'user_id' => $user->id,
+            'exam_mode' => 'pitching',
+            'feedback_notes' => ['coach_report' => ['type' => 'coach', 'phrases' => ['Tiga warung di Malang udah pakai.', 'We have three shops using it.']]],
+        ]);
+
+        $response = $this->actingAs($user)->get('/dashboard')->assertOk()->assertSee('Dengar');
+        $response->assertViewHas('phrases', [
+            ['text' => 'Tiga warung di Malang udah pakai.', 'url' => route('exam.phrase', [$session->id, 0]), 'language' => 'id'],
+            ['text' => 'We have three shops using it.', 'url' => route('exam.phrase', [$session->id, 1]), 'language' => 'en'],
+        ]);
+    }
 }
