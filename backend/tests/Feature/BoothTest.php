@@ -61,6 +61,9 @@ class BoothTest extends TestCase
 
     public function test_the_board_lists_todays_calls_with_first_names_and_no_scores(): void
     {
+        // Midday, so "10 minutes ago" is still today whenever the suite runs (it failed at 00:00 WIB).
+        $this->travelTo(now()->setTime(12, 0));
+
         foreach ([['Budi Santoso', 'pitching', 250, 0], ['Rina Wulandari', 'wawancara', 400, 1], ['Kemarin Saja', 'sidang', 300, 2], ['Belum Tutup', 'sidang', 0, 3]] as [$name, $mode, $seconds, $order]) {
             $notes = ['guest_name' => $name];
             if ($name !== 'Belum Tutup') {
