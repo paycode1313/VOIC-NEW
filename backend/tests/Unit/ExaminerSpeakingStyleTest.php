@@ -165,6 +165,70 @@ class ExaminerSpeakingStyleTest extends TestCase
         $this->assertStringContainsString('TANPA PUJIAN = ', $examiner->systemPrompt($coach('x')));
     }
 
+    public function test_a_call_turn_gets_a_tip_only_on_a_piece_of_story_and_a_goodbye_is_noticed(): void
+    {
+        $examiner = app(ExaminerService::class);
+        $coach = fn (string $answer, int $turnNumber = 3) => ['directive' => ExaminerService::DIRECTIVE_COACH, 'session_type' => 'coach', 'answer' => $answer, 'turn' => $turnNumber, 'help' => false, 'history' => []]
+            + $this->turn('hrd', 'VOIC-INTERVIEW', 'id');
+
+        // Seen live 2026-12-14: tips on a question back and on a sentence that was already fine to say.
+        $this->assertStringContainsString('TIPS', $examiner->turnInstruction($coach('Jadi waktu magang saya bikin dashboard penjualan buat tim marketing.')));
+        $this->assertStringNotContainsString('TIPS', $examiner->turnInstruction($coach('Oke kak, ada pertanyaan lain?')));
+        $this->assertStringNotContainsString('TIPS', $examiner->turnInstruction($coach('Iya kak, betul.')));
+        $this->assertStringNotContainsString('TIPS', $examiner->turnInstruction($coach('Jadi waktu magang saya bikin dashboard penjualan buat tim marketing.', 4)));
+
+        // "Baik pak, terima kasih." was answered with one more question.
+        $this->assertStringContainsString('PAMIT', $examiner->turnInstruction($coach('Baik pak, terima kasih.')));
+        $this->assertStringNotContainsString('TIPS', $examiner->turnInstruction($coach('Baik pak, terima kasih.')));
+        $this->assertStringContainsString('GOODBYE', $examiner->turnInstruction(['language' => 'en'] + $coach('Okay, thank you so much!')));
+        $this->assertStringNotContainsString('PAMIT', $examiner->turnInstruction($coach('Makasih kak, terus soal gaji gimana?')));
+        $this->assertStringNotContainsString('PAMIT', $examiner->turnInstruction($coach('Terima kasih juga buat tim saya yang dulu bantu bikin dashboard penjualan mingguan itu.')));
+
+        // Not a goodbye: a hello with thanks, or thanks for the sentence the examiner just gave.
+        $this->assertStringNotContainsString('PAMIT', $examiner->turnInstruction($coach('Halo kak, makasih udah mau ngobrol.')));
+        $this->assertStringNotContainsString('PAMIT', $examiner->turnInstruction(['question' => 'Btw, bisa juga bilang gini: "Aku pegang konten Instagram kantor." Terus?'] + $coach('Oke makasih kak')));
+        $this->assertStringContainsString('PAMIT', $examiner->turnInstruction(['question' => 'Oke, terus gimana timnya?'] + $coach('Oke makasih kak')));
+
+        // Hanging up: at once on a clear goodbye, after "lanjut atau udahan?" on a short yes.
+        $this->assertTrue(ExaminerService::endsTheCall('Oke kak, udah dulu ya, dadah'));
+        $this->assertTrue(ExaminerService::endsTheCall('bye!'));
+        $this->assertFalse(ExaminerService::endsTheCall('Baik pak, terima kasih.'));
+        $this->assertFalse(ExaminerService::endsTheCall('Saya pamit dari kantor lama karena pindah kota, terus cari kerja di Bandung.'));
+        $this->assertTrue(ExaminerService::confirmsEnd('Udahan aja kak'));
+        $this->assertTrue(ExaminerService::confirmsEnd('Cukup, makasih ya'));
+        $this->assertFalse(ExaminerService::confirmsEnd('Lanjut dong'));
+        $this->assertFalse(ExaminerService::confirmsEnd('Udah sih, tapi saya mau tanya soal timnya?'));
+    }
+
+    public function test_whole_english_sentences_are_told_apart_from_jaksel_mixing(): void
+    {
+        $this->assertSame(1, ExaminerService::englishSentenceCount('Tiga video seminggu, keren. How did you manage to keep the content fresh and avoid burnout?'));
+        $this->assertSame(1, ExaminerService::englishSentenceCount('Santai dulu. Contohnya: "I focused on conversion rate and traffic so the team could act." Coba versimu?'));
+        $this->assertSame(0, ExaminerService::englishSentenceCount('Oke, fair enough. Tapi honestly, impact-nya ke user kelihatan nggak sih?'));
+        $this->assertSame(0, ExaminerService::englishSentenceCount('How did you decide metric apa yang paling penting buat tim marketing?'));
+        $this->assertSame(0, ExaminerService::englishSentenceCount('Sure, Raka! Make sense.'));
+    }
+
+    public function test_a_hello_gets_no_tip(): void
+    {
+        $this->assertFalse(ExaminerService::worthATip('Halo kak, saya Raka, fresh graduate statistika dari Unpad.'));
+        $this->assertFalse(ExaminerService::worthATip('Selamat pagi pak, saya Fajar, mau presentasi skripsi soal deteksi hoaks.'));
+        $this->assertTrue(ExaminerService::worthATip('Aku dulu pegang akun TikTok UKM kampus, tiap minggu bikin tiga video.'));
+    }
+
+    public function test_a_ready_sentence_on_a_plain_chat_turn_is_dropped(): void
+    {
+        $examiner = app(ExaminerService::class);
+        $chat = fn (int $turnNumber, bool $help = false) => ['directive' => ExaminerService::DIRECTIVE_COACH, 'session_type' => 'coach', 'language' => 'id', 'turn' => $turnNumber, 'help' => $help, 'history' => [],
+            'answer' => 'Aku dulu pegang akun TikTok UKM kampus, tiap minggu bikin tiga video.'];
+        // Seen live 2026-12-14 from a fallback model, on turn 2 (no tip that turn).
+        $unasked = "Tadi kamu bisa bilang, 'Saya mengelola akun TikTok UKM kampus dengan membuat tiga video setiap minggu.' Kalau ada target KPI, metrik apa yang paling penting buat kamu?";
+        $this->assertSame('Kalau ada target KPI, metrik apa yang paling penting buat kamu?', $examiner->resolveModelReply($unasked, $chat(2))['text']);
+        // On a tip turn or when they asked for help, it is the point of the turn.
+        $this->assertStringContainsString('Saya mengelola akun TikTok', $examiner->resolveModelReply($unasked, $chat(3))['text']);
+        $this->assertStringContainsString('Saya mengelola akun TikTok', $examiner->resolveModelReply($unasked, $chat(2, true))['text']);
+    }
+
     public function test_a_reaction_and_the_scripted_line_do_not_say_the_same_opener_twice(): void
     {
         $examiner = app(ExaminerService::class);
@@ -338,12 +402,35 @@ class ExaminerSpeakingStyleTest extends TestCase
             $examiner->resolveModelReply("Kalau mau ceritain proyek itu, bisa bilang gini: 'Aku bikin dashboard penjualan di Looker Studio.' Terus tantangannya apa?", $turn)['text'],
         );
         $this->assertSame('Btw, bisa juga bilang gini: "Tiga warung di Malang udah pakai." Nah, gimana?', $examiner->resolveModelReply('btw, bisa juga bilang gini: "Tiga warung di Malang udah pakai." Nah, gimana?', $turn)['text']);
+        // Seen live (2026-12-14): the lead-in quoted too, the sentence in single quotes inside.
+        $this->assertSame(
+            'Tadi kamu bisa bilang: "Saya bikin dashboard penjualan pakai Looker Studio buat tim marketing." Eh, metriknya apa?',
+            $examiner->resolveModelReply("\"Tadi kamu bisa bilang: 'Saya bikin dashboard penjualan pakai Looker Studio buat tim marketing.'\" Eh, metriknya apa?", $turn)['text'],
+        );
+        // Seen live (2026-12-14): a quoted remark to the caller is not a sentence for them to say.
+        $this->assertSame(
+            'IndoBERT memang lebih cocok buat bahasa Indonesia, jadi kamu udah lihat bedanya. Nah, preprocessing-nya gimana?',
+            $examiner->resolveModelReply('"IndoBERT memang lebih cocok buat bahasa Indonesia, jadi kamu udah lihat bedanya." Nah, preprocessing-nya gimana?', $turn)['text'],
+        );
+        // Seen live (2026-12-14): the "tip" was the caller's own sentence word for word; it goes with its lead-in.
+        $echo = ['answer' => 'Kontennya kebanyakan behind the scene kegiatan UKM sama tips kuliah gitu sih kak, terus yang paling rame tips kuliah.'] + $turn;
+        $this->assertSame(
+            'Wah, itu udah pas buat mahasiswa. Kamu ngukur performanya pakai apa?',
+            $examiner->resolveModelReply('"Kontennya kebanyakan behind the scene kegiatan UKM sama tips kuliah gitu sih, terus yang paling rame tips kuliah." Wah, itu udah pas buat mahasiswa. Kamu ngukur performanya pakai apa?', $echo)['text'],
+        );
+        $this->assertSame(
+            'Oke. Kamu ngukur performanya pakai apa?',
+            $examiner->resolveModelReply('Oke. Btw, bisa juga bilang gini: "Kontennya kebanyakan behind the scene kegiatan UKM sama tips kuliah, yang paling rame tips kuliah." Kamu ngukur performanya pakai apa?', $echo)['text'],
+        );
+        // A real rewording stays.
+        $tip = 'Oke. Btw, bisa juga bilang gini: "Yang paling rame justru konten tips kuliah." Kamu ngukur performanya pakai apa?';
+        $this->assertSame($tip, $examiner->resolveModelReply($tip, $echo)['text']);
         // The greeting was said when the call started: a reply does not greet again.
         $this->assertSame('Wah, fresh graduate statistik, keren. Skill apa yang paling kamu suka?', $examiner->resolveModelReply('Hai Tes! Wah, fresh graduate statistik, keren. Skill apa yang paling kamu suka?', $turn)['text']);
         $this->assertSame('Iya, aku masih di sini kok. Lanjut ceritanya?', $examiner->resolveModelReply('Halo, iya, aku masih di sini kok. Lanjut ceritanya?', $turn)['text']);
         $this->assertSame('Halo, oke?', $examiner->resolveModelReply('Halo, oke?', $turn)['text']);
         // A number in the sentence to say that the caller never said becomes "sekian"; one they said stays.
-        $said = $turn + ['answer' => 'Gimana ya cara jelasin impact-nya?', 'history' => [['role' => 'user', 'content' => 'Kita udah coba di tiga warung, tim sales cek tiap pagi.']]];
+        $said = $turn + ['answer' => 'Gimana ya cara jelasin impact-nya?', 'help' => true, 'history' => [['role' => 'user', 'content' => 'Kita udah coba di tiga warung, tim sales cek tiap pagi.']]];
         $this->assertSame(
             '"Tim sales cek dashboard tiap pagi, dari sekian warung yang udah coba." Coba ucapin pakai kata-katamu, ya?',
             $examiner->resolveModelReply('"Tim sales cek dashboard tiap pagi, dari 12 warung yang udah coba." Coba ucapin pakai kata-katamu, ya?', $said)['text'],
@@ -358,7 +445,7 @@ class ExaminerSpeakingStyleTest extends TestCase
             $examiner->resolveModelReply('Btw, bisa juga bilang gini: "Laporan bulanan jadi lebih cepat dibaca tim sales, sehingga penjualan meningkat." Terus?', $said)['text'],
         );
         // A result they did say stays; so does one too short to trim.
-        $sold = $turn + ['answer' => 'Penjualannya naik pas bulan puasa.', 'history' => []];
+        $sold = $turn + ['answer' => 'Penjualannya naik pas bulan puasa.', 'help' => true, 'history' => []];
         $this->assertSame(
             'Btw, bisa juga bilang gini: "Kami promo lewat WhatsApp, jadi penjualannya naik pas bulan puasa." Terus?',
             $examiner->resolveModelReply('Btw, bisa juga bilang gini: "Kami promo lewat WhatsApp, jadi penjualannya naik pas bulan puasa." Terus?', $sold)['text'],
@@ -373,6 +460,8 @@ class ExaminerSpeakingStyleTest extends TestCase
         $this->assertSame('Kalau user bilang "oke" terus 5 temannya ikut "daftar", itu bagus. Gimana?', $examiner->resolveModelReply('Kalau user bilang "oke" terus 5 temannya ikut "daftar", itu bagus. Gimana?', $said)['text']);
         $this->assertSame('Biasanya 80 persen startup gagal di tahun pertama. Kamu siap?', $examiner->resolveModelReply('Biasanya 80 persen startup gagal di tahun pertama. Kamu siap?', $said)['text']);
         $this->assertSame('Nice. You could say "We have a certain number of active users in Malang." What do they like?', $examiner->resolveModelReply('Nice. You could say "We have 12 active users in Malang." What do they like?', ['language' => 'en'] + $said)['text']);
+        // Signs the voice would skip are said as words.
+        $this->assertSame('Intinya biaya bahan plus operasional per porsi. Berapa?', $examiner->resolveModelReply('Intinya biaya bahan + operasional per porsi. Berapa?', $turn)['text']);
         // An apostrophe in English is not a quote.
         $english = "Nice. You could say: I'm the one who built the dashboard, and it's still used. What was hard?";
         $this->assertSame($english, $examiner->resolveModelReply($english, $turn)['text']);

@@ -118,9 +118,9 @@ class ExaminerService
         'dosen_penguji' => [
             'id' => 'Gaya bahasamu: berwibawa, tegas, dan tenang, seperti dosen senior yang disegani tapi tetap peduli pada mahasiswanya, bukan bahasa tulisan skripsi. '
                 .'Panggil mahasiswa dengan "kamu" dan dirimu "saya". Bicaralah perlahan dengan kalimat pendek yang mantap; beri penekanan dengan mengulang kata kunci, misalnya "Datanya, datanya dulu yang saya tanya." '
-                .'Pakai "coba", "nah", "begini", "ya", "kenapa", "gimana", "nggak", "udah" dengan wajar. Boleh diawali reaksi singkat seperti "Baik.", "Begini ya.", "Saya tegaskan ya," atau "Oke, saya catat" (jangan pakai kata pembuka yang sama dua kali berturut-turut). '
+                .'Pakai "coba", "nah", "begini", "ya", "kenapa", "gimana", "nggak", "udah" dengan wajar. Boleh diawali reaksi singkat seperti "Baik.", "Begini ya.", "Saya tegaskan ya," atau "Oke, saya catat" (jangan pakai kata pembuka yang sama dua kali berturut-turut). Seruan kayak "Wow", "Wah", atau "Nice" nggak cocok buat dosen. '
                 .'Hindari kata kaku seperti "Anda", "tersebut", "merupakan", "demikian", "adapun", "apakah", "mengenai", "sangat".',
-            'en' => 'Your style: authoritative, firm and calm, like a respected senior examiner speaking in the room. Slow, short, deliberate sentences, with emphasis by repeating the key word; no stiff written phrases.',
+            'en' => 'Your style: authoritative, firm and calm, like a respected senior examiner speaking in the room. Slow, short, deliberate sentences, with emphasis by repeating the key word; no stiff written phrases, and no "Wow" or "Nice": not your style.',
         ],
     ];
 
@@ -133,12 +133,12 @@ class ExaminerService
     public const VIBE = [
         'id' => 'Vibe kamu: keren, cerdas, dan asyik diajak ngobrol, seperti teman yang karismatik, tapi selalu baik dan menghargai. '
             .'Responsmu cepat dan padat: biasanya dua kalimat pendek, jangan bertele-tele. '
-            .'Boleh pakai humor ringan, perumpamaan yang segar, atau sesekali pujian yang spesifik dan nggak lebay (misalnya "Nah, itu jawaban yang solid"), tapi pujian yang terlalu sering malah terdengar palsu. '
+            .'Boleh pakai humor ringan, perumpamaan yang segar, atau sesekali pujian yang spesifik dan nggak lebay, yang nyebut hal yang dia lakukan (misalnya "Nah, kamu ngecek ke user dulu, itu yang bikin beda"), tapi pujian yang terlalu sering malah terdengar palsu, dan kata pujian yang sama ("solid", "keren", "nice banget") jangan dipakai dua kali dalam satu telepon. '
             .'Pakai paling banyak satu ungkapan gaul per giliran supaya tetap natural, nggak maksa (kata Inggris yang diselipkan nggak dihitung sebagai ungkapan gaul). '
             .'Jangan pernah kasar, menyindir, merendahkan, atau berkata kotor; kalau peserta bercanda atau kasar, tanggapi dengan santai dan tetap sopan.',
         'en' => 'Your vibe: cool, clever and fun to talk to, like a charismatic friend, but always kind and respectful. '
             .'Reply fast and tight: usually two short sentences, no rambling. '
-            .'Light humour, a fresh analogy or, now and then, a specific, not over-the-top compliment is welcome ("Now that is a solid answer"), but praise in every turn sounds fake. '
+            .'Light humour, a fresh analogy or, now and then, a specific, not over-the-top compliment that names what they did is welcome ("Checking with users first, that is what makes the difference"), but praise in every turn sounds fake, and never use the same praise word ("solid", "great", "nice") twice in one call. '
             .'At most one slang phrase per turn so it stays natural. '
             .'Never be rude, sarcastic, belittling or swear; if the candidate jokes or is rude, stay relaxed and polite.',
     ];
@@ -332,7 +332,7 @@ class ExaminerService
         $cloudTried = false;
         if ($this->onlineFirst()) {
             $cloudTried = true;
-            $cloud = $this->callCloudModel($messages, timeout: 8);
+            $cloud = $this->inTheCallLanguage($this->callCloudModel($messages, timeout: 8), $messages, $turn);
             $resolved = $cloud !== null ? $this->resolveModelReply($cloud, $turn) : null;
             $result = null;
             if ($resolved !== null) {
@@ -400,6 +400,55 @@ class ExaminerService
         }
 
         return $result;
+    }
+
+    /**
+     * Indonesian words that hardly ever appear in an English sentence, and English ones for the other side.
+     */
+    protected const ID_MARKERS = '/(?<![\p{L}])(yang|dan|itu|ini|kamu|aku|saya|gimana|apa|nggak|gak|enggak|udah|sudah|ya|sih|kan|buat|di|ke|dari|untuk|dengan|jadi|kalau|tapi|terus|bisa|ada|biasanya|banget|dong|nih|lagi|mana|kenapa|berapa|sama|juga|atau|karena|punya|bikin|pakai|pake|tuh|kok|deh|aja|lebih|masih|belum|tadi|nanti|gitu|begitu)(?![\p{L}])/iu';
+
+    protected const EN_MARKERS = '/(?<![\p{L}])(the|you|your|how|what|did|do|does|is|are|was|were|to|of|for|that|it|with|i|we|my|our|have|has|been|this|can|could|would|should|and)(?![\p{L}])/iu';
+
+    /**
+     * Sentences of five words or more that are all English ("How did you manage to keep the content fresh?"), quoted
+     * ones too. Jaksel mixing ("Honestly, impact-nya ke user kelihatan nggak sih?") does not count.
+     */
+    public static function englishSentenceCount(string $text): int
+    {
+        $count = 0;
+        foreach (preg_split('/(?<=[.!?])\s+|["“”]/u', $text) ?: [] as $sentence) {
+            if (count(preg_split('/\s+/u', trim($sentence)) ?: []) >= 5 && ! preg_match(self::ID_MARKERS, $sentence) && preg_match_all(self::EN_MARKERS, $sentence) >= 2) {
+                $count++;
+            }
+        }
+
+        return $count;
+    }
+
+    /**
+     * A call in Indonesian where the cloud model slipped into whole English sentences (seen live 2026-12-14: once
+     * one turn was English, the next ones followed, and the ready-to-say sentence came in English too) is asked
+     * once more in Indonesian, unless the caller talks English or asked for it. The better of the two is kept.
+     *
+     * @param  list<array{role: string, content: string}>  $messages
+     * @param  array<string, mixed>  $turn
+     */
+    protected function inTheCallLanguage(?string $reply, array $messages, array $turn): ?string
+    {
+        $answer = (string) ($turn['answer'] ?? '');
+        if ($reply === null || ! self::isCoachDirective($turn['directive']) || ($turn['language'] ?? 'id') !== 'id'
+            || preg_match('/(?<![\p{L}])(inggris|english)(?![\p{L}])/iu', $answer) || self::englishSentenceCount($answer) > 0
+            || ($english = self::englishSentenceCount($reply)) === 0) {
+            return $reply;
+        }
+
+        Log::info("Cloud examiner reply had {$english} English sentence(s) in an Indonesian call, asked again: ".Str::limit($reply, 200));
+        $again = $this->callCloudModel([...$messages,
+            ['role' => 'assistant', 'content' => $reply],
+            ['role' => 'user', 'content' => 'Balasanmu barusan ada kalimat bahasa Inggris penuh. Tulis ulang balasan yang sama dalam bahasa Indonesia santai ala Jaksel: kalimatnya bahasa Indonesia, cuma dua sampai empat kata Inggris yang diselipkan (kalimat siap ucap dalam kutip juga bahasa Indonesia). Isi dan pertanyaannya tetap sama. Langsung tulis balasannya saja.'],
+        ], timeout: 6, waitForQuota: false);
+
+        return $again !== null && self::englishSentenceCount($again) < $english ? $again : $reply;
     }
 
     /**
@@ -1224,7 +1273,8 @@ class ExaminerService
                 'This is a call, a conversation to practise talking in, NOT a test, an interview or a lesson. Never give scores and never announce questions or parts.',
                 'Sound like a person on a call, not a bot: short spoken sentences, contractions, a natural "hmm", "oh nice" or "wait" now and then, no lists, no markdown, no emoji, no speaker labels.',
                 'Say things in your own words. Never repeat or summarise what they just said, never open two turns the same way, and avoid stock lines such as "That is a great question", "Thank you for sharing" or "Interesting".',
-                'Mostly just talk: react to what they said, add your own take or a quick story from your own work when it fits, and keep it going with one natural question, the kind a curious person asks, not a quiz question. If they asked you something, answer it first, honestly and in character.',
+                'Mostly just talk: react to what they said, add your own take or a quick story from your own work when it fits, and keep it going with one natural question, the kind a curious person asks, not a quiz question. One question per turn, not two joined with "and". If they asked you something, answer it first, honestly and in character.',
+                'When they greet you back or introduce themselves, do not greet again or repeat "relax"; go straight to what they said.',
                 'Practice comes in lightly. Only with the TIP tag, slip in ONE quick tip like a friend would: a ready-to-say sentence, a smoother way to say what they just said, built from their own facts (not advice), with only that sentence in quotes, then keep chatting with one question. Without the tag, no tips at all.',
                 'Follow their lead: if they want to talk about something related, go with it. Remember what they told you and build on it.',
                 'If they are nervous, put them at ease in a few words, like a friend would.',
@@ -1234,7 +1284,8 @@ class ExaminerService
                 'Ini telepon, obrolan buat latihan ngomong, BUKAN tes, wawancara, atau kelas. Jangan pernah kasih nilai dan jangan pernah mengumumkan pertanyaan atau bagian.',
                 'Kedengaran kayak orang di telepon, bukan robot, dengan bahasa campur ala Jaksel di setiap giliran (dua sampai empat kata Inggris yang wajar, misalnya "honestly", "basically", "make sense", "which is"): kalimat lisan pendek, sesekali "hmm", "oh iya", "eh bentar", atau "oke oke" yang wajar, tanpa daftar, tanpa markdown, tanpa emoji, tanpa label nama.',
                 'Ucapkan dengan kata-katamu sendiri. Jangan mengulang atau merangkum omongan dia, jangan membuka dua giliran dengan cara yang sama, dan hindari kalimat template seperti "Pertanyaan yang bagus", "Terima kasih sudah berbagi", "Menarik sekali", atau "Baik, saya mengerti".',
-                'Kebanyakan cukup ngobrol: tanggapi omongannya, tambahkan pendapatmu atau cerita singkat dari pengalamanmu sendiri kalau pas, lalu jaga obrolan jalan dengan satu pertanyaan yang natural, kayak orang yang penasaran, bukan soal ujian. Kalau dia nanya sesuatu, jawab dulu dengan jujur sesuai peranmu.',
+                'Kebanyakan cukup ngobrol: tanggapi omongannya, tambahkan pendapatmu atau cerita singkat dari pengalamanmu sendiri kalau pas, lalu jaga obrolan jalan dengan satu pertanyaan yang natural, kayak orang yang penasaran, bukan soal ujian. Satu pertanyaan saja per giliran, jangan dua pertanyaan digabung pakai "dan". Kalau dia nanya sesuatu, jawab dulu dengan jujur sesuai peranmu.',
+                'Kalau dia balas sapaan atau memperkenalkan diri, jangan menyapa ulang atau mengulang "santai aja"; langsung tanggapi isinya.',
                 'Latihannya diselipkan tipis-tipis. Hanya kalau ada tag TIPS, selipkan SATU contoh singkat kayak teman ngasih contoh, berupa kalimat siap pakai yang lebih enak buat ngomongin hal yang barusan dia bilang, dari fakta dia sendiri (bukan nasihat), dan cuma kalimat itu yang di dalam tanda kutip, lalu lanjut ngobrol dengan satu pertanyaan. Tanpa tag itu, jangan kasih tips sama sekali.',
                 'Ikuti arah obrolannya: kalau dia mau bahas hal lain yang masih nyambung, ikut aja. Ingat yang dia ceritakan dan lanjutkan dari situ.',
                 'Kalau dia gugup, bikin dia santai dalam beberapa kata, kayak teman.',
@@ -1389,19 +1440,21 @@ class ExaminerService
             ? ($isEn
                 ? [
                     [['COACH'], '[COACH] just chat, at most 3 spoken sentences: react to what they said in your own words (your own take is welcome) and keep the conversation going. No tip unless the TIP tag is there.'],
-                    [['TIP'], 'Extra tag TIP = this turn slip in ONE quick, friendly tip: the smoother sentence they could have said, built from their own facts, inside double quotes, for example: by the way, you could say "Sales went up during Ramadan, so I ...". Quote only that sentence, not advice. Spoken everyday words like theirs, not report language, and never add numbers, results or facts they did not mention. Then carry on chatting with one natural question. At most 4 sentences.'],
+                    [['TIP'], 'Extra tag TIP = this turn slip in ONE quick, friendly tip: the smoother sentence they could have said, built from their own facts, inside double quotes. Example: they said "so I kinda handle the office IG content, and also make the posting schedule", you: by the way, you could say "At the office I run the Instagram content, including the posting schedule." Same content, just smoother. If what they just said was already clear and natural, skip the tip and just chat. Quote only that sentence, not advice. Spoken everyday words like theirs, not report language, and never add numbers, results, tools or other details they did not mention. Then carry on chatting with one natural question. At most 4 sentences.'],
                     [['ONE MINUTE LEFT'], '[COACH | ONE MINUTE LEFT] the call is nearly over: start wrapping up naturally, like near the end of a call, without a new topic.'],
-                    [['HELP'], 'Extra tag HELP = they are stuck and do not know how to say it: instead of a tip, give them one ready-to-say sentence in double quotes that answers what you were talking about (built from their own idea, with no numbers or results they did not mention; if they said it in Indonesian, give the natural English version), then ask them to say it out loud in their own words.'],
-                    [['CLOSE'], '[CLOSE] time is up: say goodbye like at the end of a nice call, in at most 3 sentences (maybe one thing they did well and one thing to keep practising, said casually). Do not ask a question.'],
+                    [['HELP'], 'Extra tag HELP = they are stuck and do not know how to say it: put them at ease in a few words, then give them one ready-to-say sentence in double quotes that answers what you were talking about. Build it from their own idea; leave what they have not told you (metrics, tools, numbers, results) as "...", for example "On that dashboard I showed ..., so the marketing team could ...". If they said it in Indonesian, give the natural English version. Then invite them to try their own version, casually, like a friend, not a teacher.'],
+                    [['GOODBYE'], 'Extra tag GOODBYE = they said thanks or seem to be wrapping up: reply warmly in one or two sentences, then casually ask whether they want to keep chatting or call it a day. No new topic.'],
+                    [['CLOSE'], '[CLOSE] the call is ending (time is up or they want to stop): say goodbye like at the end of a nice call, in at most 3 sentences (maybe one thing they did well and one thing to keep practising, said casually). Do not ask a question.'],
                     [['NO PRAISE'], 'Extra tag NO PRAISE = you praised them last turn: this time no compliment, go straight to the tip.'],
                     [['TENSE', 'LOOKING AWAY'], 'Extra tag TENSE = they looked tense on camera: start with one short, kind sentence that helps them relax. Extra tag LOOKING AWAY = they often looked away from the camera: briefly and kindly remind them to keep eye contact.'],
                 ]
                 : [
                     [['LATIH'], '[LATIH] ngobrol aja, maksimal 3 kalimat lisan, campur Indonesia-Inggris ala Jaksel (dua sampai empat kata Inggris, misalnya "honestly", "which is", "make sense"): tanggapi omongannya dengan kata-katamu sendiri (boleh dengan pendapatmu) dan jaga obrolan tetap jalan. Jangan kasih tips kecuali ada tag TIPS.'],
-                    [['TIPS'], 'Tag tambahan TIPS = giliran ini selipkan SATU tips singkat yang bersahabat: kalimat yang lebih enak buat ngomongin hal yang barusan dia bilang, dari fakta dia sendiri, di dalam tanda kutip ganda, misalnya btw, bisa juga bilang gini: "Penjualannya naik pas bulan puasa, jadi aku ...". Yang dikutip cuma kalimat itu, bukan nasihat. Pakai bahasa ngobrol kayak dia, bukan bahasa laporan, dan jangan menambah angka, hasil, atau fakta yang tidak dia sebut. Lalu lanjut ngobrol dengan satu pertanyaan yang natural. Maksimal 4 kalimat.'],
+                    [['TIPS'], 'Tag tambahan TIPS = boleh selipkan SATU tips singkat yang bersahabat: kalimat yang lebih enak buat ngomongin hal yang barusan dia bilang, dari fakta dia sendiri, di dalam tanda kutip ganda. Contoh: dia bilang "jadi saya tuh ngurusin konten IG kantor gitu, sama bikin jadwal posting juga", kamu: btw, bisa juga bilang gini: "Di kantor aku pegang konten Instagram, sekalian jadwal posting-nya." Isinya sama persis, cuma lebih enak didengar. Kalau omongannya barusan udah enak dan jelas, lewati tipsnya dan ngobrol aja. Kalimatnya bahasa Indonesia santai kayak dia (bahasa Inggris cuma kalau dia minta), bukan bahasa laporan, dan jangan menambah angka, hasil, alat, atau detail lain yang tidak dia sebut. Yang dikutip cuma kalimat itu, bukan nasihat. Lalu lanjut ngobrol dengan satu pertanyaan yang natural. Maksimal 4 kalimat.'],
                     [['SISA SATU MENIT'], '[LATIH | SISA SATU MENIT] teleponnya hampir selesai: mulai menutup obrolan dengan natural, jangan buka topik baru.'],
-                    [['BANTU'], 'Tag tambahan BANTU = peserta bingung mau ngomong apa: alih-alih tips, beri satu contoh kalimat siap ucap di dalam tanda kutip ganda yang menjawab hal yang sedang dibahas (pakai ide dia sendiri, tanpa angka atau hasil yang tidak dia sebut; kalau dia minta versi bahasa Inggris, beri kalimat bahasa Inggris yang natural), lalu minta dia mengucapkannya dengan kata-katanya sendiri.'],
-                    [['TUTUP'], '[TUTUP] waktu habis: pamit kayak nutup telepon yang asyik, maksimal 3 kalimat (boleh satu hal yang udah oke dan satu yang perlu terus dilatih, dibilang santai). Jangan bertanya.'],
+                    [['BANTU'], 'Tag tambahan BANTU = peserta bingung mau ngomong apa: tenangkan dalam beberapa kata, lalu beri satu contoh kalimat siap ucap di dalam tanda kutip ganda yang menjawab hal yang sedang dibahas. Pakai ide dia sendiri; bagian yang belum dia ceritakan (metrik, alat, angka, hasil) jangan dikarang, tulis titik-titik, misalnya "Di dashboard itu aku nampilin ..., biar tim marketing bisa ...". Kalau dia minta versi bahasa Inggris, beri kalimat bahasa Inggris yang natural. Lalu ajak dia nyoba versinya sendiri dengan santai, kayak teman, bukan kayak guru.'],
+                    [['PAMIT'], 'Tag tambahan PAMIT = dia bilang makasih atau kayaknya mau pamit: balas dengan hangat dalam satu atau dua kalimat, lalu tanya santai mau lanjut ngobrol atau udahan dulu. Jangan buka topik baru.'],
+                    [['TUTUP'], '[TUTUP] teleponnya selesai (waktunya habis atau dia mau udahan): pamit kayak nutup telepon yang asyik, maksimal 3 kalimat (boleh satu hal yang udah oke dan satu yang perlu terus dilatih, dibilang santai). Jangan bertanya.'],
                     [['TANPA PUJIAN'], 'Tag tambahan TANPA PUJIAN = giliran lalu kamu sudah memuji: kali ini tanpa pujian, langsung ke tipsnya.'],
                     [['TEGANG', 'TIDAK MENATAP'], 'Tag tambahan TEGANG = peserta terlihat tegang di kamera: awali dengan satu kalimat singkat yang ramah untuk menenangkannya. Tag tambahan TIDAK MENATAP = peserta sering tidak menatap kamera: ingatkan singkat dan sopan agar menjaga kontak mata.'],
                 ])
@@ -1495,10 +1548,14 @@ class ExaminerService
         if (! empty($turn['wrap_up'])) {
             $tags[] = $isEn ? 'ONE MINUTE LEFT' : 'SISA SATU MENIT';
         }
-        if (! empty($turn['help'])) {
+        if (self::offersGoodbye($answer, (string) ($turn['question'] ?? ''))) {
+            // "Baik pak, terima kasih." mid-call: a warm reply and "lanjut atau udahan?", not one more question.
+            $tags[] = $isEn ? 'GOODBYE' : 'PAMIT';
+        } elseif (! empty($turn['help'])) {
             $tags[] = $isEn ? 'HELP' : 'BANTU';
-        } elseif (! empty($turn['retry']['question']) || (int) ($turn['turn'] ?? 0) % 3 === 0) {
-            // A call, not a lesson: a tip every third turn (every turn when they practise one question again).
+        } elseif ((! empty($turn['retry']['question']) || (int) ($turn['turn'] ?? 0) % 3 === 0) && self::worthATip($answer)) {
+            // A call, not a lesson: a tip every third turn (every turn when they practise one question again), and
+            // only on a real piece of story: "Oke kak, ada pertanyaan lain?" has nothing to say better.
             $tags[] = $isEn ? 'TIP' : 'TIPS';
         }
         // A coach encourages, but "Wah, mantap!" / "Nice!" on every turn stops meaning anything.
@@ -1507,6 +1564,67 @@ class ExaminerService
         }
 
         return ($answer !== '' ? $answer : ($isEn ? '(silence)' : '(diam)'))."\n".'['.implode(' | ', array_merge($tags, $this->visualTags($turn))).']';
+    }
+
+    /**
+     * A short thank-you or goodbye from the caller ("Baik pak, terima kasih.", "Oke makasih kak", "thanks, bye").
+     */
+    public static function soundsLikeGoodbye(string $answer): bool
+    {
+        return self::shortReply($answer)
+            && (bool) preg_match('/(?<![\p{L}])(terima\s*kasih|makasih|trims|thanks?|thank\s+you|udahan|udah\s+dulu|sampai\s+jumpa|dadah|bye|pamit)(?![\p{L}])/iu', $answer);
+    }
+
+    /**
+     * Whether a thank-you means they may want to stop: not a hello ("Halo kak, makasih udah mau ngobrol") and not
+     * thanks for the ready-to-say sentence the examiner just gave ("Oke makasih kak" after a tip).
+     */
+    public static function offersGoodbye(string $answer, string $lastExaminerLine): bool
+    {
+        return self::soundsLikeGoodbye($answer)
+            && ! preg_match('/^\W*(halo|hallo|hai|hi|hello|hey|selamat\s+(pagi|siang|sore|malam)|assalamu)(?![\p{L}])/iu', $answer)
+            && ! preg_match('/["“][^"”]{12,}["”]/u', $lastExaminerLine);
+    }
+
+    /**
+     * A clear goodbye that ends the call right away ("dadah kak", "udah dulu ya", "bye"), not just a thank-you.
+     */
+    public static function endsTheCall(string $answer): bool
+    {
+        return self::shortReply($answer)
+            && (bool) preg_match('/(?<![\p{L}])(dadah|bye|good\s*bye|sampai\s+jumpa|see\s+you|pamit(\s+dulu)?|udahan(\s+dulu)?|udah\s+dulu|cukup\s+sekian|tutup\s+aja)(?![\p{L}])/iu', $answer);
+    }
+
+    /**
+     * After "mau lanjut atau udahan?": they want to stop ("udahan aja", "cukup kak, makasih", "that's all").
+     */
+    public static function confirmsEnd(string $answer): bool
+    {
+        return self::shortReply($answer) && (self::soundsLikeGoodbye($answer)
+            || (bool) preg_match('/(?<![\p{L}])(udah(an)?|cukup|selesai|sampai\s+sini|segini|that\'?s\s+all|done|enough|stop)(?![\p{L}])/iu', $answer));
+    }
+
+    /**
+     * Eight words or fewer, not a question and not "lanjut": short enough to be about the call itself.
+     */
+    protected static function shortReply(string $answer): bool
+    {
+        $answer = trim($answer);
+
+        return $answer !== '' && ! str_contains($answer, '?') && count(preg_split('/\s+/u', $answer) ?: []) <= 8
+            && ! preg_match('/(?<![\p{L}])(lanjut|terus|continue|keep\s+going)(?![\p{L}])/iu', $answer);
+    }
+
+    /**
+     * An answer with something in it to say more smoothly: a few words of story, not a question back.
+     */
+    public static function worthATip(string $answer): bool
+    {
+        $answer = trim($answer);
+
+        // "Halo kak, saya Raka, fresh graduate statistika dari Unpad." is a hello, not a story to polish.
+        return ! str_ends_with($answer, '?') && count(preg_split('/\s+/u', $answer) ?: []) >= 8
+            && ! preg_match('/^(halo|hallo|hai|hi|hello|hey|selamat\s+(pagi|siang|sore|malam)|assalamu|permisi|good\s+(morning|afternoon|evening))(?![\p{L}])/iu', $answer);
     }
 
     /**
@@ -1685,7 +1803,7 @@ class ExaminerService
             if ($turn['directive'] === self::DIRECTIVE_COACH_CLOSE) {
                 $reply = $this->stripQuestions($reply, 3);
             } else {
-                $reply = $this->endOnQuestion($this->tidyTip($this->withoutInventedResults($this->withoutInventedNumbers($this->withoutGreeting($reply), $turn), $turn)));
+                $reply = $this->endOnQuestion($this->withoutUnaskedTip($this->withoutEchoedQuote($this->tidyTip($this->withoutInventedResults($this->withoutInventedNumbers($this->withoutGreeting($reply), $turn), $turn)), $turn), $turn));
             }
 
             return mb_strlen($reply) < 8 ? null : ['text' => $reply, 'reply' => $reply];
@@ -1908,6 +2026,10 @@ class ExaminerService
             return $isEn
                 ? "Okay, let's wrap up our chat here. {$good} {$practice} Good luck, you're gonna do great!"
                 : "Oke, segitu dulu ya obrolan kita. {$good} {$practice} Semangat, ".($isHr ? 'aku yakin kamu bisa' : 'saya yakin kamu bisa').'!';
+        }
+
+        if (self::offersGoodbye($answer, (string) ($turn['question'] ?? ''))) {
+            return $isEn ? 'Anytime! Want to keep chatting a bit, or call it a day?' : 'Sama-sama! Mau lanjut ngobrol dikit lagi, atau udahan dulu?';
         }
 
         $said = implode(' ', array_map(fn ($item) => (string) $item['content'], array_filter($turn['history'] ?? [], fn ($item) => $item['role'] !== 'user')));
@@ -2158,6 +2280,8 @@ class ExaminerService
         // A hyphen inside a word ("e-commerce") stays.
         // A dash between two numbers is a range ("12–15 juta"): a plain hyphen, which the voice reads as "sampai".
         $text = preg_replace('/(\d)\s*[—–‑-]\s*(?=\d)/u', '$1-', $text) ?? $text;
+        // "biaya bahan + operasional" (seen live 2026-12-14): the voice skips or spells the sign, so it is said as a word.
+        $text = preg_replace(['/\s+\+\s+/u', '/\s+&\s+/u'], [' plus ', ' dan '], $text) ?? $text;
         $text = preg_replace(['/\s*[—–]\s*|\s+-\s+|\s*;\s*/u', '/\s*\(([^()]*)\)/u'], [', ', ', $1'], $text) ?? $text;
         $text = preg_replace('/,\s*(?=[,.!?]|$)/u', '', $text) ?? $text;
         $text = trim(preg_replace('/\s+/u', ' ', $text) ?? $text);
@@ -2212,6 +2336,20 @@ class ExaminerService
     {
         // A quote opened with the prompt's own placeholder dots ('"..coba highlight dulu...').
         $text = preg_replace('/(^|\s)(["“])\s*(?:\.{2,}|…)\s*/u', '$1$2', $text) ?? $text;
+        // The lead-in quoted with the sentence ('"Tadi kamu bisa bilang: \'Saya bikin ...\'"', seen live 2026-12-14):
+        // only the sentence to say stays in quotes.
+        $text = preg_replace_callback(
+            '/["“]\s*([^"”:\'‘]{3,40}?(?:bilang|ngomong|say)(?:\s+gini|\s+begini|\s+this)?)\s*:\s*[\'‘]?([^"”]+?)[\'’]?\s*["”]/iu',
+            fn (array $m): string => Str::ucfirst(trim($m[1])).': "'.trim($m[2]).'"',
+            $text,
+        ) ?? $text;
+        // A quote that talks to the caller ("IndoBERT memang lebih cocok, jadi kamu udah ngerasain ...", seen live
+        // 2026-12-14) is the examiner's own remark, not a sentence for them to say: no quotes.
+        $text = preg_replace_callback(
+            '/["“]([^"”]{12,})["”]/u',
+            fn (array $m): string => preg_match('/(?<![\p{L}])(kamu|kau|lo|lu)(?![\p{L}])/iu', $m[1]) && ! preg_match('/(?<![\p{L}])(aku|saya|gue|gw|kami|kita|I|we|my|our)(?![\p{L}])/u', $m[1]) ? $m[1] : $m[0],
+            $text,
+        ) ?? $text;
         // Advice in quotes ('"Kalau mau highlight dampaknya, coba sebutin persentasenya." Jadi...?') is said as advice,
         // without quotes: on screen quotes mark a sentence to say (the cloud model still quotes advice now and then).
         $text = preg_replace_callback(
@@ -2233,6 +2371,49 @@ class ExaminerService
 
         // A reply opening with a lowercase "btw, bisa juga bilang gini: ..." (seen live 2026-12-14) starts with a capital.
         return Str::ucfirst($text);
+    }
+
+    /**
+     * A ready-to-say sentence on a turn that is not a tip or help turn ("Kamu bisa bilang, 'Saya mengelola akun
+     * TikTok ... yang meningkatkan engagement sebesar sekian persen.'", from a smaller fallback model when the main
+     * one was out of quota, 2026-12-14) goes: a call, not a lesson, and the number and result guards only read
+     * double quotes. Kept when nothing else would be left.
+     *
+     * @param  array<string, mixed>  $turn
+     */
+    protected function withoutUnaskedTip(string $text, array $turn): string
+    {
+        if (! isset($turn['answer']) || array_intersect(self::turnTags($this->turnInstruction($turn)), ['TIPS', 'TIP', 'BANTU', 'HELP', 'TUTUP', 'CLOSE']) !== []) {
+            return $text;
+        }
+        $out = trim(preg_replace('/(?:^|(?<=[.!?] ))[^.!?"“”\'‘]{0,60}(?<![\p{L}])(?:bilang|ngomong|say)(?![\p{L}])[^.!?"“”\'‘]{0,15}[:,]\s*["“\'‘][^"”\'’]{8,}["”\'’]\.?\s*/iu', '', $text) ?? $text);
+
+        return $out === '' ? $text : Str::ucfirst($out);
+    }
+
+    /**
+     * A "sentence to say" that is just what the caller said, word for word ('"Kontennya kebanyakan behind the scene
+     * ... tips kuliah."' right after they said it, seen live 2026-12-14), goes with its lead-in: nothing to learn.
+     *
+     * @param  array<string, mixed>  $turn
+     */
+    protected function withoutEchoedQuote(string $text, array $turn): string
+    {
+        $words = fn (string $s): array => array_values(array_unique(preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($s), -1, PREG_SPLIT_NO_EMPTY) ?: []));
+        $said = $words((string) ($turn['answer'] ?? ''));
+        if (count($said) < 4) {
+            return $text;
+        }
+
+        $out = preg_replace_callback('/(?:(?<=^|[.!?] )[^.!?"“”]{0,60}:\s*)?["“]([^"”]{8,})["”]\s*/u', function (array $m) use ($words, $said): string {
+            $quote = $words($m[1]);
+            $shared = count(array_intersect($quote, $said));
+
+            return $quote !== [] && $shared >= 0.9 * count($quote) && $shared >= 0.7 * count($said) ? '' : $m[0];
+        }, $text) ?? $text;
+        $out = trim($out);
+
+        return $out === '' ? $text : Str::ucfirst($out);
     }
 
     /**

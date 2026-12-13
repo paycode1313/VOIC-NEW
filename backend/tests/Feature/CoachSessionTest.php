@@ -227,7 +227,8 @@ class CoachSessionTest extends TestCase
             '*' => Http::response([], 503),
         ]);
         $session = $this->startCoach();
-        $this->postJson(route('exam.answer', $session), ['answer' => 'Saya suka menjelaskan data ke tim bisnis supaya mereka paham.', 'duration_seconds' => 6, 'timestamp_seconds' => 6])->assertOk();
+        // Asked for help, so the ready-to-say sentence is the point of the turn (on a plain chat turn it is dropped).
+        $this->postJson(route('exam.answer', $session), ['answer' => 'Gimana ya cara jelasin data ke tim bisnis supaya mereka paham?', 'duration_seconds' => 6, 'timestamp_seconds' => 6])->assertOk();
 
         $this->postJson(route('exam.finish', $session))->assertOk();
 
@@ -398,5 +399,66 @@ class CoachSessionTest extends TestCase
         $this->postJson(route('exam.answer', $typedOnly), ['answer' => $typed, 'duration_seconds' => 0, 'timestamp_seconds' => 40])->assertOk();
         $this->postJson(route('exam.finish', $typedOnly), ['duration_seconds' => 60])->assertOk();
         $this->assertNull($typedOnly->refresh()->feedback_notes['coach_report']['stats']['average_wpm']);
+    }
+
+    public function test_the_caller_can_end_the_call_by_saying_so(): void
+    {
+        Cache::flush();
+        config(['services.groq.key' => '']);
+        Http::fake(fn () => Http::response([], 503));
+
+        // A thank-you is answered with "lanjut atau udahan?", not with one more question...
+        $session = $this->startCoach();
+        $this->postJson(route('exam.answer', $session), ['answer' => 'Baik kak, terima kasih.', 'duration_seconds' => 3, 'timestamp_seconds' => 30])
+            ->assertOk()->assertJsonPath('completed', false);
+        $this->assertStringContainsString('udahan', $session->messages()->where('sender', 'ai')->latest('id')->first()->message);
+        // ...and "udahan aja" then closes it like the timer would.
+        $this->postJson(route('exam.answer', $session), ['answer' => 'Udahan aja kak', 'duration_seconds' => 2, 'timestamp_seconds' => 40])
+            ->assertOk()->assertJsonPath('completed', true);
+        $this->assertSame('coach_close', $session->messages()->where('sender', 'ai')->latest('id')->first()->meta['kind']);
+
+        // "Lanjut" keeps the call going.
+        $going = $this->startCoach();
+        $this->postJson(route('exam.answer', $going), ['answer' => 'Oke makasih kak', 'duration_seconds' => 2, 'timestamp_seconds' => 20])->assertOk();
+        $this->postJson(route('exam.answer', $going), ['answer' => 'Lanjut dong kak', 'duration_seconds' => 2, 'timestamp_seconds' => 30])
+            ->assertOk()->assertJsonPath('completed', false);
+
+        // A clear goodbye ends it at once.
+        $bye = $this->startCoach();
+        $this->postJson(route('exam.answer', $bye), ['answer' => 'Oke kak, udah dulu ya, dadah', 'duration_seconds' => 2, 'timestamp_seconds' => 20])
+            ->assertOk()->assertJsonPath('completed', true);
+    }
+
+    public function test_a_reply_that_slipped_into_english_is_asked_again_in_indonesian(): void
+    {
+        Cache::flush();
+        config(['services.groq.key' => 'test-key', 'exam.speed_mode' => 'online']);
+        $asked = 0;
+        Http::fake(function ($request) use (&$asked) {
+            if (! str_contains($request->url(), 'api.groq.com')) {
+                return Http::response([], 503);
+            }
+            $last = (string) collect($request->data()['messages'])->last()['content'];
+            if (str_contains($last, 'Ringkas telepon')) {
+                return Http::response([], 503);
+            }
+            $asked++;
+            $reply = str_contains($last, 'Tulis ulang balasan yang sama dalam bahasa Indonesia')
+                ? 'Tiga video seminggu, lumayan padat ya. Gimana caranya kamu jaga kontennya tetap fresh?'
+                : 'Three videos a week, that is a serious workload. How did you keep the content fresh?';
+
+            return Http::response(['choices' => [['finish_reason' => 'stop', 'message' => ['content' => $reply]]]]);
+        });
+
+        $session = $this->startCoach();
+        $this->postJson(route('exam.answer', $session), ['answer' => 'Aku dulu pegang akun TikTok UKM kampus, tiap minggu bikin tiga video.', 'duration_seconds' => 6, 'timestamp_seconds' => 10])->assertOk();
+
+        $this->assertSame(2, $asked);
+        $this->assertSame('Tiga video seminggu, lumayan padat ya. Gimana caranya kamu jaga kontennya tetap fresh?', $session->messages()->where('sender', 'ai')->latest('id')->first()->message);
+
+        // A caller who talks English gets English back without a second ask.
+        $asked = 0;
+        $this->postJson(route('exam.answer', $session), ['answer' => 'I handled the campus TikTok account and made three videos every week.', 'duration_seconds' => 6, 'timestamp_seconds' => 30])->assertOk();
+        $this->assertSame(1, $asked);
     }
 }
