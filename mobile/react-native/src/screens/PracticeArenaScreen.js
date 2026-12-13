@@ -257,7 +257,10 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
     playExaminerVoice(reply, nextAudioUrl);
 
     if (res.completed) {
-      finishSession();
+      // The server closed the call (time up, or the caller said goodbye): let the goodbye be heard before the notes
+      // open, since finishing stops the voice. About 70 ms per character of speech.
+      const goodbyeMs = Math.min(12000, Math.max(2500, String(reply || '').length * 70));
+      setTimeout(() => finishSession(), goodbyeMs);
     }
   };
 
