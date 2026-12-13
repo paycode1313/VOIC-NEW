@@ -30,6 +30,8 @@ class OfflineCoachTest extends TestCase
             $this->coach('Maaf pak, bisa diulang pertanyaannya?', turn: 4, role: 'dosen_penguji', question: 'Hmm, menarik. Lalu hasilnya bagaimana?'));
         $this->assertSame('Boleh dong. Tadi aku nanya: Coba deh ulang jawabanmu pakai cara itu, aku dengerin.',
             $this->coach('Maaf kak nggak kedengeran', turn: 4, question: 'Coba deh ulang jawabanmu pakai cara itu, aku dengerin.'));
+        $this->assertSame('Boleh dong. Tadi aku nanya: Kamu sekarang lagi sibuk apa aja?',
+            $this->coach('Bisa diulang kak?', turn: 5, question: 'Wajar banget kok, santai aja. Pelan-pelan ya: Kamu sekarang lagi sibuk apa aja?'));
     }
 
     public function test_a_question_back_is_parked_in_role_without_made_up_facts(): void
@@ -73,6 +75,12 @@ class OfflineCoachTest extends TestCase
         $hello = $this->coach('Halo kak, saya Rina, fresh graduate informatika dari Unpad.', turn: 1);
         $this->assertStringStartsWith('Halo juga!', $hello);
         $this->assertStringNotContainsString('hasil', mb_strtolower($hello));
+
+        $en = app(ExaminerService::class)->offlineCoach([
+            'language' => 'en', 'role_type' => 'investor', 'mode' => 'pitching', 'topic' => 'Data', 'directive' => ExaminerService::DIRECTIVE_COACH,
+            'question' => 'Hey! Tell me about yourself?', 'answer' => 'Hi, I am Rina, a fresh graduate in computer science.', 'history' => [], 'turn' => 1,
+        ]);
+        $this->assertStringStartsWith('Hey, nice to meet you.', $en);
 
         // A hello with an answer in it is an answer.
         $answer = $this->coach('Halo kak, aku lagi ngincer posisi data analyst soalnya suka ngulik data.', turn: 1);

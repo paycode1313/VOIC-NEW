@@ -2194,7 +2194,13 @@ class ExaminerService
         $sentences = preg_split('/(?<=[.!?…])\s+/u', trim($line)) ?: [];
         $questions = array_values(array_filter($sentences, fn ($sentence) => str_ends_with(trim($sentence), '?')));
 
-        return $questions === [] ? null : trim((string) end($questions));
+        if ($questions === []) {
+            return null;
+        }
+        $question = trim((string) end($questions));
+
+        // "Pelan-pelan ya: Kamu sekarang lagi sibuk apa aja?" repeats as just the question.
+        return preg_match('/:\s+(\p{Lu}[^:]*\?)$/u', $question, $match) ? $match[1] : $question;
     }
 
     /**
@@ -2275,7 +2281,7 @@ class ExaminerService
         // "Halo kak, saya Rina, fresh graduate..." is a hello; "Halo kak, aku lagi ngincer posisi data analyst" is an answer.
         $hello = preg_match('/^\W*(halo|hallo|hai|hi|hello|hey|selamat\s+(pagi|siang|sore|malam)|assalamu|permisi|good\s+(morning|afternoon|evening))(?![\p{L}])/iu', $answer)
             && (count(preg_split('/\s+/u', $answer) ?: []) <= 5
-                || preg_match('/(?<![\p{L}])(nama(ku| saya)?|saya|aku|gue|i\'?m|my name is)\s+(adalah\s+)?\p{Lu}/u', $answer));
+                || preg_match('/(?<![\p{L}])(?i:nama(ku| saya)?|saya|aku|gue|i\'?m|i am|my name is)\s+(?i:adalah\s+)?\p{Lu}/u', $answer));
         $result = $now['has_numbers'] || preg_match('/(?<![\p{L}])(hasil(nya)?|berhasil|akhirnya|as a result|in the end|turned out|ended up)(?![\p{L}])/iu', $answer);
         $kind = match (true) {
             $hello => 'hello',
