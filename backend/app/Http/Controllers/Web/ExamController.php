@@ -401,6 +401,32 @@ class ExamController extends Controller
     }
 
     /**
+     * One of the sentences in the notes after a call ("Kalimat yang bisa kamu pakai"), said in the examiner's voice,
+     * so the caller can hear how to say it (an English sentence in an English voice). Only sentences from this
+     * call's notes, so the route cannot voice any text. audio_url is null when no voice answers: the page then
+     * lets the browser say it, in the language given.
+     */
+    public function phrase(PracticeSession $practiceSession, int $index, ExaminerVoice $voice): JsonResponse
+    {
+        abort_unless($practiceSession->isExam(), 404);
+        Gate::authorize('view', $practiceSession);
+
+        $phrase = $practiceSession->feedback_notes['coach_report']['phrases'][$index] ?? null;
+        abort_unless(is_string($phrase) && trim($phrase) !== '', 404);
+
+        $language = ExaminerVoice::looksEnglish($phrase) ? 'en' : (string) ($practiceSession->exam_state['language'] ?? 'id');
+        $roleType = (string) ($this->blueprint->mode($practiceSession->exam_mode)['role_type'] ?? 'dosen_penguji');
+
+        $key = 'voic.phrase.'.$practiceSession->id.'.'.md5($phrase);
+        $audioUrl = Cache::get($key) ?? $voice->synthesize($phrase, ['role_type' => $roleType, 'language' => $language]);
+        if ($audioUrl !== null && ! str_starts_with($audioUrl, 'data:')) {
+            Cache::put($key, $audioUrl, now()->addMinutes(30));
+        }
+
+        return response()->json(['audio_url' => $audioUrl, 'language' => $language]);
+    }
+
+    /**
      * Short voiced reactions ("Hmm…", "Oke, oke.") the room plays the moment the candidate stops
      * talking, so the examiner reacts instantly while the real reply is still being prepared.
      */
@@ -488,7 +514,7 @@ class ExamController extends Controller
             $report = $reports->completeCoachSummary($practiceSession);
             $language = $report['language'] ?? 'id';
 
-            return response()->json(['notes' => view('exam.partials.coach-notes', ['report' => $report, 'isEn' => $language === 'en', 'loadable' => false])->render()]);
+            return response()->json(['notes' => view('exam.partials.coach-notes', ['report' => $report, 'isEn' => $language === 'en', 'loadable' => false, 'hearable' => true, 'session' => $practiceSession])->render()]);
         }
 
         $language = $practiceSession->feedback_notes['exam_report']['language'] ?? 'id';

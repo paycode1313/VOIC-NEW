@@ -200,6 +200,20 @@ class ExaminerVoice
     }
 
     /**
+     * Whether a sentence is English rather than Indonesian (mixed Jaksel speech counts as Indonesian): more common
+     * English function words than Indonesian ones. Used to voice a reusable sentence in the right language.
+     */
+    public static function looksEnglish(string $text): bool
+    {
+        $words = preg_split('/[^\p{L}\']+/u', mb_strtolower($text), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $english = ['the', 'a', 'an', 'and', 'i', 'we', 'you', 'is', 'are', 'was', 'were', 'to', 'of', 'in', 'on', 'with', 'have', 'has', 'that', 'it', 'my', 'our', 'for', 'this', 'they', 'so', 'be', 'can', 'will', 'from', "i'm", "we're", "it's"];
+        $indonesian = ['yang', 'dan', 'aku', 'saya', 'kami', 'kita', 'di', 'ke', 'dari', 'itu', 'ini', 'untuk', 'buat', 'jadi', 'udah', 'sudah', 'bisa', 'nggak', 'tidak', 'dengan', 'pakai', 'karena', 'tapi', 'ada', 'kalau', 'mereka', 'dia', 'lebih', 'juga', 'sih', 'banget'];
+        $count = fn (array $list): int => count(array_filter($words, fn ($word) => in_array($word, $list, true)));
+
+        return $count($english) > $count($indonesian);
+    }
+
+    /**
      * Ask the local service for neural TTS audio of the final text.
      *
      * @param  array<string, mixed>  $turn

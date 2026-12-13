@@ -40,7 +40,65 @@
             </div>
         </section>
 
-        @include('exam.partials.coach-notes', ['loadable' => ! $shared])
+        @include('exam.partials.coach-notes', ['loadable' => ! $shared, 'hearable' => ! $shared])
+        @unless ($shared)
+            <script>
+                // A "Dengar" button beside a sentence in the notes: the examiner's voice from the server, or the
+                // browser's own voice in the sentence's language when no voice answers. One sentence at a time.
+                window.voicPhrase = function (url, text, lang) {
+                    return {
+                        state: 'idle',
+                        player: null,
+                        stopOthers() { window.dispatchEvent(new CustomEvent('voic-phrase-stop')); },
+                        init() { window.addEventListener('voic-phrase-stop', () => this.stop()); },
+                        stop(all = true) {
+                            if (this.player) { this.player.pause(); this.player = null; }
+                            if (all && 'speechSynthesis' in window) speechSynthesis.cancel();
+                            this.state = 'idle';
+                        },
+                        speak(language) {
+                            if (!('speechSynthesis' in window)) { this.state = 'idle'; return; }
+                            const utterance = new SpeechSynthesisUtterance(text);
+                            utterance.lang = language === 'en' ? 'en-US' : 'id-ID';
+                            utterance.rate = 0.95;
+                            utterance.onend = utterance.onerror = () => { this.state = 'idle'; };
+                            speechSynthesis.cancel();
+                            speechSynthesis.speak(utterance);
+                            this.state = 'playing';
+                        },
+                        async toggle() {
+                            if (this.state !== 'idle') { this.stop(); return; }
+                            this.stopOthers();
+                            this.state = 'loading';
+                            // Created and started inside the tap: iOS Safari only lets an element play later if it
+                            // was started by the tap itself (the voice arrives after a request).
+                            const player = new Audio();
+                            player.muted = true;
+                            player.play().catch(() => {});
+                            let language = lang;
+                            try {
+                                // The online voice sometimes takes 10 s for one sentence: after 5 s the browser says it.
+                                const controller = new AbortController();
+                                setTimeout(() => controller.abort(), 5000);
+                                const response = await fetch(url, { headers: { Accept: 'application/json' }, signal: controller.signal });
+                                const data = response.ok ? await response.json() : {};
+                                language = data.language || lang;
+                                if (data.audio_url && this.state === 'loading') {
+                                    player.src = data.audio_url;
+                                    player.muted = false;
+                                    player.onended = () => { this.player = null; this.state = 'idle'; };
+                                    this.player = player;
+                                    await player.play();
+                                    this.state = 'playing';
+                                    return;
+                                }
+                            } catch (e) {}
+                            if (this.state === 'loading') this.speak(language);
+                        },
+                    };
+                };
+            </script>
+        @endunless
         @if (! $shared && ($report['summary_source'] ?? null) === 'pending')
             {{-- The notes are on screen at once; the AI's version arrives here a few seconds later. --}}
             <div hidden x-data x-init="

@@ -202,6 +202,31 @@ class CoachSessionTest extends TestCase
         $this->get(route('exam.result', $session))->assertSee('Kalimat yang bisa kamu pakai');
     }
 
+    public function test_a_sentence_in_the_notes_can_be_heard_in_its_own_language(): void
+    {
+        Http::fake(['*' => Http::response([], 503)]);
+        $session = $this->startCoach();
+        $this->postJson(route('exam.answer', $session), ['answer' => 'Saya bikin dashboard penjualan buat tim sales.', 'duration_seconds' => 6, 'timestamp_seconds' => 6])->assertOk();
+        $this->postJson(route('exam.finish', $session))->assertOk();
+        $notes = $session->refresh()->feedback_notes;
+        $notes['coach_report']['phrases'] = ['Aku bikin dashboard penjualan buat tim sales.', 'We have three shops using it, and the owners say it is easy.'];
+        $session->forceFill(['feedback_notes' => $notes])->save();
+
+        // Each sentence has a button that asks for its voice.
+        $this->get(route('exam.result', $session))->assertOk()->assertSee('Dengar')
+            ->assertSee(str_replace('/', '\\/', route('exam.phrase', [$session, 0])), false)->assertSee(str_replace('/', '\\/', route('exam.phrase', [$session, 1])), false);
+
+        // Without a voice service there is no audio: the page lets the browser say it, in the sentence's language.
+        $this->getJson(route('exam.phrase', [$session, 0]))->assertOk()->assertJson(['audio_url' => null, 'language' => 'id']);
+        $this->getJson(route('exam.phrase', [$session, 1]))->assertOk()->assertJson(['audio_url' => null, 'language' => 'en']);
+        // Only the sentences of these notes, and only for whoever may read them.
+        $this->getJson(route('exam.phrase', [$session, 2]))->assertNotFound();
+        $this->flushSession();
+        $this->actingAs(User::factory()->create())->getJson(route('exam.phrase', [$session, 0]))->assertForbidden();
+        // The public copy of the notes has no button.
+        $this->get($session->shareUrl())->assertOk()->assertSee('We have three shops')->assertDontSee('voicPhrase(', false);
+    }
+
     public function test_coaching_sessions_stay_out_of_band_progress_and_leaderboard(): void
     {
         Http::fake(['*' => Http::response([], 503)]);
