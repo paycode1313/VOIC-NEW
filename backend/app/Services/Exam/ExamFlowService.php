@@ -832,6 +832,8 @@ class ExamFlowService
             'name' => Str::limit(Str::of($name)->explode(' ')->first(), 30, ''),
             'campus' => $campus !== '' && $status === null ? Str::limit($campus, 80, '') : null,
             'status' => $status,
+            // How used they are to talking to someone like the examiner (onboarding): pemula, menengah or mahir.
+            'comfort' => $session->user?->onboarding_experience,
         ];
     }
 

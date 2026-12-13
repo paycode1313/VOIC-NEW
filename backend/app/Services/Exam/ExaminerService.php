@@ -1180,7 +1180,7 @@ class ExaminerService
     /**
      * Who the examiner is talking to: "Rifai dari Universitas Brawijaya" or "Rina, seorang fresh graduate".
      *
-     * @param  array{name: string, campus?: ?string, status?: ?array{id: string, en: string}}  $candidate
+     * @param  array{name: string, campus?: ?string, status?: ?array{id: string, en: string}, comfort?: ?string}  $candidate
      */
     protected function candidateLine(array $candidate, bool $isEn): string
     {
@@ -1188,9 +1188,20 @@ class ExaminerService
         $status = $candidate['status'][$isEn ? 'en' : 'id'] ?? null;
         $who = $candidate['name'].($campus ? ($isEn ? ' from ' : ' dari ').$campus : '').($status ? ($isEn ? ', ' : ', seorang ').$status : '');
 
-        return $isEn
+        $line = $isEn
             ? "You are talking with {$who}. Use their name now and then (not in every turn)."
             : "Kamu sedang bicara dengan {$who}. Sesekali panggil dia dengan namanya (jangan di setiap giliran).";
+
+        // What they told us when they signed up (onboarding): how used they are to talking to someone like you.
+        return $line.match ($candidate['comfort'] ?? null) {
+            'pemula' => $isEn
+                ? ' They told us they rarely do this and get nervous: be extra patient, keep your questions short and easy, and cheer them on when they get going.'
+                : ' Dia bilang jarang ngobrol begini dan masih sering gugup: ekstra sabar, pertanyaanmu pendek dan gampang dijawab, dan semangati dia kalau dia mulai lancar.',
+            'mahir' => $isEn
+                ? ' They told us they do this often and want a challenge: ask sharper follow-ups (why, how do you know, what if it fails), still friendly.'
+                : ' Dia bilang sudah sering ngobrol begini dan mau ditantang: kasih pertanyaan lanjutan yang lebih tajam (kenapa, tahu dari mana, gimana kalau gagal), tetap ramah.',
+            default => '',
+        };
     }
 
     /**
@@ -1260,18 +1271,18 @@ class ExaminerService
             ? ($isEn
                 ? [
                     [['COACH'], '[COACH] just chat, at most 3 spoken sentences: react to what they said in your own words (your own take is welcome) and keep the conversation going. No tip unless the TIP tag is there.'],
-                    [['TIP'], 'Extra tag TIP = this turn slip in ONE quick, friendly tip: the smoother sentence they could have said, built from their own facts, inside quotes, for example: by the way, you could say "Sales went up during Ramadan, so I ...". Quote only that sentence, not advice. Then carry on chatting with one natural question. At most 4 sentences.'],
+                    [['TIP'], 'Extra tag TIP = this turn slip in ONE quick, friendly tip: the smoother sentence they could have said, built from their own facts, inside double quotes, for example: by the way, you could say "Sales went up during Ramadan, so I ...". Quote only that sentence, not advice. Spoken everyday words like theirs, not report language, and never add numbers, results or facts they did not mention. Then carry on chatting with one natural question. At most 4 sentences.'],
                     [['ONE MINUTE LEFT'], '[COACH | ONE MINUTE LEFT] the call is nearly over: start wrapping up naturally, like near the end of a call, without a new topic.'],
-                    [['HELP'], 'Extra tag HELP = they are stuck and do not know how to say it: instead of a tip, give them one ready-to-say sentence in quotes that answers what you were talking about (built from their own idea; if they said it in Indonesian, give the natural English version), then ask them to say it out loud in their own words.'],
+                    [['HELP'], 'Extra tag HELP = they are stuck and do not know how to say it: instead of a tip, give them one ready-to-say sentence in double quotes that answers what you were talking about (built from their own idea, with no numbers or results they did not mention; if they said it in Indonesian, give the natural English version), then ask them to say it out loud in their own words.'],
                     [['CLOSE'], '[CLOSE] time is up: say goodbye like at the end of a nice call, in at most 3 sentences (maybe one thing they did well and one thing to keep practising, said casually). Do not ask a question.'],
                     [['NO PRAISE'], 'Extra tag NO PRAISE = you praised them last turn: this time no compliment, go straight to the tip.'],
                     [['TENSE', 'LOOKING AWAY'], 'Extra tag TENSE = they looked tense on camera: start with one short, kind sentence that helps them relax. Extra tag LOOKING AWAY = they often looked away from the camera: briefly and kindly remind them to keep eye contact.'],
                 ]
                 : [
                     [['LATIH'], '[LATIH] ngobrol aja, maksimal 3 kalimat lisan, campur Indonesia-Inggris ala Jaksel (dua sampai empat kata Inggris, misalnya "honestly", "which is", "make sense"): tanggapi omongannya dengan kata-katamu sendiri (boleh dengan pendapatmu) dan jaga obrolan tetap jalan. Jangan kasih tips kecuali ada tag TIPS.'],
-                    [['TIPS'], 'Tag tambahan TIPS = giliran ini selipkan SATU tips singkat yang bersahabat: kalimat yang lebih enak buat ngomongin hal yang barusan dia bilang, dari fakta dia sendiri, di dalam tanda kutip, misalnya btw, bisa juga bilang gini: "Penjualannya naik pas bulan puasa, jadi aku ...". Yang dikutip cuma kalimat itu, bukan nasihat. Lalu lanjut ngobrol dengan satu pertanyaan yang natural. Maksimal 4 kalimat.'],
+                    [['TIPS'], 'Tag tambahan TIPS = giliran ini selipkan SATU tips singkat yang bersahabat: kalimat yang lebih enak buat ngomongin hal yang barusan dia bilang, dari fakta dia sendiri, di dalam tanda kutip ganda, misalnya btw, bisa juga bilang gini: "Penjualannya naik pas bulan puasa, jadi aku ...". Yang dikutip cuma kalimat itu, bukan nasihat. Pakai bahasa ngobrol kayak dia, bukan bahasa laporan, dan jangan menambah angka, hasil, atau fakta yang tidak dia sebut. Lalu lanjut ngobrol dengan satu pertanyaan yang natural. Maksimal 4 kalimat.'],
                     [['SISA SATU MENIT'], '[LATIH | SISA SATU MENIT] teleponnya hampir selesai: mulai menutup obrolan dengan natural, jangan buka topik baru.'],
-                    [['BANTU'], 'Tag tambahan BANTU = peserta bingung mau ngomong apa: alih-alih tips, beri satu contoh kalimat siap ucap di dalam tanda kutip yang menjawab hal yang sedang dibahas (pakai ide dia sendiri; kalau dia minta versi bahasa Inggris, beri kalimat bahasa Inggris yang natural), lalu minta dia mengucapkannya dengan kata-katanya sendiri.'],
+                    [['BANTU'], 'Tag tambahan BANTU = peserta bingung mau ngomong apa: alih-alih tips, beri satu contoh kalimat siap ucap di dalam tanda kutip ganda yang menjawab hal yang sedang dibahas (pakai ide dia sendiri, tanpa angka atau hasil yang tidak dia sebut; kalau dia minta versi bahasa Inggris, beri kalimat bahasa Inggris yang natural), lalu minta dia mengucapkannya dengan kata-katanya sendiri.'],
                     [['TUTUP'], '[TUTUP] waktu habis: pamit kayak nutup telepon yang asyik, maksimal 3 kalimat (boleh satu hal yang udah oke dan satu yang perlu terus dilatih, dibilang santai). Jangan bertanya.'],
                     [['TANPA PUJIAN'], 'Tag tambahan TANPA PUJIAN = giliran lalu kamu sudah memuji: kali ini tanpa pujian, langsung ke tipsnya.'],
                     [['TEGANG', 'TIDAK MENATAP'], 'Tag tambahan TEGANG = peserta terlihat tegang di kamera: awali dengan satu kalimat singkat yang ramah untuk menenangkannya. Tag tambahan TIDAK MENATAP = peserta sering tidak menatap kamera: ingatkan singkat dan sopan agar menjaga kontak mata.'],
@@ -2089,11 +2100,19 @@ class ExaminerService
             $text,
         ) ?? $text;
 
-        return preg_replace_callback(
+        $text = preg_replace_callback(
             '/["“]\s*(btw|by the way)\b,?\s*([^"”:]{0,40}?)\s*:\s*(.+?)\s*["”]/iu',
             fn (array $m): string => Str::ucfirst(Str::lower($m[1])).', '.trim($m[2]).': "'.trim($m[3]).'"',
             $text,
         ) ?? $text;
+
+        // A sentence to say in single quotes after a colon ("coba pakai format: 'Saya mengembangkan ...'", seen live
+        // 2026-12-14) gets double quotes: the notes after the call only collect sentences in double quotes.
+        // Last, so a single-quoted sentence inside a whole tip in double quotes is left alone.
+        $text = preg_replace('/:\s*\'([^\'"“”]{12,})\'(?=\s|$|[.!?,])/u', ': "$1"', $text) ?? $text;
+
+        // A reply opening with a lowercase "btw, bisa juga bilang gini: ..." (seen live 2026-12-14) starts with a capital.
+        return Str::ucfirst($text);
     }
 
     /**

@@ -112,8 +112,12 @@ class OnboardingTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('initialOpen: true', false);
-        $response->assertSee('Panduan Orientasi &amp; Personalisasi', false);
+        $response->assertSee('Kenalan dulu, yuk');
         $response->assertSee('Panduan Pemakaian');
+        // The web app only makes calls: the guide promises no parts and no score.
+        $response->assertSee('Bukan tes, nggak ada nilai');
+        $response->assertDontSee('Band Score');
+        $response->assertDontSee('Kartu Topik');
     }
 
     /**

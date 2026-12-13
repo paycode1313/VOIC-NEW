@@ -59,9 +59,9 @@
                 <div class="flex items-center justify-between gap-2 whitespace-nowrap px-2 pb-3 pt-1 text-xs font-semibold text-slate-900">
                     <span class="inline-flex items-center gap-2">
                         <span class="inline-flex items-center gap-1 rounded bg-rose-500/15 px-1.5 py-0.5 font-bold uppercase tracking-wider text-rose-600"><span class="h-1.5 w-1.5 animate-pulse rounded-full bg-rose-400"></span>Live</span>
-                        Dosen Penguji <span class="font-mono text-slate-600">06:42</span>
+                        Dosen Penguji
                     </span>
-                    <span class="rounded-full bg-white px-2 py-0.5 text-slate-900">Bagian 3<span class="hidden sm:inline"> · Tanya Jawab</span></span>
+                    <span class="rounded-full bg-white px-2 py-0.5 text-slate-900">Sisa <span class="font-mono">6:42</span></span>
                 </div>
                 <div class="relative isolate aspect-video overflow-hidden rounded-2xl bg-white">
                     <div class="pointer-events-none absolute inset-0 -z-10 [background:radial-gradient(55%_70%_at_50%_40%,rgb(var(--glow)/0.55),transparent_72%)]"></div>
@@ -113,7 +113,7 @@
 
     {{-- Examiners, like contacts you can call --}}
     <section class="mx-auto max-w-6xl px-4 pb-4 pt-16 sm:px-6">
-        <h2 data-split class="text-3xl font-extrabold sm:text-4xl">Pilih penguji yang mau kamu <span class="voic-mark" style="--mark: #c7d2fe">telepon</span></h2>
+        <h2 data-split class="text-3xl font-extrabold sm:text-4xl">Mau <span class="voic-mark" style="--mark: #c7d2fe">nelpon</span> siapa duluan?</h2>
         <div class="mt-6 grid gap-5 md:grid-cols-3">
             @foreach ($modes as $key => $mode)
                 <a href="{{ route('exam.setup', $key) }}" data-reveal="tilt" style="--glow: {{ $glows[$mode['accent']] ?? '99 102 241' }}"
@@ -159,10 +159,10 @@
             </ul>
         </div>
         <div data-reveal class="relative overflow-hidden rounded-3xl bg-indigo-50 p-6 text-slate-900 ring-1 ring-indigo-100">
-            <svg class="pointer-events-none absolute -bottom-6 -right-6 h-40 w-40 text-indigo-200/70" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M12 1.5a5.25 5.25 0 00-5.25 5.25v3a3 3 0 00-3 3v6.75a3 3 0 003 3h10.5a3 3 0 003-3v-6.75a3 3 0 00-3-3v-3c0-2.9-2.35-5.25-5.25-5.25zm3.75 8.25v-3a3.75 3.75 0 10-7.5 0v3h7.5z" clip-rule="evenodd"/></svg>
+            <svg class="pointer-events-none absolute -bottom-8 -right-8 h-32 w-32 text-indigo-200/40" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M12 1.5a5.25 5.25 0 00-5.25 5.25v3a3 3 0 00-3 3v6.75a3 3 0 003 3h10.5a3 3 0 003-3v-6.75a3 3 0 00-3-3v-3c0-2.9-2.35-5.25-5.25-5.25zm3.75 8.25v-3a3.75 3.75 0 10-7.5 0v3h7.5z" clip-rule="evenodd"/></svg>
             @if ($online)
                 <h2 data-split class="relative text-2xl font-extrabold">Privasi: yang perlu kamu tahu</h2>
-                <p class="relative mt-3 text-sm opacity-80">Supaya penguji bisa menjawab dalam sekejap, teks jawabanmu diproses AI cloud (Groq), suara penguji dibuat layanan suara Microsoft, dan browser mengenali ucapanmu. Rekaman dan catatan obrolan disimpan di laptop ini. Data tamu dihapus otomatis setelah {{ config('exam.retention_days') }} hari, dan kamu bisa menghapusnya kapan saja dari halaman catatan.</p>
+                <p class="relative mt-3 text-sm opacity-80">Supaya lawan bicaramu bisa menjawab dalam sekejap, teks jawabanmu diproses AI cloud (Groq), suara penguji dibuat layanan suara Microsoft, dan browser mengenali ucapanmu. Rekaman dan catatan obrolan disimpan di laptop ini. Data tamu dihapus otomatis setelah {{ config('exam.retention_days') }} hari, dan kamu bisa menghapusnya kapan saja dari halaman catatan.</p>
             @else
                 <h2 data-split class="relative text-2xl font-extrabold">Privasi: semua di laptop ini</h2>
                 <p class="relative mt-3 text-sm opacity-80">Pengenal suara (Whisper), otak AI (Ollama), dan suara penguji (Piper) berjalan di laptop. Suaramu tidak dikirim ke internet. Data tamu dihapus otomatis setelah {{ config('exam.retention_days') }} hari, dan kamu bisa menghapusnya kapan saja dari halaman catatan.</p>

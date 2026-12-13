@@ -1231,6 +1231,22 @@ class ExamFlowTest extends TestCase
         ])->assertRedirect();
         $this->assertStringStartsWith('Halo Rina, saya dosen', PracticeSession::latest('id')->firstOrFail()->messages()->first()->message);
 
+        // What an account said in onboarding about talking to people like the examiner shapes how it talks.
+        $examiner = app(ExaminerService::class);
+        $line = fn (?string $comfort, string $language = 'id') => $examiner->systemPrompt([
+            'mode' => 'wawancara', 'role_type' => 'hrd', 'examiner_name' => 'VOIC-INTERVIEW', 'language' => $language, 'topic' => null,
+            'context_material' => null, 'candidate' => ['name' => 'Rina', 'campus' => null, 'status' => null, 'comfort' => $comfort],
+        ]);
+        $this->assertStringContainsString('ekstra sabar', $line('pemula'));
+        $this->assertStringContainsString('lebih tajam', $line('mahir'));
+        $this->assertStringContainsString('sharper follow-ups', $line('mahir', 'en'));
+        $this->assertStringNotContainsString('ekstra sabar', $line('menengah'));
+        $this->assertStringNotContainsString('lebih tajam', $line(null));
+        $user = User::factory()->create(['name' => 'Rina Putri', 'onboarding_experience' => 'pemula']);
+        $this->actingAs($user)->post(route('exam.start', 'wawancara'), ['session_type' => 'coach', 'language' => 'id', 'consent' => '1'])->assertRedirect();
+        $this->assertSame('pemula', app(ExamFlowService::class)->candidate(PracticeSession::latest('id')->firstOrFail())['comfort']);
+        auth()->logout();
+
         // Without a name the greeting stays generic.
         $this->post(route('exam.start', 'wawancara'), ['session_type' => 'exam', 'language' => 'id', 'parts' => [1], 'consent' => '1'])->assertRedirect();
         $this->assertStringStartsWith('Halo, aku HR yang', PracticeSession::latest('id')->firstOrFail()->messages()->first()->message);

@@ -332,6 +332,15 @@ class ExaminerSpeakingStyleTest extends TestCase
             'Kalau mau ceritain temuan pola, kamu bisa mulai dengan ‘Saya menemukan pola X’. Nah, pakai tools apa?',
             $examiner->resolveModelReply('"Kalau mau ceritain temuan pola, kamu bisa mulai dengan ‘Saya menemukan pola X’." Nah, pakai tools apa?', $turn)['text'],
         );
+        // Seen live (2026-12-14): the sentence to say in single quotes after a colon gets double quotes.
+        $this->assertSame(
+            'Kalau mau ceritain proyek itu, bisa bilang gini: "Aku bikin dashboard penjualan di Looker Studio." Terus tantangannya apa?',
+            $examiner->resolveModelReply("Kalau mau ceritain proyek itu, bisa bilang gini: 'Aku bikin dashboard penjualan di Looker Studio.' Terus tantangannya apa?", $turn)['text'],
+        );
+        $this->assertSame('Btw, bisa juga bilang gini: "Tiga warung di Malang udah pakai." Nah, gimana?', $examiner->resolveModelReply('btw, bisa juga bilang gini: "Tiga warung di Malang udah pakai." Nah, gimana?', $turn)['text']);
+        // An apostrophe in English is not a quote.
+        $english = "Nice. You could say: I'm the one who built the dashboard, and it's still used. What was hard?";
+        $this->assertSame($english, $examiner->resolveModelReply($english, $turn)['text']);
     }
 
     public function test_a_sentence_ending_in_a_closing_quote_is_voiced_on_its_own(): void
