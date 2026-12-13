@@ -1567,7 +1567,7 @@ class ExaminerService
             if ($turn['directive'] === self::DIRECTIVE_COACH_CLOSE) {
                 $reply = $this->stripQuestions($reply, 3);
             } else {
-                $reply = $this->endOnQuestion($this->tidyTip($reply));
+                $reply = $this->endOnQuestion($this->tidyTip($this->withoutGreeting($reply)));
             }
 
             return mb_strlen($reply) < 8 ? null : ['text' => $reply, 'reply' => $reply];
@@ -2113,6 +2113,17 @@ class ExaminerService
 
         // A reply opening with a lowercase "btw, bisa juga bilang gini: ..." (seen live 2026-12-14) starts with a capital.
         return Str::ucfirst($text);
+    }
+
+    /**
+     * A reply in the middle of a call that greets again ("Hai Tes! Wah, fresh graduate ...", seen live 2026-12-14):
+     * the greeting was said when the call started, so the second one goes. Kept when nothing else is left.
+     */
+    protected function withoutGreeting(string $text): string
+    {
+        $rest = preg_replace('/^(?:hai|halo|hallo|hi|hello|hey)(?:\s+\p{L}+)?\s*[!,.]\s+(?=\S)/iu', '', $text) ?? $text;
+
+        return mb_strlen($rest) >= 8 ? Str::ucfirst($rest) : $text;
     }
 
     /**

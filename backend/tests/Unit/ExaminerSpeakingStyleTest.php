@@ -338,6 +338,10 @@ class ExaminerSpeakingStyleTest extends TestCase
             $examiner->resolveModelReply("Kalau mau ceritain proyek itu, bisa bilang gini: 'Aku bikin dashboard penjualan di Looker Studio.' Terus tantangannya apa?", $turn)['text'],
         );
         $this->assertSame('Btw, bisa juga bilang gini: "Tiga warung di Malang udah pakai." Nah, gimana?', $examiner->resolveModelReply('btw, bisa juga bilang gini: "Tiga warung di Malang udah pakai." Nah, gimana?', $turn)['text']);
+        // The greeting was said when the call started: a reply does not greet again.
+        $this->assertSame('Wah, fresh graduate statistik, keren. Skill apa yang paling kamu suka?', $examiner->resolveModelReply('Hai Tes! Wah, fresh graduate statistik, keren. Skill apa yang paling kamu suka?', $turn)['text']);
+        $this->assertSame('Iya, aku masih di sini kok. Lanjut ceritanya?', $examiner->resolveModelReply('Halo, iya, aku masih di sini kok. Lanjut ceritanya?', $turn)['text']);
+        $this->assertSame('Halo, oke?', $examiner->resolveModelReply('Halo, oke?', $turn)['text']);
         // An apostrophe in English is not a quote.
         $english = "Nice. You could say: I'm the one who built the dashboard, and it's still used. What was hard?";
         $this->assertSame($english, $examiner->resolveModelReply($english, $turn)['text']);
