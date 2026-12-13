@@ -164,9 +164,10 @@ class ExaminerService
         .'Tulis angka sebagai angka (12 bulan, 50 responden, 30 persen) dan istilah asing yang memang lazim boleh tetap dipakai.';
 
     /**
-     * Where the time of the last streamed reply went (reading the prompt, voicing the first sentence).
+     * Where the time of the last streamed reply went (reading the prompt, voicing the first sentence), and which
+     * cloud model wrote it.
      *
-     * @var array<string, int>
+     * @var array<string, int|string>
      */
     protected array $lastTimings = [];
 
@@ -303,6 +304,7 @@ class ExaminerService
      */
     public function respond(array $turn, ?callable $onSentence = null): array
     {
+        $this->lastTimings = [];
         // Cloud models (Groq, OpenRouter) have no prompt cache to keep stable: their system prompt explains only the
         // tags of this turn, which saves part of the free per-minute token quota.
         $messages = $this->buildMessages(['cloud' => true] + $turn);
@@ -837,7 +839,7 @@ class ExaminerService
     /**
      * Timings of the last streamed reply, for voic:latency.
      *
-     * @return array<string, int>
+     * @return array<string, int|string>
      */
     public function lastTimings(): array
     {
@@ -1446,7 +1448,7 @@ class ExaminerService
                     [['GOODBYE'], 'Extra tag GOODBYE = they said thanks or seem to be wrapping up: reply warmly in one or two sentences, then casually ask whether they want to keep chatting or call it a day. No new topic.'],
                     [['CLOSE'], '[CLOSE] the call is ending (time is up or they want to stop): say goodbye like at the end of a nice call, in at most 3 sentences (maybe one thing they did well and one thing to keep practising, said casually). Do not ask a question.'],
                     [['NO PRAISE'], 'Extra tag NO PRAISE = you praised them last turn: this time no compliment, go straight to the tip.'],
-                    [['TENSE', 'LOOKING AWAY'], 'Extra tag TENSE = they looked tense on camera: start with one short, kind sentence that helps them relax. Extra tag LOOKING AWAY = they often looked away from the camera: briefly and kindly remind them to keep eye contact.'],
+                    [['TENSE', 'LOOKING AWAY'], 'Extra tag TENSE = they looked tense on camera or said they are nervous: start with one or two warm sentences that help them relax (totally normal, take it slow), then go on with an easy question. Extra tag LOOKING AWAY = they often looked away from the camera: briefly and kindly remind them to keep eye contact.'],
                 ]
                 : [
                     [['LATIH'], '[LATIH] ngobrol aja, maksimal 3 kalimat lisan, campur Indonesia-Inggris ala Jaksel (dua sampai empat kata Inggris, misalnya "honestly", "which is", "make sense"): tanggapi omongannya dengan kata-katamu sendiri (boleh dengan pendapatmu) dan jaga obrolan tetap jalan. Jangan kasih tips kecuali ada tag TIPS.'],
@@ -1456,7 +1458,7 @@ class ExaminerService
                     [['PAMIT'], 'Tag tambahan PAMIT = dia bilang makasih atau kayaknya mau pamit: balas dengan hangat dalam satu atau dua kalimat, lalu tanya santai mau lanjut ngobrol atau udahan dulu. Jangan buka topik baru.'],
                     [['TUTUP'], '[TUTUP] teleponnya selesai (waktunya habis atau dia mau udahan): pamit kayak nutup telepon yang asyik, maksimal 3 kalimat (boleh satu hal yang udah oke dan satu yang perlu terus dilatih, dibilang santai). Jangan bertanya.'],
                     [['TANPA PUJIAN'], 'Tag tambahan TANPA PUJIAN = giliran lalu kamu sudah memuji: kali ini tanpa pujian, langsung ke tipsnya.'],
-                    [['TEGANG', 'TIDAK MENATAP'], 'Tag tambahan TEGANG = peserta terlihat tegang di kamera: awali dengan satu kalimat singkat yang ramah untuk menenangkannya. Tag tambahan TIDAK MENATAP = peserta sering tidak menatap kamera: ingatkan singkat dan sopan agar menjaga kontak mata.'],
+                    [['TEGANG', 'TIDAK MENATAP'], 'Tag tambahan TEGANG = peserta terlihat tegang di kamera atau bilang dia gugup: awali dengan satu atau dua kalimat hangat yang menenangkan (wajar kok, pelan-pelan aja), baru lanjut dengan pertanyaan yang gampang. Tag tambahan TIDAK MENATAP = peserta sering tidak menatap kamera: ingatkan singkat dan sopan agar menjaga kontak mata.'],
                 ])
             : ($isEn
                 ? [
@@ -1553,7 +1555,7 @@ class ExaminerService
             $tags[] = $isEn ? 'GOODBYE' : 'PAMIT';
         } elseif (! empty($turn['help'])) {
             $tags[] = $isEn ? 'HELP' : 'BANTU';
-        } elseif ((! empty($turn['retry']['question']) || (int) ($turn['turn'] ?? 0) % 3 === 0) && self::worthATip($answer)) {
+        } elseif ((! empty($turn['retry']['question']) || (int) ($turn['turn'] ?? 0) % 3 === 0) && self::worthATip($answer) && ! self::saysNervous($answer)) {
             // A call, not a lesson: a tip every third turn (every turn when they practise one question again), and
             // only on a real piece of story: "Oke kak, ada pertanyaan lain?" has nothing to say better.
             $tags[] = $isEn ? 'TIP' : 'TIPS';
@@ -1563,7 +1565,30 @@ class ExaminerService
             $tags[] = $isEn ? 'NO PRAISE' : 'TANPA PUJIAN';
         }
 
-        return ($answer !== '' ? $answer : ($isEn ? '(silence)' : '(diam)'))."\n".'['.implode(' | ', array_merge($tags, $this->visualTags($turn))).']';
+        $visual = $this->visualTags($turn);
+        // "Sebenarnya saya gugup banget kak" (seen live 2026-12-14) was answered with one more question: said out
+        // loud, it counts like tension seen on camera.
+        $tense = $isEn ? 'TENSE' : 'TEGANG';
+        if (self::saysNervous($answer) && ! in_array($tense, $visual, true)) {
+            $visual[] = $tense;
+        }
+
+        return ($answer !== '' ? $answer : ($isEn ? '(silence)' : '(diam)'))."\n".'['.implode(' | ', array_merge($tags, $visual)).']';
+    }
+
+    /**
+     * The caller says they are nervous: "saya gugup banget", "deg-degan nih", "I'm so nervous".
+     */
+    public static function saysNervous(string $answer): bool
+    {
+        $nervous = '(gugup|grogi|nervous|deg[\s-]?degan|panik|tegang|takut salah|anxious|demam panggung)';
+        if (! preg_match('/(?<![\p{L}])'.$nervous.'(?![\p{L}])/iu', $answer)) {
+            return false;
+        }
+
+        // About themselves, not a story ("waktu itu tim panik karena server down"): a short line, or "saya ... gugup".
+        return count(preg_split('/\s+/u', trim($answer)) ?: []) <= 12
+            || (bool) preg_match('/(?<![\p{L}])(saya|aku|gue|gw|i\'?m|i am|i feel|i get)(?![\p{L}])[^.!?]{0,30}?(?<![\p{L}])'.$nervous.'(?![\p{L}])/iu', $answer);
     }
 
     /**
@@ -2386,7 +2411,12 @@ class ExaminerService
         if (! isset($turn['answer']) || array_intersect(self::turnTags($this->turnInstruction($turn)), ['TIPS', 'TIP', 'BANTU', 'HELP', 'TUTUP', 'CLOSE']) !== []) {
             return $text;
         }
-        $out = trim(preg_replace('/(?:^|(?<=[.!?] ))[^.!?"“”\'‘]{0,60}(?<![\p{L}])(?:bilang|ngomong|say)(?![\p{L}])[^.!?"“”\'‘]{0,15}[:,]\s*["“\'‘][^"”\'’]{8,}["”\'’]\.?\s*/iu', '', $text) ?? $text);
+        // Closed or left open ("Tadi kamu bisa bilang, ‘Saya mengelola ... media sosial, yang. Eh, Bayu, ..."): up to the
+        // closing quote, or else to the end of the sentence.
+        $out = trim(preg_replace('/(?:^|(?<=[.!?] ))[^.!?"“”\'‘]{0,60}(?<![\p{L}])(?:bilang|ngomong|say)(?![\p{L}])[^.!?"“”\'‘]{0,15}[:,]\s*["“\'‘](?:[^"”\'’]{8,}["”\'’]\.?|[^"”\'’]{8,}?(?:[.!?](?=\s|$)|$))\s*/iu', '', $text) ?? $text);
+        // A sentence to say put first, before any reaction ('"Took care of the API endpoints ..." What was the biggest
+        // challenge?', seen live 2026-12-14 on a plain turn): the same unasked tip without a lead-in.
+        $out = trim(preg_replace('/^["“][^"”]{20,}["”]\.?\s+(?=\S)/u', '', $out) ?? $out);
 
         return $out === '' ? $text : Str::ucfirst($out);
     }
@@ -2678,6 +2708,8 @@ class ExaminerService
         }
         if ($response->successful() && $reply !== '') {
             Cache::forget(self::CLOUD_FAILS_KEY);
+            // Kept with the turn's timings: a smaller fallback model answers when the main one is out of quota.
+            $this->lastTimings['cloud_model'] = $provider['model'];
 
             return $reply;
         }

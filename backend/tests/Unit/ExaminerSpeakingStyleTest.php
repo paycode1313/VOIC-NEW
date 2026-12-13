@@ -229,6 +229,38 @@ class ExaminerSpeakingStyleTest extends TestCase
         $this->assertStringContainsString('Saya mengelola akun TikTok', $examiner->resolveModelReply($unasked, $chat(2, true))['text']);
     }
 
+    public function test_saying_you_are_nervous_counts_like_looking_tense(): void
+    {
+        $examiner = app(ExaminerService::class);
+        $coach = fn (string $answer, string $language = 'id') => ['directive' => ExaminerService::DIRECTIVE_COACH, 'session_type' => 'coach', 'answer' => $answer, 'turn' => 3, 'help' => false, 'history' => [], 'language' => $language]
+            + $this->turn('hrd', 'VOIC-INTERVIEW', $language);
+
+        // Seen live 2026-12-14: answered with one more question.
+        $this->assertStringContainsString('TEGANG', $examiner->turnInstruction($coach('Sebenarnya saya gugup banget kak ngomong gini')));
+        $this->assertStringContainsString('TENSE', $examiner->turnInstruction($coach("Sorry, I'm really nervous right now", 'en')));
+        $this->assertStringNotContainsString('TIPS', $examiner->turnInstruction($coach('Jujur aku agak deg-degan nih kak soalnya ini pertama kali aku cerita soal magangku ke orang lain')));
+        // A story with the word in it is not about them now.
+        $this->assertStringNotContainsString('TEGANG', $examiner->turnInstruction($coach('Waktu itu server down pas jam sibuk, tim langsung panik, terus aku yang cek log dan ketemu masalahnya di cache.')));
+    }
+
+    public function test_an_unasked_tip_left_unclosed_or_put_first_is_dropped(): void
+    {
+        $examiner = app(ExaminerService::class);
+        $chat = ['directive' => ExaminerService::DIRECTIVE_COACH, 'session_type' => 'coach', 'language' => 'id', 'turn' => 2, 'help' => false, 'history' => [], 'answer' => 'Saya pernah jualan kaos online pas kuliah, lumayan laku.'];
+
+        // Seen live 2026-12-14 (fallback model): the quote never closed.
+        $this->assertSame(
+            'Eh, Bayu, kalau lagi presentasi, biasanya kamu suka pakai visual apa?',
+            $examiner->resolveModelReply('Tadi kamu bisa bilang, ‘Saya mengelola penjualan kaos online dengan meningkatkan engagement di media sosial, yang. Eh, Bayu, kalau lagi presentasi, biasanya kamu suka pakai visual apa?', $chat)['text'],
+        );
+        $this->assertSame(
+            'What was the biggest challenge you faced while building that API?',
+            $examiner->resolveModelReply('"Took care of the API endpoints and made sure they followed REST conventions." What was the biggest challenge you faced while building that API?', ['language' => 'en'] + $chat)['text'],
+        );
+        // A reaction that quotes a word of theirs stays.
+        $this->assertSame('Kamu bilang "lumayan laku", lakunya berapa?', $examiner->resolveModelReply('Kamu bilang "lumayan laku", lakunya berapa?', $chat)['text']);
+    }
+
     public function test_a_reaction_and_the_scripted_line_do_not_say_the_same_opener_twice(): void
     {
         $examiner = app(ExaminerService::class);

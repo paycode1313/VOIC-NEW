@@ -72,7 +72,7 @@ class ExamFlowService
     /**
      * Where the time of the last examiner reply went (see ExaminerService::lastTimings()).
      *
-     * @return array<string, int>
+     * @return array<string, int|string>
      */
     public function lastTimings(): array
     {
