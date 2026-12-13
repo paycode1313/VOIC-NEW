@@ -65,7 +65,7 @@
                     </div>
                     <h1 class="mt-4 text-3xl font-extrabold sm:text-5xl">{{ $report['level'] }}</h1>
                     <p class="mt-2 max-w-2xl text-slate-600">{{ $session->ai_conclusion }}</p>
-                    <p class="mt-3 text-sm text-slate-600">{{ $session->created_at->translatedFormat('d M Y, H:i') }} · {{ $stats['answers'] }} {{ $isEn ? 'answers' : 'jawaban' }}</p>
+                    <p class="mt-3 text-sm text-slate-600">{{ $session->created_at->locale($isEn ? 'en' : 'id')->translatedFormat('d M Y, H:i') }} · {{ $stats['answers'] }} {{ $isEn ? 'answers' : 'jawaban' }}</p>
                     <div class="mt-5 flex flex-wrap items-center gap-2.5" x-data="{ copied: false }">
                         <a href="{{ route('exam.setup', ['mode' => $modeKey] + ($isEn ? ['lang' => 'en'] : [])) }}" class="inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:brightness-110" style="background: rgb(var(--glow))">
                             <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 10.5l4.72-4.72a.75.75 0 011.28.53v11.38a.75.75 0 01-1.28.53l-4.72-4.72M4.5 18.75h9a2.25 2.25 0 002.25-2.25v-9a2.25 2.25 0 00-2.25-2.25h-9A2.25 2.25 0 002.25 7.5v9a2.25 2.25 0 002.25 2.25z"/></svg>

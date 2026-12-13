@@ -7,7 +7,7 @@
 
         <div class="flex shrink-0 items-center justify-between px-8 py-5 lg:px-12">
             <img src="/images/logo/voic-logo-horizontal.svg" alt="VOIC" class="h-10 w-auto" width="142" height="40">
-            <span class="rounded-full bg-slate-900/[0.06] px-4 py-1.5 text-sm font-semibold">Innofest 2026 · {{ now()->translatedFormat('d F') }}</span>
+            <span class="rounded-full bg-slate-900/[0.06] px-4 py-1.5 text-sm font-semibold">Innofest 2026 · {{ now()->locale('id')->translatedFormat('d F') }}</span>
         </div>
 
         <div class="mx-auto grid min-h-0 w-full max-w-7xl flex-1 gap-8 overflow-y-auto px-8 pb-8 lg:grid-cols-[1.6fr_1fr] lg:px-12">

@@ -112,6 +112,13 @@ class BoothTest extends TestCase
         $this->assertSame(1, substr_count($page->getContent(), '>Rina<'), 'Rina is listed once');
         $this->assertSame(1, substr_count($page->getContent(), '>Budi<'));
         $this->assertSame(2, substr_count($page->getContent(), '>Pengunjung<'));
+        // The headline and the welcome screen count people (4), not calls (6).
+        $page->assertSee('4 orang udah berani nelpon');
+        $this->get(route('attract'))->assertOk()->assertSee('4 orang sudah ditelepon hari ini');
+        // An Indonesian month, whatever APP_LOCALE says.
+        app()->setLocale('en');
+        $this->travelTo(now()->setDate(2026, 12, 14));
+        $this->withSession(['booth_unlocked' => true])->get(route('booth.board'))->assertSee('14 Desember');
     }
 
     public function test_the_board_hides_a_phone_qr_that_points_at_the_laptop_itself(): void

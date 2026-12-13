@@ -64,7 +64,8 @@ class BoothController extends Controller
 
         return view('booth.board', [
             'callers' => $this->callers($finished, 10),
-            'count' => $finished->count(),
+            // People, not calls: someone who called twice is one line on the board and one in the headline.
+            'count' => $this->people($finished)->count(),
             'startUrl' => PublicUrl::to('latihan'),
             'phoneReachable' => PublicUrl::reachableFromPhone(),
         ]);
@@ -72,13 +73,16 @@ class BoothController extends Controller
 
     /**
      * Public welcome screen for the booth laptop: an examiner "calling in" on a loop.
-     * Shows no personal data, only today's session count.
+     * Shows no personal data, only how many people finished a call today (as on the board).
      */
     public function attract(): View
     {
+        $finished = PracticeSession::query()->takenByPeople()->whereNotNull('exam_mode')->whereDate('created_at', today())->get()
+            ->filter(fn (PracticeSession $session) => $session->hasReport());
+
         return view('booth.attract', [
             'modes' => $this->blueprint->modes(),
-            'today' => PracticeSession::query()->takenByPeople()->whereNotNull('exam_mode')->whereDate('created_at', today())->count(),
+            'today' => $this->people($finished)->count(),
             'startUrl' => PublicUrl::to('latihan'),
             'phoneReachable' => PublicUrl::reachableFromPhone(),
         ]);
@@ -222,17 +226,16 @@ class BoothController extends Controller
     }
 
     /**
-     * Today's calls, newest first, one line per person (their latest call); only first names are shown on screen.
-     * A call, not an exam: no score is shown or ranked.
+     * One call per person (their latest), newest first. An account counts as one person; a guest by full name and
+     * campus; unnamed visitors are never merged.
      *
-     * @param  Collection<int, PracticeSession>  $finished
-     * @return list<array{name: string, callee: string, minutes: int, time: string}>
+     * @param  Collection<int, PracticeSession>  $sessions
+     * @return Collection<int, PracticeSession>
      */
-    protected function callers(Collection $finished, int $limit = 8): array
+    protected function people(Collection $sessions): Collection
     {
-        return $finished
+        return $sessions
             ->sortByDesc(fn (PracticeSession $session) => $session->created_at->getTimestamp() * 100000 + $session->id)
-            // An account counts as one person; a guest by full name and campus; unnamed visitors are never merged.
             ->unique(function (PracticeSession $session) {
                 if ($session->user_id !== null) {
                     return 'user:'.$session->user_id;
@@ -242,7 +245,19 @@ class BoothController extends Controller
                 return $name === '' || $name === 'pengunjung'
                     ? 'session:'.$session->id
                     : 'guest:'.$name.'|'.mb_strtolower(trim((string) ($session->feedback_notes['campus'] ?? '')));
-            })
+            });
+    }
+
+    /**
+     * Today's calls, newest first, one line per person (their latest call); only first names are shown on screen.
+     * A call, not an exam: no score is shown or ranked.
+     *
+     * @param  Collection<int, PracticeSession>  $finished
+     * @return list<array{name: string, callee: string, minutes: int, time: string}>
+     */
+    protected function callers(Collection $finished, int $limit = 8): array
+    {
+        return $this->people($finished)
             ->take($limit)
             ->map(function (PracticeSession $session) {
                 $examiner = $this->blueprint->mode($session->exam_mode)['examiner'] ?? [];

@@ -116,7 +116,7 @@
                                     <span class="text-xs text-amber-600">{{ $isEn ? 'In progress' : 'Belum selesai' }}</span>
                                 @endif
                             </div>
-                            <p class="mt-1 text-xs text-slate-500">{{ $recent->created_at->diffForHumans() }}</p>
+                            <p class="mt-1 text-xs text-slate-500">{{ $recent->created_at->locale($isEn ? 'en' : 'id')->diffForHumans() }}</p>
                         </a>
                     @endforeach
                 </div>
