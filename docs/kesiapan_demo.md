@@ -17,7 +17,7 @@ php artisan voic:latency --live
 
 Hasil uji 10 Des 2026 (laptop i5-8250U, tanpa GPU, Wi-Fi rumah):
 - **Groq** (gpt-oss-120b) menjawab dalam ±1 detik. Cadangannya: qwen/qwen3.8-27b, lalu openai/gpt-oss-20b di Groq, lalu
-  penguji offline. Isi `CEREBRAS_API_KEY` (gratis, cloud.cerebras.ai) sebagai cadangan tambahan.
+  penguji offline. Cerebras tidak dipakai (`CEREBRAS_API_KEY` sengaja dikosongkan).
 - **Suara online (edge-tts)** yang paling lama: 2,7–6 detik per kalimat hari itu. Kalimat-kalimat satu balasan kini disuarakan
   bersamaan, jadi satu balasan (3 kalimat) selesai ±6 detik; kalimat pertama mulai terdengar ±5 detik setelah pengunjung selesai bicara.
 - **Kuota gratis Groq: 8.000 token per menit**, satu giliran memakai ±1.300–1.900 token, jadi kira-kira 4–5 balasan per menit untuk
@@ -42,7 +42,6 @@ php artisan voic:doctor
 - [ ] `git pull`, `composer install` + `php artisan migrate` (di `backend/`), `npm run build` (di `frontend/`)
 - [ ] Isi di `.env`:
   - `VOIC_BOOTH_PIN`: **wajib**, tanpa ini panel `/booth` terkunci (sudah diisi 10 Des 2026).
-  - `CEREBRAS_API_KEY` (opsional): cadangan kalau kuota ketiga model Groq habis.
   - `VOIC_PUBLIC_URL`: **biarkan kosong** kalau memakai mode Online. Kalau diisi, nilai ini menggantikan link tunnel.
   - `APP_LOCALE=id`: dengan `en` pesan error (mis. salah kata sandi) muncul dalam bahasa Inggris (laptop booth sudah `id` sejak 14 Des 2026).
 - [ ] `jalankan_voic.bat`, pilih **[2] Online**, berjalan sampai halaman `/latihan` terbuka. Skrip ini sendiri menjalankan
