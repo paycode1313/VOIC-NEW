@@ -202,15 +202,15 @@ class ExamReportService
         $strengths = $summary['strengths'] ?? [];
         if ($strengths === []) {
             if ($metrics['has_example']) {
-                $strengths[] = $isEn ? 'You back your points with real examples.' : 'Kamu sudah memberi contoh nyata untuk mendukung jawaban.';
+                $strengths[] = $isEn ? 'You tell real moments, so it is easy to picture.' : 'Kamu cerita pakai kejadian nyata, jadi gampang kebayang.';
             }
             if (count($metrics['connectors']) >= 2) {
-                $strengths[] = $isEn ? 'Your answers flow in a clear order.' : 'Alur jawabanmu runtut dan mudah diikuti.';
+                $strengths[] = $isEn ? 'Your stories flow in a clear order.' : 'Ceritamu runtut dan mudah diikuti.';
             }
             if (count($metrics['domain_terms']) >= 2) {
                 $strengths[] = ($isEn ? 'You use fitting terms: ' : 'Kamu memakai istilah yang pas: ').implode(', ', array_slice($metrics['domain_terms'], 0, 3)).'.';
             }
-            $strengths[] = $isEn ? 'You kept the conversation going and tried again after each tip.' : 'Kamu terus mencoba dan tidak berhenti bicara setelah diberi masukan.';
+            $strengths[] = $isEn ? 'You kept the conversation going, even when it got hard.' : 'Kamu terus ngobrol dan nggak berhenti walau ada yang susah.';
         }
 
         $practice = $summary['practice'] ?? [];
@@ -222,7 +222,7 @@ class ExamReportService
                 $practice[] = $isEn ? 'End stories with a measurable result.' : 'Tutup cerita dengan hasil yang terukur, kalau bisa dengan angka.';
             }
             if (! $metrics['has_example']) {
-                $practice[] = $isEn ? 'Add one concrete example to every answer.' : 'Tambahkan satu contoh konkret di setiap jawaban.';
+                $practice[] = $isEn ? 'Add one real moment when you tell a story, so it is easy to picture.' : 'Selipkan satu kejadian nyata waktu cerita, biar kebayang.';
             }
             $practice[] = $isEn ? 'Open with your main point in the first sentence.' : 'Sebutkan poin utama di kalimat pertama.';
         }
