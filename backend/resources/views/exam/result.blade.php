@@ -15,7 +15,7 @@
     $glow = ['amber' => '245 158 11', 'indigo' => '99 102 241', 'violet' => '139 92 246'][$mode['accent']] ?? '99 102 241';
 @endphp
 
-<x-exam-layout :title="$isEn ? 'Report' : 'Rapor'" :back="route('exam.index', $isEn ? ['lang' => 'en'] : [])">
+<x-exam-layout :lang="$language" :title="$isEn ? 'Report' : 'Rapor'" :back="route('exam.index', $isEn ? ['lang' => 'en'] : [])">
     <div class="mx-auto max-w-5xl px-4 pb-24 pt-8 sm:px-6 sm:pt-12">
 
         {{-- Hero: the end screen of the call --}}

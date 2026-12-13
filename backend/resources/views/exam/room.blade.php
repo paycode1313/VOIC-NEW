@@ -27,7 +27,7 @@
 
 {{-- The exam room looks and behaves like a video call: the examiner fills the screen, your camera is a
      small tile, what is said appears as live captions, and the controls sit in a bar at the bottom. --}}
-<x-exam-layout :title="$blueprint->text($mode['title'], $language)" :full-height="true" :call="true">
+<x-exam-layout :lang="$language" :title="$blueprint->text($mode['title'], $language)" :full-height="true" :call="true">
     <div x-data="examRoom(@js($roomConfig))"
          x-init="panel = window.innerWidth >= 1280; setInterval(() => { if (started) elapsed++ }, 1000)"
          class="flex h-full flex-col" style="--glow: {{ $glow }}">

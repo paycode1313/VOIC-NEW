@@ -15,7 +15,7 @@
 
 {{-- Setup as a short wizard before the call: your name once, a topic with one tap, then the phone rings.
      Every session is a call with the examiner in its role, a chat to practise in, not a test. --}}
-<x-exam-layout :title="$blueprint->text($mode['title'], $language)" :back="route('exam.index', $isEn ? ['lang' => 'en'] : [])">
+<x-exam-layout :lang="$language" :title="$blueprint->text($mode['title'], $language)" :back="route('exam.index', $isEn ? ['lang' => 'en'] : [])">
     {{-- The camera's face model (about 6.6 MB through the tunnel) downloads while the visitor fills this in,
          so in the call the camera reads their face at once. The files are cached (see ApacheConfig). --}}
     @if (is_file(public_path('vendor/mediapipe/face_landmarker.task')))

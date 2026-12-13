@@ -1,8 +1,14 @@
-@props(['title' => null, 'back' => null, 'backLabel' => null, 'fullHeight' => false, 'call' => false])
+@props(['title' => null, 'back' => null, 'backLabel' => null, 'fullHeight' => false, 'call' => false, 'lang' => null])
+
+@php
+    // English pages (?lang=en, or a call held in English) get an English menu; the rest of the site is Indonesian.
+    $isEn = ($lang ?? request()->query('lang')) === 'en';
+    $t = fn (string $id, string $en): string => $isEn ? $en : $id;
+@endphp
 
 {{-- The single page shell for the whole site (practice, dashboard, history, auth). --}}
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<html lang="{{ $isEn ? 'en' : str_replace('_', '-', app()->getLocale()) }}">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -49,11 +55,11 @@
                     </a>
                     <nav data-kiosk-hide class="ml-4 hidden items-center gap-1 text-sm font-semibold md:flex" aria-label="Navigasi utama">
                         @php
-                            $links = [['exam.index', 'Latihan', 'exam.*']];
+                            $links = [['exam.index', $t('Latihan', 'Practice'), 'exam.*']];
                             if (auth()->check()) {
                                 $links[] = ['dashboard', 'Dashboard', 'dashboard'];
-                                $links[] = ['practice.history', 'Riwayat', 'practice.history'];
-                                $links[] = ['classrooms.index', 'Kelas', 'classrooms.*'];
+                                $links[] = ['practice.history', $t('Riwayat', 'History'), 'practice.history'];
+                                $links[] = ['classrooms.index', $t('Kelas', 'Classes'), 'classrooms.*'];
                             }
                         @endphp
                         @foreach ($links as [$route, $label, $pattern])
@@ -75,7 +81,7 @@
                     @auth
                         <button type="button" @click="$dispatch('open-onboarding')" title="Panduan & Tutorial"
                                 class="hidden h-9 items-center rounded-full px-3 text-sm font-semibold text-slate-500 hover:bg-black/5 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white sm:inline-flex">
-                            <span aria-hidden="true">Panduan</span><span class="sr-only">Panduan Pemakaian</span>
+                            <span aria-hidden="true">{{ $t('Panduan', 'Guide') }}</span><span class="sr-only">{{ $t('Panduan Pemakaian', 'How to use VOIC') }}</span>
                         </button>
                     @endauth
                     @auth
@@ -87,10 +93,10 @@
                                 <span class="max-w-[8rem] truncate">{{ \Illuminate\Support\Str::of(auth()->user()->name)->explode(' ')->first() }}</span>
                             </button>
                             <div x-show="account" x-cloak x-transition.opacity class="absolute right-0 mt-2 w-48 overflow-hidden rounded-2xl border border-black/5 bg-white py-1 text-sm shadow-lg dark:border-white/10 dark:bg-[#16171b]">
-                                <a href="{{ route('profile.edit') }}" class="block px-4 py-2 hover:bg-black/5 dark:hover:bg-white/5">Profil</a>
+                                <a href="{{ route('profile.edit') }}" class="block px-4 py-2 hover:bg-black/5 dark:hover:bg-white/5">{{ $t('Profil', 'Profile') }}</a>
                                 <form method="POST" action="{{ route('logout') }}">
                                     @csrf
-                                    <button type="submit" class="block w-full px-4 py-2 text-left hover:bg-black/5 dark:hover:bg-white/5">Keluar</button>
+                                    <button type="submit" class="block w-full px-4 py-2 text-left hover:bg-black/5 dark:hover:bg-white/5">{{ $t('Keluar', 'Sign out') }}</button>
                                 </form>
                             </div>
                         </div>
@@ -100,12 +106,12 @@
                             <span class="inline-flex h-8 w-8 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white dark:bg-white dark:text-slate-900">{{ \Illuminate\Support\Str::upper(\Illuminate\Support\Str::substr(auth()->user()->name, 0, 1)) }}</span>
                         </button>
                     @else
-                        <a data-kiosk-hide href="{{ route('login') }}" class="hidden h-9 items-center rounded-full px-3 text-sm font-semibold text-slate-600 hover:bg-black/5 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white sm:inline-flex">Masuk</a>
+                        <a data-kiosk-hide href="{{ route('login') }}" class="hidden h-9 items-center rounded-full px-3 text-sm font-semibold text-slate-600 hover:bg-black/5 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white sm:inline-flex">{{ $t('Masuk', 'Sign in') }}</a>
                         @if (Route::has('register'))
-                            <a data-kiosk-hide href="{{ route('register') }}" class="hidden h-9 items-center rounded-full bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900 sm:inline-flex">Daftar</a>
+                            <a data-kiosk-hide href="{{ route('register') }}" class="hidden h-9 items-center rounded-full bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900 sm:inline-flex">{{ $t('Daftar', 'Sign up') }}</a>
                         @endif
                         {{-- Mobile guest: compact CTA --}}
-                        <a data-kiosk-hide href="{{ route('register') }}" class="inline-flex h-9 items-center rounded-full bg-slate-900 px-4 text-sm font-semibold text-white active:bg-slate-700 md:hidden">Daftar</a>
+                        <a data-kiosk-hide href="{{ route('register') }}" class="inline-flex h-9 items-center rounded-full bg-slate-900 px-4 text-sm font-semibold text-white active:bg-slate-700 md:hidden">{{ $t('Daftar', 'Sign up') }}</a>
                     @endauth
                 </div>
             </div>
@@ -129,7 +135,7 @@
                 <div class="px-3 py-2 space-y-0.5 text-sm font-semibold">
                     <button type="button" @click="menu = false; $dispatch('open-onboarding')" class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-black/5 dark:hover:bg-white/10 active:bg-black/10">
                         <svg class="h-4 w-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.879 7.519c1.171-1.025 3.071-1.025 4.242 0 1.172 1.025 1.172 2.687 0 3.712-.203.179-.43.326-.67.442-.745.361-1.45.999-1.45 1.827v.75M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9 5.25h.008v.008H12v-.008z"/></svg>
-                        Panduan
+                        {{ $t('Panduan', 'Guide') }}
                     </button>
                     <div class="border-t border-black/5 dark:border-white/10 my-1"></div>
                     <form method="POST" action="{{ route('logout') }}">
@@ -153,7 +159,7 @@
                     [
                         'route'   => 'exam.index',
                         'pattern' => 'exam.*',
-                        'label'   => 'Latihan',
+                        'label'   => $t('Latihan', 'Practice'),
                         'icon'    => '<path stroke-linecap="round" stroke-linejoin="round" d="M15.75 10.5l4.72-4.72a.75.75 0 011.28.53v11.38a.75.75 0 01-1.28.53l-4.72-4.72M4.5 18.75h9a2.25 2.25 0 002.25-2.25v-9a2.25 2.25 0 00-2.25-2.25h-9A2.25 2.25 0 002.25 7.5v9a2.25 2.25 0 002.25 2.25z"/>',
                     ],
                     [
@@ -165,19 +171,19 @@
                     [
                         'route'   => 'practice.history',
                         'pattern' => 'practice.history',
-                        'label'   => 'Riwayat',
+                        'label'   => $t('Riwayat', 'History'),
                         'icon'    => '<path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z"/>',
                     ],
                     [
                         'route'   => 'classrooms.index',
                         'pattern' => 'classrooms.*',
-                        'label'   => 'Kelas',
+                        'label'   => $t('Kelas', 'Classes'),
                         'icon'    => '<path stroke-linecap="round" stroke-linejoin="round" d="M4.26 10.147a60.436 60.436 0 00-.491 6.347A48.627 48.627 0 0112 20.904a48.627 48.627 0 018.232-4.41 60.46 60.46 0 00-.491-6.347m-15.482 0a50.57 50.57 0 00-2.658-.813A59.905 59.905 0 0112 3.493a59.902 59.902 0 0110.399 5.84c-.896.248-1.783.52-2.658.814m-15.482 0A50.697 50.697 0 0112 13.489a50.702 50.702 0 017.74-3.342M6.75 15a.75.75 0 100-1.5.75.75 0 000 1.5zm0 0v-3.675A55.378 55.378 0 0112 8.443m-7.007 11.55A5.981 5.981 0 006.75 15.75v-1.5"/>',
                     ],
                     [
                         'route'   => 'profile.edit',
                         'pattern' => 'profile.*',
-                        'label'   => 'Profil',
+                        'label'   => $t('Profil', 'Profile'),
                         'icon'    => '<path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z"/>',
                     ],
                 ];
@@ -204,8 +210,8 @@
         <nav data-kiosk-hide aria-label="Navigasi bawah"
              class="voic-bottom-nav fixed bottom-0 inset-x-0 z-40 md:hidden border-t border-black/[0.07] dark:border-white/[0.08] bg-white/92 dark:bg-[#0c0d10]/95 backdrop-blur-xl">
             <div class="flex items-center gap-3 px-4 voic-bottom-nav-inner">
-                <a href="{{ route('login') }}" class="flex flex-1 items-center justify-center rounded-full border border-black/10 dark:border-white/15 text-sm font-bold text-slate-700 dark:text-slate-300 active:bg-black/10 h-11">Masuk</a>
-                <a href="{{ route('register') }}" class="flex flex-1 items-center justify-center rounded-full bg-slate-900 dark:bg-white dark:text-slate-900 text-sm font-bold text-white active:bg-slate-700 h-11">Daftar gratis</a>
+                <a href="{{ route('login') }}" class="flex flex-1 items-center justify-center rounded-full border border-black/10 dark:border-white/15 text-sm font-bold text-slate-700 dark:text-slate-300 active:bg-black/10 h-11">{{ $t('Masuk', 'Sign in') }}</a>
+                <a href="{{ route('register') }}" class="flex flex-1 items-center justify-center rounded-full bg-slate-900 dark:bg-white dark:text-slate-900 text-sm font-bold text-white active:bg-slate-700 h-11">{{ $t('Daftar gratis', 'Sign up free') }}</a>
             </div>
         </nav>
         @endunless

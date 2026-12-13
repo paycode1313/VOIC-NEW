@@ -3,7 +3,7 @@
     $accents = config('exam.accents');
 @endphp
 
-<x-exam-layout :title="$isEn ? 'Practice' : 'Latihan'">
+<x-exam-layout :lang="$language" :title="$isEn ? 'Practice' : 'Latihan'">
     <div class="mx-auto max-w-6xl px-4 pb-10 pt-8 sm:px-6 sm:pt-16">
         <section class="mx-auto max-w-2xl text-center">
             <span class="voic-rise inline-flex items-center gap-2 rounded-full border border-black/10 bg-white px-3 py-1 text-xs font-semibold text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300">

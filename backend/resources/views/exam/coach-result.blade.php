@@ -10,7 +10,7 @@
     $topic = str_contains((string) $session->scenario_type, ' · ') ? \Illuminate\Support\Str::after($session->scenario_type, ' · ') : null;
 @endphp
 
-<x-exam-layout :title="$isEn ? 'Call notes' : 'Catatan telepon'" :back="route('exam.index', $isEn ? ['lang' => 'en'] : [])">
+<x-exam-layout :lang="$language" :title="$isEn ? 'Call notes' : 'Catatan telepon'" :back="route('exam.index', $isEn ? ['lang' => 'en'] : [])">
     <div class="mx-auto max-w-4xl px-4 pb-24 pt-8 sm:px-6 sm:pt-12">
 
         <section class="rounded-3xl border border-black/5 bg-white p-6 dark:border-white/10 dark:bg-white/[0.03] sm:p-8">
