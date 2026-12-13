@@ -1,7 +1,7 @@
 <x-exam-layout title="Kelas">
     <div class="mx-auto max-w-5xl px-4 pb-24 pt-8 sm:px-6 sm:pt-12">
         <h1 class="text-3xl font-extrabold sm:text-4xl">Kelas</h1>
-        <p class="mt-2 max-w-2xl text-slate-600">Dosen, pembimbing, atau biro karier membuat kelas. Mahasiswa bergabung dengan kodenya, lalu pembuat kelas bisa memantau rapor latihan mereka.</p>
+        <p class="mt-2 max-w-2xl text-slate-600">Dosen, pembimbing, atau biro karier membuat kelas. Mahasiswa bergabung dengan kodenya, lalu pembuat kelas bisa memantau telepon latihan mereka dan catatan setelahnya.</p>
 
         <div class="mt-8 grid gap-6 md:grid-cols-2">
             {{-- Create a class (mentor) --}}
@@ -39,7 +39,7 @@
 
         @if ($joined->isNotEmpty())
             <h2 class="mt-12 text-xl font-extrabold">Kelas yang kamu ikuti</h2>
-            <p class="mt-1 text-sm text-slate-600">Pembuat kelas ini bisa melihat rapor latihanmu (bukan rekaman suaramu).</p>
+            <p class="mt-1 text-sm text-slate-600">Pembuat kelas ini bisa melihat catatan teleponmu dan transkripnya (bukan rekaman suaramu).</p>
             <ul class="mt-4 divide-y divide-slate-100 rounded-3xl border border-black/5 bg-white">
                 @foreach ($joined as $classroom)
                     <li class="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
@@ -47,7 +47,7 @@
                             <p class="font-bold">{{ $classroom->name }}</p>
                             <p class="text-sm text-slate-500">oleh {{ $classroom->owner->name }}</p>
                         </div>
-                        <form method="POST" action="{{ route('classrooms.leave', $classroom) }}" onsubmit="return confirm('Keluar dari kelas ini? Pembuatnya tidak bisa melihat rapormu lagi.')">
+                        <form method="POST" action="{{ route('classrooms.leave', $classroom) }}" onsubmit="return confirm('Keluar dari kelas ini? Pembuatnya tidak bisa melihat catatan teleponmu lagi.')">
                             @csrf
                             @method('DELETE')
                             <button type="submit" class="text-sm font-semibold text-rose-600 hover:underline">Keluar</button>

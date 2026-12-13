@@ -140,8 +140,8 @@
                     <img src="{{ asset('images/avatars/investor-portrait.webp') }}" alt="" class="h-7 w-7 rounded-full object-cover ring-2 ring-white">
                 </div>
                 <div>
-                    <p class="text-xs font-bold text-slate-900">Coba Simulasi Tanpa Akun</p>
-                    <p class="text-[11px] text-slate-500">Langsung bicara dengan 3 penguji AI</p>
+                    <p class="text-xs font-bold text-slate-900">Coba nelpon tanpa akun</p>
+                    <p class="text-[11px] text-slate-500">Langsung ngobrol sama HR, dosen penguji, atau investor</p>
                 </div>
             </div>
             <svg class="h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-brand-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">

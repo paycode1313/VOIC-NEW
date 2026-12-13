@@ -11,7 +11,7 @@
             Voice &amp; Optics Intelligent Coach
         </span>
         <h1 class="mt-3 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-[28px]">Buat akun VOIC baru</h1>
-        <p class="mt-1 text-sm text-slate-500">Gratis · Simpan riwayat rapor &amp; lacak perkembangan skor</p>
+        <p class="mt-1 text-sm text-slate-500">Gratis · Simpan catatan teleponmu &amp; kalimat yang sudah kamu pelajari</p>
     </div>
 
     {{-- Elevated Auth Card --}}

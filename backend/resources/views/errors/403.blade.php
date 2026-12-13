@@ -2,4 +2,4 @@
 @section('code', '403')
 @section('mark', '#fecaca')
 @section('title', 'Halaman ini bukan untukmu')
-@section('message', 'Rapor dan rekaman latihan hanya bisa dibuka oleh pemiliknya. Kalau ini latihanmu, buka dari perangkat atau akun yang sama.')
+@section('message', 'Catatan dan rekaman telepon hanya bisa dibuka oleh pemiliknya. Kalau ini teleponmu, buka dari perangkat atau akun yang sama.')
