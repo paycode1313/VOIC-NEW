@@ -6,9 +6,11 @@
     $seconds = (int) $session->duration_seconds % 60;
     $fillerWords = (array) config('exam.fillers', []);
     $coachName = $blueprint->text($mode['examiner']['role'] ?? $mode['examiner']['name'], $language);
+    // "Ngobrol dengan Investor · Aplikasi kasir UMKM": the topic, since the title already names who they called.
+    $topic = str_contains((string) $session->scenario_type, ' · ') ? \Illuminate\Support\Str::after($session->scenario_type, ' · ') : null;
 @endphp
 
-<x-exam-layout :title="$isEn ? 'Coaching notes' : 'Catatan coaching'" :back="route('exam.index', $isEn ? ['lang' => 'en'] : [])">
+<x-exam-layout :title="$isEn ? 'Call notes' : 'Catatan telepon'" :back="route('exam.index', $isEn ? ['lang' => 'en'] : [])">
     <div class="mx-auto max-w-4xl px-4 pb-24 pt-8 sm:px-6 sm:pt-12">
 
         <section class="rounded-3xl border border-black/5 bg-white p-6 dark:border-white/10 dark:bg-white/[0.03] sm:p-8">
@@ -17,7 +19,7 @@
                 <div>
                     <span class="inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold {{ $accent['soft'] }}">
                         @include('exam.partials.icon', ['name' => $mode['icon'], 'class' => 'h-4 w-4'])
-                        {{ $report['coach_title'] }} · {{ $coachName }}
+                        {{ $report['coach_title'] ?: $coachName }}{{ $topic ? ' · '.$topic : '' }}
                     </span>
                     <h1 class="mt-3 text-3xl font-extrabold tracking-tight">{{ $isEn ? 'Notes from your call' : 'Catatan dari obrolan tadi' }}</h1>
                     <p class="mt-1 text-slate-600 dark:text-slate-400">{{ $isEn ? 'No score, just what to keep and what to practise next.' : 'Tanpa nilai. Ini yang sudah bagus dan yang perlu kamu latih berikutnya.' }}</p>

@@ -240,7 +240,7 @@
                     <span x-show="!submitting">{{ $isEn ? "Call {$examinerName}" : "Telepon {$examinerName}" }}</span>
                     <span x-show="submitting" x-cloak>{{ $isEn ? 'Connecting…' : 'Menyambungkan…' }}</span>
                 </button>
-                <p class="mt-3 text-center text-xs text-slate-500">{{ $isEn ? 'Use Chrome or Edge and allow the microphone. It is just a chat, no test and no score.' : 'Pakai Chrome atau Edge dan izinkan mikrofon. Santai, ini cuma ngobrol, bukan tes dan nggak ada nilai.' }}</p>
+                <p class="mt-3 text-center text-xs text-slate-500">{{ $isEn ? 'Allow the microphone (and the camera, if you like) when the browser asks. It is just a chat, no test and no score.' : 'Izinkan mikrofon (dan kamera kalau mau) saat browser bertanya. Santai, ini cuma ngobrol, bukan tes dan nggak ada nilai.' }}</p>
 
                 @php $studyCode = old('study_code', session('study_code')); @endphp
                 <details class="mt-6 text-sm" @if ($studyCode) open @endif>
