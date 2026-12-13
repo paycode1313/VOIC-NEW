@@ -7,7 +7,7 @@
 @if ($pending)
     <p data-improved-spinner class="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-slate-600 print:hidden">
         <span class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-300 border-t-slate-700" aria-hidden="true"></span>
-        {{ $isEn ? 'Your coach is writing notes about this conversation…' : 'Coach lagi nulis catatan dari obrolan tadi…' }}
+        {{ $isEn ? 'Writing notes about this conversation…' : 'Lagi nulis catatan dari obrolan tadi…' }}
     </p>
 @endif
 <section class="mt-4 grid gap-4 md:grid-cols-2">

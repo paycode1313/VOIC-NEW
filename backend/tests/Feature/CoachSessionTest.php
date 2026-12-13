@@ -298,12 +298,12 @@ class CoachSessionTest extends TestCase
         // "Selesai" does not wait for the AI: the rule-based notes show with a spinner first.
         $this->assertSame('pending', $session->refresh()->feedback_notes['coach_report']['summary_source']);
         Http::assertNotSent(fn ($request) => str_contains((string) json_encode($request->data()), 'Ringkas telepon latihan ini'));
-        $this->get(route('exam.result', $session))->assertOk()->assertSee('Coach lagi nulis catatan');
+        $this->get(route('exam.result', $session))->assertOk()->assertSee('Lagi nulis catatan');
 
         // The report page then asks for the AI's notes, which replace the block.
         $notes = $this->postJson(route('exam.improvements', $session))->assertOk()->json('notes');
         $this->assertStringContainsString('Kamu sudah menyebut magang enam bulan sebagai bukti.', $notes);
-        $this->assertStringNotContainsString('Coach lagi nulis', $notes);
+        $this->assertStringNotContainsString('Lagi nulis catatan', $notes);
 
         $report = $session->refresh()->feedback_notes['coach_report'];
         $this->assertSame('ai', $report['summary_source']);

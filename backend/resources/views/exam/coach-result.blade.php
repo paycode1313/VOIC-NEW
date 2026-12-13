@@ -87,7 +87,7 @@
         <section class="mt-6 rounded-3xl border border-black/5 bg-white p-5 dark:border-white/10 dark:bg-white/[0.03] sm:p-6">
             <h2 class="font-bold">{{ $isEn ? 'The conversation' : 'Isi obrolan' }}</h2>
             @if ($canRate)
-                <p class="mt-1 text-xs text-slate-500">{{ $isEn ? 'Rate the coach: 👍 helpful and natural, 👎 off. Good replies train the local AI.' : 'Nilai balasan coach: 👍 membantu & natural, 👎 kurang pas. Balasan yang bagus dipakai melatih AI lokal.' }}</p>
+                <p class="mt-1 text-xs text-slate-500">{{ $isEn ? 'Rate their replies: 👍 helpful and natural, 👎 off. Good replies train the local AI.' : 'Nilai balasan '.$coachName.': 👍 membantu & natural, 👎 kurang pas. Balasan yang bagus dipakai melatih AI lokal.' }}</p>
             @endif
             <div class="mt-4 space-y-3 text-sm">
                 @foreach ($transcript as $line)
