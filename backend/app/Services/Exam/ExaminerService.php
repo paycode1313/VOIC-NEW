@@ -512,7 +512,8 @@ class ExaminerService
         $said = $this->saidText($turn);
         $isEn = ($turn['language'] ?? 'id') === 'en';
 
-        return preg_replace_callback('/(["“])([^"“”]{6,})(["”])/u', fn (array $quote): string => $quote[1].(preg_replace_callback(
+        // Quote pairs of any length, so the text between two short quotes is never taken for a quote.
+        return preg_replace_callback('/(["“])([^"“”]+)(["”])/u', fn (array $quote): string => $quote[1].(preg_replace_callback(
             '/(?<![\p{L}\p{N}])(\d+(?:[.,]\d+)?)(\s*(?:%|persen\b|percent\b))?/iu',
             function (array $m) use ($said, $isEn): string {
                 // Said as digits or as words ("tiga warung" then "3 warung").
