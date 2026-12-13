@@ -344,4 +344,33 @@ class CoachSessionTest extends TestCase
         $this->assertSame(['Tutup jawaban kelemahan dengan langkah perbaikan.'], $report['practice']);
         $this->assertContains('Kelemahan saya terlalu detail, sekarang saya pakai timeboxing.', $report['phrases']);
     }
+
+    public function test_sentences_in_the_notes_keep_only_numbers_and_results_the_caller_said(): void
+    {
+        Cache::flush();
+        config(['services.groq.key' => 'test-key', 'exam.speed_mode' => 'online']);
+        Http::fake(function ($request) {
+            if (! str_contains($request->url(), 'api.groq.com')) {
+                return Http::response([], 503);
+            }
+            $last = (string) collect($request->data()['messages'])->last()['content'];
+            if (str_contains($last, 'Ringkas telepon latihan ini')) {
+                return Http::response(['choices' => [['finish_reason' => 'stop', 'message' => ['content' => "BAGUS:\n- Kamu menyebut tiga cabang.\nLATIH:\n- Sebutkan hasilnya.\nKALIMAT:\n- \"Saya bikin dashboard penjualan untuk 3 cabang, dan omzet naik 20% dalam sebulan.\"\n- \"Tim saya hemat 5 jam tiap minggu.\""]]]]);
+            }
+
+            return Http::response(['choices' => [['finish_reason' => 'stop', 'message' => ['content' => 'Oke, kebayang. Terus gimana hasilnya?']]]]);
+        });
+
+        $session = $this->startCoach();
+        $this->postJson(route('exam.answer', $session), ['answer' => 'Saya bikin dashboard penjualan untuk 3 cabang.', 'duration_seconds' => 5, 'timestamp_seconds' => 5])->assertOk();
+        $this->postJson(route('exam.finish', $session), ['duration_seconds' => 60])->assertOk();
+        $this->postJson(route('exam.improvements', $session))->assertOk();
+
+        $phrases = $session->refresh()->feedback_notes['coach_report']['phrases'];
+        // The caller said 3 branches, nothing about revenue or hours saved.
+        $this->assertContains('Saya bikin dashboard penjualan untuk 3 cabang.', $phrases);
+        $this->assertContains('Tim saya hemat sekian jam tiap minggu.', $phrases);
+        $this->assertStringNotContainsString('20%', implode(' ', $phrases));
+        $this->assertStringNotContainsString('omzet', implode(' ', $phrases));
+    }
 }

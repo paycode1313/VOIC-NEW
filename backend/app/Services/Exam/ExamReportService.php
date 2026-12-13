@@ -230,7 +230,11 @@ class ExamReportService
             'coach_title' => $this->blueprint->text($this->blueprint->mode($mode)['coach']['title'] ?? '', $language),
             'strengths' => array_slice(array_values(array_unique($strengths)), 0, 3),
             'practice' => array_slice(array_values(array_unique($practice)), 0, 3),
-            'phrases' => array_slice(array_values(array_unique([...($summary['phrases'] ?? []), ...$phrases])), 0, 5),
+            // Sentences to say are the caller's own: numbers and results they never mentioned are taken out.
+            'phrases' => array_slice(array_values(array_unique(array_map(
+                fn (string $phrase): string => $this->examiner->withoutInventedClaims($phrase, $userText, $language),
+                [...($summary['phrases'] ?? []), ...$phrases],
+            ))), 0, 5),
             'stats' => [
                 'turns' => $userMessages->count(),
                 'total_words' => $metrics['word_count'],

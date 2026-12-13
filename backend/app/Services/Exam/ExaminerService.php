@@ -585,6 +585,20 @@ class ExaminerService
     }
 
     /**
+     * The same two guards for one sentence the caller is meant to say, outside a call turn: the "Kalimat yang sempat
+     * kamu pelajari" in the notes, which the cloud writes after the call ("... dan omzet naik 20% dalam sebulan."
+     * when the caller only said "3 cabang"). Only what the caller said counts, not what the examiner said.
+     */
+    public function withoutInventedClaims(string $sentence, string $callerSaid, string $language): string
+    {
+        $turn = ['answer' => $callerSaid, 'language' => $language];
+        $quoted = '"'.str_replace(['"', '“', '”'], "'", $sentence).'"';
+        $guarded = $this->withoutInventedResults($this->withoutInventedNumbers($quoted, $turn), $turn);
+
+        return trim(mb_substr($guarded, 1, -1));
+    }
+
+    /**
      * An integer in Indonesian words: 40 => "empat puluh", 2000 => "dua ribu", 115 => "seratus lima belas".
      */
     public static function numberInWords(int $number): string
