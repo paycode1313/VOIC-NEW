@@ -345,8 +345,28 @@ class ExaminerSpeakingStyleTest extends TestCase
         // A number in the sentence to say that the caller never said becomes "sekian"; one they said stays.
         $said = $turn + ['answer' => 'Gimana ya cara jelasin impact-nya?', 'history' => [['role' => 'user', 'content' => 'Kita udah coba di tiga warung, tim sales cek tiap pagi.']]];
         $this->assertSame(
-            '"Dashboard itu bikin tim sales ambil keputusan cepat, dan omzet naik sekitar sekian persen dalam sebulan." Coba ucapin pakai kata-katamu, ya?',
+            '"Tim sales cek dashboard tiap pagi, dari sekian warung yang udah coba." Coba ucapin pakai kata-katamu, ya?',
+            $examiner->resolveModelReply('"Tim sales cek dashboard tiap pagi, dari 12 warung yang udah coba." Coba ucapin pakai kata-katamu, ya?', $said)['text'],
+        );
+        // A closing result they never mentioned (revenue, here) is cut off at its connector, number and all.
+        $this->assertSame(
+            '"Dashboard itu bikin tim sales ambil keputusan cepat." Coba ucapin pakai kata-katamu, ya?',
             $examiner->resolveModelReply('"Dashboard itu bikin tim sales ambil keputusan cepat, dan omzet naik sekitar 5% dalam sebulan." Coba ucapin pakai kata-katamu, ya?', $said)['text'],
+        );
+        $this->assertSame(
+            'Btw, bisa juga bilang gini: "Laporan bulanan jadi lebih cepat dibaca tim sales." Terus?',
+            $examiner->resolveModelReply('Btw, bisa juga bilang gini: "Laporan bulanan jadi lebih cepat dibaca tim sales, sehingga penjualan meningkat." Terus?', $said)['text'],
+        );
+        // A result they did say stays; so does one too short to trim.
+        $sold = $turn + ['answer' => 'Penjualannya naik pas bulan puasa.', 'history' => []];
+        $this->assertSame(
+            'Btw, bisa juga bilang gini: "Kami promo lewat WhatsApp, jadi penjualannya naik pas bulan puasa." Terus?',
+            $examiner->resolveModelReply('Btw, bisa juga bilang gini: "Kami promo lewat WhatsApp, jadi penjualannya naik pas bulan puasa." Terus?', $sold)['text'],
+        );
+        $this->assertSame('Btw, bisa juga bilang gini: "Omzet kami naik." Terus?', $examiner->resolveModelReply('Btw, bisa juga bilang gini: "Omzet kami naik." Terus?', $said)['text']);
+        $this->assertSame(
+            'Nice. You could say "I built a dashboard the sales team checks every morning." What else?',
+            $examiner->resolveModelReply('Nice. You could say "I built a dashboard the sales team checks every morning, so revenue grew." What else?', ['language' => 'en'] + $said)['text'],
         );
         $this->assertSame('Btw, bisa juga bilang gini: "Udah dipakai di 3 warung." Terus?', $examiner->resolveModelReply('Btw, bisa juga bilang gini: "Udah dipakai di 3 warung." Terus?', $said)['text']);
         // The examiner's own talk outside quotes is not touched.

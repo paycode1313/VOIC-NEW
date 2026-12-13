@@ -131,6 +131,38 @@ class CoachSessionTest extends TestCase
         $this->assertStringContainsString('"eh"', $third);
     }
 
+    public function test_offline_tips_ask_for_the_callers_own_result_instead_of_putting_one_in_their_mouth(): void
+    {
+        Http::fake(['*' => Http::response([], 503)]);
+        $session = $this->startCoach('sidang');
+        $replies = [];
+        foreach ([
+            'Penelitian saya tentang deteksi penyakit daun padi pakai jaringan saraf konvolusi.',
+            'Datanya saya ambil sendiri dari sawah di Kediri, fotonya pakai kamera ponsel.',
+            'Saya pakai arsitektur MobileNet karena ringan dan bisa jalan di ponsel petani.',
+            'Rencananya nanti aplikasinya dikasih ke kelompok tani di sekitar Kediri.',
+            'Saya juga sempat bandingkan dengan model lain yang lebih berat di laptop kampus.',
+            'Pembimbing saya bilang bagian metode sudah cukup rapi tapi analisisnya perlu ditambah.',
+        ] as $i => $answer) {
+            $replies[] = $this->postJson(route('exam.answer', $session), ['answer' => $answer, 'duration_seconds' => 9, 'timestamp_seconds' => 10 * ($i + 1)])
+                ->assertOk()->json('examiner_message.text');
+        }
+
+        // The tips came (no number, no result in the answers), with gaps for the caller's own facts.
+        $this->assertStringContainsString('angkamu sendiri', implode(' ', $replies));
+        $this->assertStringContainsString('"Hasilnya, ..."', implode(' ', $replies));
+        foreach ($replies as $reply) {
+            $this->assertStringNotContainsString('dua hari lebih cepat', $reply);
+            $this->assertStringNotContainsString('87 persen', $reply);
+        }
+
+        // Nothing the caller never said is kept as a sentence they learned.
+        $this->postJson(route('exam.finish', $session))->assertOk();
+        foreach ($session->refresh()->feedback_notes['coach_report']['phrases'] as $phrase) {
+            $this->assertStringNotContainsString('Hasilnya', $phrase);
+        }
+    }
+
     public function test_session_closes_when_time_is_up_and_shows_coaching_notes(): void
     {
         Http::fake(['*' => Http::response([], 503)]);

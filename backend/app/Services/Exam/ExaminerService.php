@@ -544,6 +544,47 @@ class ExaminerService
     }
 
     /**
+     * Words that state an outcome (sales up, time saved, it worked), Indonesian and English.
+     */
+    protected const RESULT_WORD = '/(?<![\p{L}])(naik|turun|meningkat|menurun|bertambah|berkurang|hemat|untung|cuan|laku|laris|sukses|berhasil|omzet|omset|profit|revenue|increased?|grew|growth|improved|boosted|doubled|saved)(?![\p{L}])/iu';
+
+    /**
+     * In the sentence to say, a closing result the caller never mentioned is cut off at its connector:
+     * "Dashboard itu bikin tim sales ambil keputusan cepat, dan omzet naik." => "Dashboard itu bikin tim sales
+     * ambil keputusan cepat." (seen in the notes, 2026-12-14: the caller had said nothing about revenue). The number
+     * guard cannot catch a result without a number. Left as it is when fewer than four words would remain.
+     *
+     * @param  array<string, mixed>  $turn
+     */
+    protected function withoutInventedResults(string $text, array $turn): string
+    {
+        if (! preg_match(self::RESULT_WORD, $text)) {
+            return $text;
+        }
+        $said = $this->saidText($turn);
+
+        return preg_replace_callback('/(["“])([^"“”]+)(["”])/u', function (array $quote) use ($said): string {
+            $inner = $quote[2];
+            preg_match_all(self::RESULT_WORD, $inner, $results, PREG_OFFSET_CAPTURE);
+            $unsaid = array_values(array_filter($results[1], fn (array $word): bool => ! str_contains($said, mb_strtolower($word[0]))));
+            if ($unsaid === []) {
+                return $quote[0];
+            }
+            // The last connector before the first result they did not say.
+            $before = substr($inner, 0, $unsaid[0][1]);
+            if (! preg_match_all('/(?:,\s*|\s+)(?:dan akhirnya|dan|jadi(?:nya)?|sehingga|hasilnya|akhirnya|so that|so|and|which (?:led|leads) to|resulting in)(?![\p{L}])|,\s*bikin(?![\p{L}])/iu', $before, $connectors, PREG_OFFSET_CAPTURE)) {
+                return $quote[0];
+            }
+            $head = rtrim(substr($inner, 0, (int) end($connectors[0])[1]), " ,;:-");
+            if (count(preg_split('/\s+/u', trim($head)) ?: []) < 4) {
+                return $quote[0];
+            }
+
+            return $quote[1].$head.(preg_match('/[.!?]$/u', $head) ? '' : '.').$quote[3];
+        }, $text) ?? $text;
+    }
+
+    /**
      * An integer in Indonesian words: 40 => "empat puluh", 2000 => "dua ribu", 115 => "seratus lima belas".
      */
     public static function numberInWords(int $number): string
@@ -1630,7 +1671,7 @@ class ExaminerService
             if ($turn['directive'] === self::DIRECTIVE_COACH_CLOSE) {
                 $reply = $this->stripQuestions($reply, 3);
             } else {
-                $reply = $this->endOnQuestion($this->tidyTip($this->withoutInventedNumbers($this->withoutGreeting($reply), $turn)));
+                $reply = $this->endOnQuestion($this->tidyTip($this->withoutInventedResults($this->withoutInventedNumbers($this->withoutGreeting($reply), $turn), $turn)));
             }
 
             return mb_strlen($reply) < 8 ? null : ['text' => $reply, 'reply' => $reply];
@@ -1886,12 +1927,14 @@ class ExaminerService
             $now['word_count'] < 12 ? ($isEn
                 ? 'That was quite short. Add one real example, like: "For example, when I..., I..., and the result was..."'
                 : 'Jawabannya masih singkat. Tambahkan satu contoh nyata, misalnya: "Contohnya, waktu saya ..., saya ..., dan hasilnya ..."') : null,
+            // No result in these examples: a ready sentence with one ("Hasilnya, kami selesai dua hari lebih cepat.")
+            // was voiced as if it were the caller's and landed in their notes as a sentence they had learned.
             ! $now['has_numbers'] && $turn['role_type'] !== 'hrd' ? ($isEn
-                ? 'Nice. It becomes stronger with a number, for example: "...which improved accuracy to 87 percent."'
-                : 'Bagus. Akan lebih kuat kalau ada angka, misalnya: "... sehingga akurasinya naik menjadi 87 persen."') : null,
+                ? 'Nice. It gets stronger with a number of your own: how many people, how long, or by how much it changed.'
+                : 'Bagus. Akan lebih kuat kalau ada angkamu sendiri: berapa orang, berapa lama, atau naik berapa.') : null,
             ! $now['has_numbers'] ? ($isEn
-                ? 'Nice story. End it with the result, ideally a number: "As a result, we finished two days early."'
-                : 'Ceritanya sudah bagus. Tutup dengan hasilnya, kalau bisa pakai angka: "Hasilnya, kami selesai dua hari lebih cepat."') : null,
+                ? 'Nice story. End it with what came out of it: "As a result, ...", and say what changed.'
+                : 'Ceritanya sudah bagus. Tutup dengan hasilnya: "Hasilnya, ...", lalu sebutkan apa yang berubah.') : null,
             $isEn
                 ? 'That was clear and concrete. One more polish: open with your main point in the first sentence.'
                 : 'Itu sudah jelas dan konkret. Satu poles lagi: sebutkan poin utamamu di kalimat pertama.',
