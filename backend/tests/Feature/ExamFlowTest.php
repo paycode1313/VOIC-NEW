@@ -1082,7 +1082,7 @@ class ExamFlowTest extends TestCase
             && ! isset($request['reasoning_effort']) && $request['max_tokens'] === 140);
     }
 
-    public function test_cloud_model_waits_briefly_for_a_free_quota_instead_of_falling_back(): void
+    public function test_when_every_model_is_full_the_turn_waits_briefly_for_the_first_to_free_up(): void
     {
         Sleep::fake();
         config(['exam.speed_mode' => 'online', 'services.groq.key' => 'test-key']);
@@ -1092,8 +1092,9 @@ class ExamFlowTest extends TestCase
                 return Http::response([], 503);
             }
 
-            return ++$calls === 1
-                ? Http::response(['error' => ['message' => 'Rate limit reached for tokens per minute']], 429, ['retry-after' => '2.5'])
+            // All three models are full; the first frees up in 2.5 s, the others later.
+            return ++$calls <= 3
+                ? Http::response(['error' => ['message' => 'Rate limit reached for tokens per minute']], 429, ['retry-after' => $calls === 1 ? '2.5' : '30'])
                 : Http::response(['choices' => [['message' => ['content' => 'Wah, 40 toko itu skala yang lumayan. Bagaimana kamu menjaga datanya tetap konsisten?']]]]);
         });
 
@@ -1102,8 +1103,63 @@ class ExamFlowTest extends TestCase
             ->assertOk()
             ->assertJsonPath('examiner_message.engine', 'cloud_llm');
 
-        $this->assertSame(2, $calls);
-        Sleep::assertSlept(fn ($duration) => $duration->totalMilliseconds === 2500.0);
+        $this->assertSame(4, $calls);
+        Sleep::assertSlept(fn ($duration) => $duration->totalMilliseconds > 2000 && $duration->totalMilliseconds <= 2500);
+    }
+
+    public function test_a_model_with_a_full_quota_is_skipped_by_the_next_turns_instead_of_waited_for(): void
+    {
+        Sleep::fake();
+        config(['exam.speed_mode' => 'online', 'services.groq.key' => 'test-key',
+            'services.groq.model' => 'openai/gpt-oss-120b', 'services.groq.fallback_model' => 'qwen/qwen3.8-27b']);
+        $asked = [];
+        Http::fake(function ($request) use (&$asked) {
+            if (! str_contains($request->url(), 'api.groq.com')) {
+                return Http::response([], 503);
+            }
+            $asked[] = $request['model'];
+
+            // Groq's message when the header is missing.
+            return $request['model'] === 'openai/gpt-oss-120b'
+                ? Http::response(['error' => ['message' => 'Rate limit reached on tokens per minute (TPM): Limit 8000, Used 7900. Please try again in 4.2s.']], 429)
+                : Http::response(['choices' => [['message' => ['content' => 'Empat puluh toko itu lumayan. Datanya kamu jaga konsisten gimana?']]]]);
+        });
+
+        $session = $this->startExam('wawancara', [1]);
+        foreach (['Saya membangun dashboard penjualan React untuk 40 toko retail di Malang.', 'Datanya saya ambil dari kasir tiap malam.'] as $i => $answer) {
+            $this->postJson(route('exam.answer', $session), ['answer' => $answer, 'duration_seconds' => 15, 'timestamp_seconds' => 15 * ($i + 1)])
+                ->assertOk()->assertJsonPath('examiner_message.engine', 'cloud_llm');
+        }
+
+        // The first model was asked once; after its 429 the next turns went straight to the second one, without waiting.
+        $this->assertSame(1, count(array_keys($asked, 'openai/gpt-oss-120b')));
+        $this->assertGreaterThanOrEqual(2, count(array_keys($asked, 'qwen/qwen3.8-27b')));
+        Sleep::assertNeverSlept();
+    }
+
+    public function test_turns_go_past_a_local_model_that_is_not_running_instead_of_asking_it_every_time(): void
+    {
+        $asked = 0;
+        Http::fake(function ($request) use (&$asked) {
+            if (str_contains($request->url(), '/exam/respond')) {
+                $asked++;
+
+                // What the AI service says when Ollama is closed (about 6 s on Windows).
+                return Http::response(['reply' => '', 'issues' => ['empty'], 'error' => 'ollama_unreachable: Ollama tidak berjalan di http://127.0.0.1:11434']);
+            }
+
+            return Http::response([], 503);
+        });
+
+        $session = $this->startExam('wawancara', [1]);
+        foreach (['Saya membangun dashboard penjualan React untuk 40 toko retail di Malang.', 'Datanya saya ambil dari kasir tiap malam.'] as $i => $answer) {
+            $this->postJson(route('exam.answer', $session), ['answer' => $answer, 'duration_seconds' => 15, 'timestamp_seconds' => 15 * ($i + 1)])
+                ->assertOk()->assertJsonPath('examiner_message.engine', 'offline_composer');
+        }
+
+        // Asked once; the second turn went straight to VOIC's own reply.
+        $this->assertSame(1, $asked);
+        $this->assertTrue(Cache::has(\App\Services\Exam\ExaminerService::LOCAL_DOWN_KEY));
     }
 
     public function test_offline_is_the_default_speed_mode_even_with_a_cloud_key(): void

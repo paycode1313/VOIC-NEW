@@ -79,6 +79,15 @@ class ExaminerService
 
     public const CLOUD_DOWN_SECONDS = 30;
 
+    /**
+     * After Ollama (or the AI service) is found not running, skip the local model for this long. Asking it costs
+     * about 6 s each time on Windows (a refused localhost connection takes 2 s, and the service tries more than
+     * once), twice per turn: with the cloud quota full the offline composer answered after 10-24 s (load test).
+     */
+    public const LOCAL_DOWN_KEY = 'voic.local.down';
+
+    public const LOCAL_DOWN_SECONDS = 30;
+
     /** Connection failures in the last minute, across visitors: one is a blip, two in a row means no internet. */
     public const CLOUD_FAILS_KEY = 'voic.cloud.connection_failures';
 
@@ -320,7 +329,9 @@ class ExaminerService
 
         // Speed mode "online": a fast cloud model answers first (about a second); when it fails
         // (no internet, quota), the local chain below takes over as if nothing happened.
+        $cloudTried = false;
         if ($this->onlineFirst()) {
+            $cloudTried = true;
             $cloud = $this->callCloudModel($messages, timeout: 8);
             $resolved = $cloud !== null ? $this->resolveModelReply($cloud, $turn) : null;
             $result = null;
@@ -347,7 +358,8 @@ class ExaminerService
 
         // Streaming: sentences are spoken while the model is still writing. A pure reaction
         // is followed by a fixed announcement, so it is not worth streaming.
-        if ($onSentence !== null && $localTurn['directive'] !== self::DIRECTIVE_REACT) {
+        $localDown = Cache::has(self::LOCAL_DOWN_KEY);
+        if ($onSentence !== null && $localTurn['directive'] !== self::DIRECTIVE_REACT && ! $localDown) {
             $streamed = $this->streamLocalModel($localTurn, $forLocal(), $onSentence);
             if ($streamed !== null) {
                 return $streamed;
@@ -355,7 +367,7 @@ class ExaminerService
         }
 
         $result = null;
-        $local = $this->callLocalModel($localTurn, $forLocal());
+        $local = $localDown || Cache::has(self::LOCAL_DOWN_KEY) ? null : $this->callLocalModel($localTurn, $forLocal());
         if ($local !== null && $this->guided() && ! self::isCoachDirective($turn['directive']) && $turn['directive'] !== self::DIRECTIVE_HELP) {
             $local = $this->guardLocalReply($local, $localTurn);
         }
@@ -373,7 +385,8 @@ class ExaminerService
         }
 
         if ($result === null) {
-            $cloud = $this->callCloudModel($messages);
+            // Already asked (and waited for) at the start of this turn: only a model that is free right now.
+            $cloud = $this->callCloudModel($messages, waitForQuota: ! $cloudTried);
             if ($cloud !== null && ($resolved = $this->resolveModelReply($cloud, $turn)) !== null) {
                 $result = $resolved + ['audio_url' => null, 'engine' => 'cloud_llm'];
             }
@@ -627,6 +640,9 @@ class ExaminerService
                     $event = json_decode(substr($buffer, 0, $newline), true);
                     $buffer = substr($buffer, $newline + 1);
 
+                    if (($event['type'] ?? null) === 'error' && str_starts_with((string) ($event['message'] ?? ''), 'ollama_unreachable')) {
+                        self::noteLocalDown((string) $event['message']);
+                    }
                     if (($event['type'] ?? null) === 'done') {
                         $model = $event['model'] ?? null;
                         $this->lastTimings = array_filter([
@@ -667,6 +683,9 @@ class ExaminerService
             }
         } catch (\Throwable $exception) {
             Log::info('Local examiner stream unavailable: '.$exception->getMessage());
+            if ($exception instanceof ConnectionException) {
+                self::noteLocalDown('AI service unreachable');
+            }
         }
 
         if ($spoken === [] && $received === 0) {
@@ -2209,6 +2228,9 @@ class ExaminerService
 
             $reply = trim((string) $response->json('reply', ''));
             $this->lastModel = $response->json('model');
+            if (str_starts_with((string) $response->json('error', ''), 'ollama_unreachable')) {
+                self::noteLocalDown((string) $response->json('error'));
+            }
             if (! $response->successful() || $reply === '') {
                 // Why the offline composer answered instead (quality gate, model error): visible in laravel.log.
                 Log::info('Local examiner reply not used ('.$turn['directive'].'): '.json_encode([
@@ -2219,8 +2241,21 @@ class ExaminerService
             return $response->successful() && $reply !== '' ? $reply : null;
         } catch (\Throwable $exception) {
             Log::info('Local examiner model unavailable: '.$exception->getMessage());
+            if ($exception instanceof ConnectionException) {
+                self::noteLocalDown('AI service unreachable');
+            }
 
             return null;
+        }
+    }
+
+    /**
+     * The local model is not running: the next turns go past it for LOCAL_DOWN_SECONDS.
+     */
+    protected static function noteLocalDown(string $why): void
+    {
+        if (Cache::add(self::LOCAL_DOWN_KEY, true, self::LOCAL_DOWN_SECONDS)) {
+            Log::info('Local examiner not running ('.Str::limit($why, 120).'), skipped for '.self::LOCAL_DOWN_SECONDS.'s.');
         }
     }
 
@@ -2288,6 +2323,8 @@ class ExaminerService
             ['key' => (string) Config::get('services.openai.key', ''), 'url' => 'https://api.openai.com/v1/chat/completions', 'model' => (string) Config::get('services.openai.model', 'gpt-4o-mini')],
         ];
 
+        // Models whose free per-minute quota is full: [seconds until free, provider, body].
+        $busy = [];
         foreach ($providers as $provider) {
             if ($provider['key'] === '' || $provider['model'] === '') {
                 continue;
@@ -2303,42 +2340,16 @@ class ExaminerService
                 $body = ['reasoning_effort' => 'low', 'max_tokens' => $maxTokens + 240] + $body;
             }
 
+            // Another visitor's turn just found this model's quota full: go straight to the next model.
+            $freeAt = (float) Cache::get(self::cloudBusyKey($provider), 0);
+            if ($freeAt > microtime(true)) {
+                $busy[] = [$freeAt - microtime(true), $provider, $body];
+
+                continue;
+            }
+
             try {
-                $send = fn () => Http::connectTimeout(3)->timeout($timeout)->withToken($provider['key'])->post($provider['url'], $body);
-                $response = $send();
-                if ($response->status() === 429) {
-                    self::noteQuotaFull();
-                }
-                // Free tiers limit tokens per minute (Groq: 8000, about three turns). When the quota frees up
-                // within a few seconds, waiting is far quicker than the local model on a laptop CPU.
-                $retryAfter = (float) $response->header('retry-after');
-                // Not for extras such as the report's rewrites: finishing a session never waits for the quota.
-                if ($waitForQuota && $response->status() === 429 && $retryAfter > 0 && $retryAfter <= self::CLOUD_RETRY_WAIT) {
-                    Sleep::for((int) ceil($retryAfter * 1000))->milliseconds();
-                    $response = $send();
-                }
-
-                $reply = trim((string) $response->json('choices.0.message.content', ''));
-                // Out of tokens (a reasoning model can spend most of them thinking): the reply stops mid-word,
-                // "...itu kan jawaban buat to". Keep the sentences that are complete, or ask the next model.
-                if ($response->json('choices.0.finish_reason') === 'length') {
-                    $complete = preg_match('/^.*[.!?…]["”]?/us', $reply, $match) ? trim($match[0]) : '';
-                    if ($complete === '') {
-                        Log::warning("Cloud examiner model {$provider['model']} ran out of tokens before one full sentence.");
-
-                        continue;
-                    }
-                    $reply = $complete;
-                }
-                if ($response->successful() && $reply !== '') {
-                    Cache::forget(self::CLOUD_FAILS_KEY);
-
-                    return $reply;
-                }
-                // Without this the app silently falls back to the (slow) local model, e.g. when the
-                // provider retired the model or the free per-minute token quota ran out (429).
-                Log::warning("Cloud examiner model {$provider['model']} failed: HTTP {$response->status()} "
-                    .Str::limit((string) $response->json('error.message', $response->body()), 200));
+                $result = $this->askCloud($provider, $body, $timeout);
             } catch (ConnectionException $exception) {
                 // One slow connection is often a blip of the venue's Wi-Fi: pausing the cloud for every visitor at
                 // the booth would send them all to the slow local AI. Try the next model at once; a second failure
@@ -2356,10 +2367,96 @@ class ExaminerService
                 return null;
             } catch (\Throwable $exception) {
                 Log::warning('Cloud examiner model failed: '.$exception->getMessage());
+
+                continue;
+            }
+
+            if (is_string($result)) {
+                return $result;
+            }
+            if ($result !== null) {
+                $busy[] = [$result, $provider, $body];
+            }
+        }
+
+        // Every model's quota is full. Free tiers limit tokens per minute (Groq: 8000, about three turns);
+        // when one frees up within a few seconds, waiting is far quicker than the local model on a laptop CPU.
+        // Not for extras such as the report's rewrites: finishing a session never waits for the quota.
+        // Before, a turn waited for the first model even while the second one was free (load test with
+        // ten callers at once: 6-12 s to the first sentence).
+        usort($busy, fn ($a, $b) => $a[0] <=> $b[0]);
+        if ($waitForQuota && $busy !== [] && $busy[0][0] <= self::CLOUD_RETRY_WAIT) {
+            [$wait, $provider, $body] = $busy[0];
+            Sleep::for((int) ceil(max(0, $wait) * 1000))->milliseconds();
+            try {
+                $result = $this->askCloud($provider, $body, $timeout);
+
+                return is_string($result) ? $result : null;
+            } catch (\Throwable $exception) {
+                Log::warning('Cloud examiner model failed after waiting for its quota: '.$exception->getMessage());
             }
         }
 
         return null;
+    }
+
+    /**
+     * Ask one cloud model. The reply, or the seconds until its quota is free again (HTTP 429), or null.
+     *
+     * @param  array{key: string, url: string, model: string}  $provider
+     * @param  array<string, mixed>  $body
+     */
+    protected function askCloud(array $provider, array $body, int $timeout): string|float|null
+    {
+        $response = Http::connectTimeout(3)->timeout($timeout)->withToken($provider['key'])->post($provider['url'], $body);
+
+        if ($response->status() === 429) {
+            self::noteQuotaFull();
+            $message = (string) $response->json('error.message', $response->body());
+            // Groq sends retry-after in seconds; its message says "Please try again in 1m2.5s" or "in 850ms".
+            $seconds = (float) $response->header('retry-after');
+            if ($seconds <= 0 && preg_match('/try again in (?:(\d+)m)?([\d.]+)(ms|s)/', $message, $match)) {
+                $seconds = (int) $match[1] * 60 + (float) $match[2] / ($match[3] === 'ms' ? 1000 : 1);
+            }
+            $seconds = $seconds > 0 ? min($seconds, 120.0) : 5.0;
+            // Shared by every visitor: the next turn skips this model instead of asking it again.
+            Cache::put(self::cloudBusyKey($provider), microtime(true) + $seconds, (int) ceil($seconds) + 1);
+            Log::warning("Cloud examiner model {$provider['model']} failed: HTTP 429 ".Str::limit($message, 200));
+
+            return $seconds;
+        }
+
+        $reply = trim((string) $response->json('choices.0.message.content', ''));
+        // Out of tokens (a reasoning model can spend most of them thinking): the reply stops mid-word,
+        // "...itu kan jawaban buat to". Keep the sentences that are complete, or ask the next model.
+        if ($response->json('choices.0.finish_reason') === 'length') {
+            $complete = preg_match('/^.*[.!?…]["”]?/us', $reply, $match) ? trim($match[0]) : '';
+            if ($complete === '') {
+                Log::warning("Cloud examiner model {$provider['model']} ran out of tokens before one full sentence.");
+
+                return null;
+            }
+            $reply = $complete;
+        }
+        if ($response->successful() && $reply !== '') {
+            Cache::forget(self::CLOUD_FAILS_KEY);
+
+            return $reply;
+        }
+        // Without this the app silently falls back to the (slow) local model, e.g. when the
+        // provider retired the model.
+        Log::warning("Cloud examiner model {$provider['model']} failed: HTTP {$response->status()} "
+            .Str::limit((string) $response->json('error.message', $response->body()), 200));
+
+        return null;
+    }
+
+    /**
+     * @param  array{url: string, model: string}  $provider
+     */
+    protected static function cloudBusyKey(array $provider): string
+    {
+        return 'voic.cloud.busy.'.md5($provider['url'].'|'.$provider['model']);
     }
 
     /**

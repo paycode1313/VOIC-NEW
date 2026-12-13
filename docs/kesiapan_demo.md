@@ -20,8 +20,12 @@ Hasil uji 10 Des 2026 (laptop i5-8250U, tanpa GPU, Wi-Fi rumah):
   penguji offline. Cerebras tidak dipakai (`CEREBRAS_API_KEY` sengaja dikosongkan).
 - **Suara online (edge-tts)** yang paling lama: 2,7–6 detik per kalimat hari itu. Kalimat-kalimat satu balasan kini disuarakan
   bersamaan, jadi satu balasan (3 kalimat) selesai ±6 detik; kalimat pertama mulai terdengar ±5 detik setelah pengunjung selesai bicara.
-- **Kuota gratis Groq: 8.000 token per menit**, satu giliran memakai ±1.300–1.900 token, jadi kira-kira 4–5 balasan per menit untuk
-  **semua** pengunjung bersama. Tanggal 2 Des sempat kena batas (error 429). Di booth, sebaiknya maksimal 2 orang menelpon bersamaan.
+- **Kuota gratis Groq: 8.000 token per menit untuk tiap model** (ada tiga model), satu giliran memakai ±2.000 token, jadi
+  kira-kira 11 balasan per menit untuk **semua** pengunjung bersama. Kalau satu model penuh, giliran berikutnya langsung pindah ke
+  model lain; baru kalau ketiganya penuh, balasan menunggu beberapa detik atau dijawab penguji offline.
+  Uji beban 14 Des (Apache, tanpa suara): 6 orang menelpon bersamaan → semua dijawab Groq, kalimat pertama rata-rata 6 detik,
+  paling lama 12 detik; 10 orang bersamaan → rata-rata 6 detik, sebagian 13–17 detik. **Supaya balasan tetap cepat, maksimal 3–4 HP
+  menelpon bersamaan.** Untuk keramaian lebih besar perlu kuota Groq berbayar (Developer tier).
 - **Kamera** menyala sendiri saat telepon dimulai (pengunjung bisa mematikannya). Wajah dibaca di perangkat itu sendiri
   (kontak mata, ekspresi; video tidak dikirim), dan teman ngobrol AI menanggapi kalau pengunjung tampak tegang atau tidak menatap
   layar. Model wajahnya ±6,6 MB lewat tunnel: HP mengunduhnya sejak halaman isi nama, lalu menyimpannya di cache.
