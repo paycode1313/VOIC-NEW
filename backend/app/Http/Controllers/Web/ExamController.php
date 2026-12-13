@@ -569,6 +569,7 @@ class ExamController extends Controller
                 'shared' => $shared,
                 'shareUrl' => $canManage && ! $shared ? $practiceSession->shareUrl() : null, // sharing outside VOIC is the owner's call, not a mentor's
                 'phoneQr' => PublicUrl::reachableFromPhone(),
+                'study' => $this->studyState($practiceSession, $canManage && ! $shared),
             ]);
         }
 

@@ -40,6 +40,11 @@
             </div>
         </section>
 
+        @if ($study ?? null)
+            {{-- User trial: which call this was, and the questionnaire after the third. --}}
+            @include('exam.partials.study')
+        @endif
+
         @include('exam.partials.coach-notes', ['loadable' => ! $shared, 'hearable' => ! $shared])
         @if (! $shared && ($report['summary_source'] ?? null) === 'pending')
             {{-- The notes are on screen at once; the AI's version arrives here a few seconds later. --}}

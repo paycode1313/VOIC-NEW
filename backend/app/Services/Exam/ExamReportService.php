@@ -264,6 +264,8 @@ class ExamReportService
             'feedback_notes' => $notes,
         ]);
 
+        app(UserStudy::class)->record($session, $report);
+
         return $report;
     }
 
