@@ -280,6 +280,26 @@ class BoothTest extends TestCase
             ->assertJsonPath('advice', fn ($advice) => str_contains((string) $advice, 'Kuota AI cloud gratis penuh'));
     }
 
+    public function test_the_operator_is_told_when_no_cloud_key_is_set_or_nothing_answers(): void
+    {
+        Cache::flush();
+        config(['services.groq.key' => '', 'services.cerebras.key' => '', 'services.openai.key' => '']);
+        Cache::put('voic.connectivity', ['internet' => true, 'cloud_ai' => false, 'online_voice' => true, 'ai_service' => false], 60);
+        $this->withSession(['booth_unlocked' => true])->getJson(route('booth.health'))->assertOk()
+            ->assertJsonPath('level', 'amber')
+            ->assertJsonPath('advice', fn ($advice) => str_contains((string) $advice, 'GROQ_API_KEY kosong'));
+
+        // A key is set, yet every turn came from the fallback (seen with the cloud and the local model both down).
+        config(['services.groq.key' => 'test-key']);
+        $session = PracticeSession::create(['user_id' => null, 'scenario_type' => 'Wawancara Kerja', 'exam_mode' => 'wawancara']);
+        foreach (range(1, 5) as $i) {
+            $session->messages()->create(['sender' => 'ai', 'message' => 'Halo', 'meta' => ['engine' => 'offline_composer']]);
+        }
+        $this->withSession(['booth_unlocked' => true])->getJson(route('booth.health'))
+            ->assertJsonPath('level', 'red')
+            ->assertJsonPath('advice', fn ($advice) => str_contains((string) $advice, 'voic:doctor'));
+    }
+
     public function test_the_operator_is_told_when_the_free_daily_quota_runs_out(): void
     {
         Cache::flush();

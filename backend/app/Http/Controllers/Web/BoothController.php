@@ -129,7 +129,7 @@ class BoothController extends Controller
         // Red: visitors mostly get the fallback. Amber: it happens now and then, or the quota is getting tight.
         $level = match (true) {
             $total >= 4 && $composerShare > 0.5, ! $connectivity['internet'] && $counts['local'] === 0 && $total > 0 => 'red',
-            $composerShare >= 0.2 || $counts['local'] > 0 || $quotaFull >= 5 || $dailyFull !== [] => 'amber',
+            $composerShare >= 0.2 || $counts['local'] > 0 || $quotaFull >= 5 || $dailyFull !== [] || ! ExaminerService::cloudConfigured() => 'amber',
             default => 'green',
         };
 
@@ -143,8 +143,10 @@ class BoothController extends Controller
                 ! $connectivity['internet'] => 'Internet putus: penguji memakai AI lokal (lambat) atau jawaban cadangan. Cek Wi-Fi atau pakai hotspot HP.',
                 isset($dailyFull[$main]) => 'Kuota harian gratis '.$main.' habis (sampai ±'.Carbon::parse($dailyFull[$main])->format('H:i').'): lawan bicara dijawab model cadangan yang kurang luwes. Aktifkan paket berbayar Groq (Developer) atau ganti GROQ_API_KEY dengan akun lain.',
                 $level === 'red' && $quotaFull > 0 => 'Kuota AI cloud gratis penuh: sebagian besar giliran dijawab cadangan. Beri jeda antar pengunjung beberapa menit.',
+                ! ExaminerService::cloudConfigured() => 'Kunci AI cloud belum diisi (GROQ_API_KEY kosong): lawan bicara memakai AI lokal yang lambat atau jawaban cadangan yang lebih kaku. Isi GROQ_API_KEY di backend/.env, lalu jalankan ulang VOIC.',
                 $quotaFull >= 5 => 'Kuota cloud mulai penuh ('.$quotaFull.'x dalam 10 menit). Masih tertangani model cadangan, tapi jangan tambah pengunjung bersamaan.',
                 $counts['local'] > 0 => 'Sebagian giliran dijawab AI lokal (lebih lambat). Biasanya karena cloud sempat tidak bisa dihubungi.',
+                $level === 'red' => 'Sebagian besar giliran dijawab jawaban cadangan: AI cloud dan AI lokal tidak menjawab. Jalankan php artisan voic:doctor untuk melihat penyebabnya.',
                 default => null,
             },
         ]);
