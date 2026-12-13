@@ -276,6 +276,11 @@
                         </a>
                     </div>
                 </section>
+
+                {{-- Pace and filler words from call to call, once there are two calls to compare. --}}
+                @if (count($progress) >= 2)
+                    <x-call-progress :progress="$progress" class="mt-6" />
+                @endif
             </div>
 
             {{-- Right Column (5 cols): Recent Sessions --}}
