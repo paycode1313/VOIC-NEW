@@ -233,8 +233,9 @@ layar booth (QR untuk HP) dan `/booth` (PIN) di laptop operator. Pakai headset b
 > **[ISI kalau sudah ada: hasil pelatihan model lokal, dari `php artisan voic:compare-models --score`.]**
 
 **Q: Berapa orang bisa memakai bersamaan?**
-> Dengan kuota gratis, nyaman untuk 3–4 orang menelpon bersamaan (diuji 14 Des 2026). Untuk kampus perlu kuota berbayar;
-> biayanya **[ISI]** per telepon 10 menit.
+> Dengan kuota gratis, nyaman untuk 3–4 orang menelpon bersamaan (diuji 14 Des 2026), tapi kuota harian gratisnya hanya cukup
+> ±10 telepon sehari; setelah itu model cadangan yang menjawab. Untuk kampus dan hari ramai dipakai paket berbayar, yang dibayar per
+> pemakaian; biayanya **[ISI: hitung dari harga Groq]** per telepon 10 menit.
 
 **Q: Siapa yang akan membayar?**
 > **[ISI: sesuaikan dengan slide model bisnis.]**
