@@ -2030,27 +2030,30 @@ class ExaminerService
     {
         $isEn = $turn['language'] === 'en';
         $isHr = $turn['role_type'] === 'hrd';
-        $you = $isEn ? 'you' : 'kamu';
         $answer = (string) $turn['answer'];
         $userText = implode(' ', array_map(fn ($item) => $item['content'], array_filter($turn['history'] ?? [], fn ($item) => $item['role'] === 'user'))).' '.$answer;
         $all = $this->analyzer->analyzeAnswer($userText, 0, '', $turn['mode']);
         $now = $this->analyzer->analyzeAnswer($answer, 0, (string) $turn['question'], $turn['mode']);
 
         if ($turn['directive'] === self::DIRECTIVE_COACH_CLOSE) {
+            // A goodbye between people: thanks, one thing that went well, one thing for next time, a warm wish.
+            $dosen = $this->offlineRole($turn) === 'dosen';
             $good = match (true) {
-                $all['has_example'] => $isEn ? 'You already back your points with real examples.' : ucfirst($you).' sudah bagus memberi contoh nyata.',
-                count($all['connectors']) >= 2 => $isEn ? 'Your answers already flow in a clear order.' : 'Alur jawaban '.$you.' sudah runtut.',
-                default => $isEn ? 'You kept talking and tried every time, that is the most important start.' : ucfirst($you).' berani mencoba dan terus bicara, itu modal paling penting.',
+                $all['has_example'] => $isEn ? 'You back your points with real examples, so it is easy to picture.' : ($dosen ? 'Kamu sudah bagus memberi contoh nyata.' : 'Kamu udah jago kasih contoh nyata, jadi ceritamu gampang kebayang.'),
+                count($all['connectors']) >= 2 => $isEn ? 'Your story already flows in a clear order.' : ($dosen ? 'Alur penjelasanmu sudah runtut.' : 'Alur ceritamu udah runtut.'),
+                default => $isEn ? 'You kept talking and kept trying, that is the most important start.' : ($dosen ? 'Kamu berani mencoba dan terus bicara, itu modal paling penting.' : 'Kamu berani nyoba dan terus ngomong, itu modal paling penting.'),
             };
             $practice = match (true) {
-                $all['filler_rate'] >= 3 => $isEn ? 'Keep practising replacing fillers with a short silent pause.' : 'Terus latih mengganti kata pengisi dengan jeda diam sebentar.',
-                ! $all['has_numbers'] => $isEn ? 'Keep practising stating results with a number.' : 'Terus latih menyebut hasil dengan angka.',
-                default => $isEn ? 'Keep practising the pattern: point, reason, example.' : 'Terus latih pola: poin, alasan, contoh.',
+                $all['filler_rate'] >= 3 => $isEn ? 'Next time, try a short silent pause instead of "um".' : ($dosen ? 'Lain kali, coba ganti kata pengisi dengan jeda diam sebentar.' : 'Next time, coba ganti "eh" pakai jeda diam sebentar ya.'),
+                ! $all['has_numbers'] => $isEn ? 'Next time, try to say the result with a number.' : ($dosen ? 'Lain kali, coba sebutkan hasilnya dengan angka.' : 'Next time, coba sebut hasilnya pakai angka ya.'),
+                default => $isEn ? 'Next time, try the pattern: point, reason, example.' : ($dosen ? 'Lain kali, coba pakai pola: poin, alasan, contoh.' : 'Next time, coba pakai pola poin, alasan, contoh ya.'),
             };
 
             return $isEn
-                ? "Okay, let's wrap up our chat here. {$good} {$practice} Good luck, you're gonna do great!"
-                : "Oke, segitu dulu ya obrolan kita. {$good} {$practice} Semangat, ".($isHr ? 'aku yakin kamu bisa' : 'saya yakin kamu bisa').'!';
+                ? "Okay, let's wrap up here, thanks for the chat! {$good} {$practice} Good luck, you're gonna do great!"
+                : ($dosen
+                    ? "Baik, kita cukupkan di sini. Terima kasih sudah bercerita. {$good} {$practice} Semangat, saya yakin kamu bisa!"
+                    : "Oke, segitu dulu ya obrolan kita, makasih udah ngobrol! {$good} {$practice} Semangat, ".($isHr ? 'aku' : 'saya').' yakin kamu bisa!');
         }
 
         if (self::offersGoodbye($answer, (string) ($turn['question'] ?? ''))) {
@@ -2269,7 +2272,10 @@ class ExaminerService
         $role = $this->offlineRole($turn);
         $answer = trim((string) $turn['answer']);
         $now = $this->analyzer->analyzeAnswer($answer, 0, (string) $turn['question'], $turn['mode']);
-        $hello = (bool) preg_match('/^\W*(halo|hallo|hai|hi|hello|hey|selamat\s+(pagi|siang|sore|malam)|assalamu|permisi|good\s+(morning|afternoon|evening))(?![\p{L}])/iu', $answer);
+        // "Halo kak, saya Rina, fresh graduate..." is a hello; "Halo kak, aku lagi ngincer posisi data analyst" is an answer.
+        $hello = preg_match('/^\W*(halo|hallo|hai|hi|hello|hey|selamat\s+(pagi|siang|sore|malam)|assalamu|permisi|good\s+(morning|afternoon|evening))(?![\p{L}])/iu', $answer)
+            && (count(preg_split('/\s+/u', $answer) ?: []) <= 5
+                || preg_match('/(?<![\p{L}])(nama(ku| saya)?|saya|aku|gue|i\'?m|my name is)\s+(adalah\s+)?\p{Lu}/u', $answer));
         $result = $now['has_numbers'] || preg_match('/(?<![\p{L}])(hasil(nya)?|berhasil|akhirnya|as a result|in the end|turned out|ended up)(?![\p{L}])/iu', $answer);
         $kind = match (true) {
             $hello => 'hello',

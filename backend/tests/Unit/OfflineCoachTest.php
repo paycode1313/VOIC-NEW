@@ -73,6 +73,24 @@ class OfflineCoachTest extends TestCase
         $hello = $this->coach('Halo kak, saya Rina, fresh graduate informatika dari Unpad.', turn: 1);
         $this->assertStringStartsWith('Halo juga!', $hello);
         $this->assertStringNotContainsString('hasil', mb_strtolower($hello));
+
+        // A hello with an answer in it is an answer.
+        $answer = $this->coach('Halo kak, aku lagi ngincer posisi data analyst soalnya suka ngulik data.', turn: 1);
+        $this->assertStringNotContainsString('Nice to meet you', $answer);
+    }
+
+    public function test_the_goodbye_thanks_in_each_partners_voice(): void
+    {
+        $close = fn (string $role) => app(ExaminerService::class)->offlineCoach([
+            'language' => 'id', 'role_type' => $role, 'mode' => $role === 'hrd' ? 'wawancara' : 'sidang', 'topic' => 'Data',
+            'directive' => ExaminerService::DIRECTIVE_COACH_CLOSE, 'question' => 'Mau udahan?', 'answer' => 'Udahan dulu ya, dadah.',
+            'history' => [['role' => 'user', 'content' => 'Waktu magang saya bikin dashboard, laporan seminggu jadi sehari.']], 'turn' => 6,
+        ]);
+        $this->assertStringContainsString('makasih udah ngobrol', $close('hrd'));
+        $this->assertStringContainsString('Terima kasih sudah bercerita', $dosen = $close('dosen_penguji'));
+        $this->assertDoesNotMatchRegularExpression('/(?<![\p{L}])(udah|jago|next time)(?![\p{L}])/iu', $dosen);
+        // "seminggu jadi sehari" is a result with a number in it: no "say it with a number" for next time.
+        $this->assertStringNotContainsString('angka', $dosen);
     }
 
     public function test_asking_to_practise_a_topic_gets_that_topic(): void
