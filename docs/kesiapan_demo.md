@@ -20,6 +20,10 @@ Hasil uji 10 Des 2026 (laptop i5-8250U, tanpa GPU, Wi-Fi rumah):
   penguji offline. Cerebras tidak dipakai (`CEREBRAS_API_KEY` sengaja dikosongkan).
 - **Suara online (edge-tts)** yang paling lama: 2,7–6 detik per kalimat hari itu. Kalimat-kalimat satu balasan kini disuarakan
   bersamaan, jadi satu balasan (3 kalimat) selesai ±6 detik; kalimat pertama mulai terdengar ±5 detik setelah pengunjung selesai bicara.
+  Uji 14 Des (36 kalimat lewat AI service): saat layanan Microsoft lancar, rata-rata 0,7 detik per kalimat (90% di bawah 0,9 detik).
+  Kadang ada beberapa menit layanannya macet: kalimat ditunggu paling lama 8 detik (dengan percobaan ulang bersamaan), lalu dibacakan
+  suara browser; setelah 3 kalimat gagal berturut-turut, 10 detik berikutnya langsung pakai suara browser. Ini dari sisi Microsoft,
+  bukan beban booth (uji satu per satu dan tiga sekaligus hasilnya sama).
 - **Kuota gratis Groq: 8.000 token per menit untuk tiap model** (ada tiga model), satu giliran memakai ±2.000 token, jadi
   kira-kira 11 balasan per menit untuk **semua** pengunjung bersama. Kalau satu model penuh, giliran berikutnya langsung pindah ke
   model lain; baru kalau ketiganya penuh, balasan menunggu beberapa detik atau dijawab penguji offline.
