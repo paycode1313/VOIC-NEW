@@ -790,7 +790,8 @@ export default function examRoom(config) {
             this.clearCountdown();
             const durationSeconds = Math.min(900, Math.round((Date.now() - (this.answerStartedAt || Date.now())) / 1000));
             const form = new FormData();
-            form.append('duration_seconds', durationSeconds);
+            // A typed answer has no speaking time: the talking pace in the notes counts spoken words only.
+            form.append('duration_seconds', this.typingMode ? 0 : durationSeconds);
             form.append('timestamp_seconds', Math.round((Date.now() - this.sessionStartedAt) / 1000));
             const facial = this.facialSummary();
             if (facial) Object.entries(facial).forEach(([key, value]) => form.append(`facial[${key}]`, value));

@@ -373,4 +373,30 @@ class CoachSessionTest extends TestCase
         $this->assertStringNotContainsString('20%', implode(' ', $phrases));
         $this->assertStringNotContainsString('omzet', implode(' ', $phrases));
     }
+
+    public function test_the_talking_pace_only_counts_what_was_said_out_loud(): void
+    {
+        Cache::flush();
+        config(['services.groq.key' => '']);
+        Http::fake(fn () => Http::response([], 503));
+
+        $spoken = 'saya bikin laporan penjualan mingguan untuk tim sales di kantor cabang supaya mereka tahu produk mana yang paling laku tiap minggu itu';
+        $typed = 'terus saya juga bikin dashboard kecil pakai spreadsheet supaya manajer bisa lihat angka harian tanpa nunggu laporan selesai dan tim bisa langsung ambil keputusan soal stok barang di gudang';
+        $session = $this->startCoach();
+        // Spoken: 22 words in 11 seconds. Typed answers come with no speaking time.
+        $this->postJson(route('exam.answer', $session), ['answer' => $spoken, 'duration_seconds' => 11, 'timestamp_seconds' => 15])->assertOk();
+        $this->postJson(route('exam.answer', $session), ['answer' => $typed, 'duration_seconds' => 0, 'timestamp_seconds' => 90])->assertOk();
+        $this->postJson(route('exam.finish', $session), ['duration_seconds' => 120])->assertOk();
+
+        $stats = $session->refresh()->feedback_notes['coach_report']['stats'];
+        $this->assertSame(11, $stats['speaking_seconds']);
+        $this->assertSame(22, $stats['spoken_words']);
+        $this->assertSame(120, $stats['average_wpm']);
+
+        // Only typing: no pace at all.
+        $typedOnly = $this->startCoach();
+        $this->postJson(route('exam.answer', $typedOnly), ['answer' => $typed, 'duration_seconds' => 0, 'timestamp_seconds' => 40])->assertOk();
+        $this->postJson(route('exam.finish', $typedOnly), ['duration_seconds' => 60])->assertOk();
+        $this->assertNull($typedOnly->refresh()->feedback_notes['coach_report']['stats']['average_wpm']);
+    }
 }

@@ -186,7 +186,12 @@ class ExamReportService
 
         $userText = $userMessages->pluck('message')->implode(' ');
         $metrics = $this->analyzer->analyzeAnswer($userText, 0, '', $mode);
-        $speakingSeconds = (int) $userMessages->sum(fn (SessionMessage $message) => (int) ($message->meta['duration_seconds'] ?? 0));
+        // Typed answers come with no speaking time, so the pace is spoken words over spoken seconds only.
+        $spokenMessages = $userMessages->filter(fn (SessionMessage $message) => (int) ($message->meta['duration_seconds'] ?? 0) > 0);
+        $speakingSeconds = (int) $spokenMessages->sum(fn (SessionMessage $message) => (int) $message->meta['duration_seconds']);
+        $spokenWords = $spokenMessages->count() === $userMessages->count()
+            ? $metrics['word_count']
+            : $this->analyzer->analyzeAnswer($spokenMessages->pluck('message')->implode(' '), 0, '', $mode)['word_count'];
         $fillers = $metrics['fillers'];
         arsort($fillers);
 
@@ -239,7 +244,8 @@ class ExamReportService
                 'turns' => $userMessages->count(),
                 'total_words' => $metrics['word_count'],
                 'speaking_seconds' => $speakingSeconds,
-                'average_wpm' => $speakingSeconds >= 10 ? (int) round($metrics['word_count'] / ($speakingSeconds / 60)) : null,
+                'spoken_words' => $spokenWords,
+                'average_wpm' => $speakingSeconds >= 10 ? (int) round($spokenWords / ($speakingSeconds / 60)) : null,
                 'fillers' => $fillers,
                 'filler_count' => $metrics['filler_count'],
             ],

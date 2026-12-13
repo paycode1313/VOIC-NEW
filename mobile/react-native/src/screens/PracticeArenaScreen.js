@@ -356,10 +356,9 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
     setIsAnswerModalOpen(false);
     setSpeechInput('');
     setIsProcessing(true);
-    const answerSeconds = Math.max(1, Math.round((Date.now() - answerStartRef.current) / 1000));
-
     try {
-      const res = await apiService.answerExam(sessionId, trimmed, answerSeconds, secondsElapsed);
+      // Typed, so no speaking time: the talking pace in the notes counts spoken answers only.
+      const res = await apiService.answerExam(sessionId, trimmed, 0, secondsElapsed);
       setIsProcessing(false);
 
       if (!res.success) {

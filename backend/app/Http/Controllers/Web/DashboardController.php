@@ -79,7 +79,8 @@ class DashboardController extends Controller
         return $user->practiceSessions()->latest()->take(30)->get(['id', 'feedback_notes', 'scenario_type', 'created_at'])
             ->map(function ($session) {
                 $stats = (array) ($session->feedback_notes['coach_report']['stats'] ?? []);
-                $words = (int) ($stats['total_words'] ?? 0);
+                // Fillers are about speech, so typed words are left out (older notes only have total_words).
+                $words = (int) ($stats['spoken_words'] ?? $stats['total_words'] ?? 0);
                 $wpm = isset($stats['average_wpm']) ? (int) $stats['average_wpm'] : null;
                 // Under 20 words there is too little to say anything about fillers.
                 $fillers = $words >= 20 ? round(100 * (int) ($stats['filler_count'] ?? 0) / $words, 1) : null;
