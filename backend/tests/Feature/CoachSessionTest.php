@@ -150,7 +150,7 @@ class CoachSessionTest extends TestCase
 
         // The tips came (no number, no result in the answers), with gaps for the caller's own facts.
         $this->assertStringContainsString('angkamu sendiri', implode(' ', $replies));
-        $this->assertStringContainsString('"Hasilnya, ..."', implode(' ', $replies));
+        $this->assertStringContainsString('"Hasilnya, …"', implode(' ', $replies));
         foreach ($replies as $reply) {
             $this->assertStringNotContainsString('dua hari lebih cepat', $reply);
             $this->assertStringNotContainsString('87 persen', $reply);

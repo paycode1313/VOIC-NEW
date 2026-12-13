@@ -2059,11 +2059,25 @@ class ExaminerService
 
         $said = implode(' ', array_map(fn ($item) => (string) $item['content'], array_filter($turn['history'] ?? [], fn ($item) => $item['role'] !== 'user')));
         $wrap = ! empty($turn['wrap_up']);
+        $role = $this->offlineRole($turn);
+
+        // "Maaf, bisa diulang pertanyaannya?": the same question again, not a tip or a new question.
+        // The question in the last line, or the whole line when it asked nothing ("Coba ulang pakai cara itu.").
+        if (self::asksToRepeat($answer) && ($last = self::lastQuestionOf((string) $turn['question']) ?? (trim((string) $turn['question']) ?: null)) !== null) {
+            return match ($role) {
+                'hrd' => $isEn ? 'Sure! I was asking: ' : 'Boleh dong. Tadi aku nanya: ',
+                'investor' => $isEn ? 'Sure. My question was: ' : 'Sure. Tadi saya tanya: ',
+                default => $isEn ? 'Of course, let me repeat: ' : 'Baik, saya ulangi: ',
+            }.$last;
+        }
 
         // "Makasih kak, membantu banget": a warm reply and one more practice, not a critique of a "short answer".
         if ($now['word_count'] <= 14 && preg_match('/\b(makasih|terima ?kasih|thanks|thank you|membantu banget|helpful)\b/iu', $answer)) {
-            return ($isEn ? "You're welcome, glad it helps! Anyway, I'm curious: " : 'Sama-sama, seneng bisa bantu! Anyway, aku penasaran nih: ')
-                .$this->coachPracticeQuestion($turn);
+            return match ($role) {
+                'hrd' => $isEn ? "You're welcome, glad it helps! Anyway, I'm curious: " : 'Sama-sama, seneng bisa bantu! Anyway, aku penasaran nih: ',
+                'investor' => $isEn ? 'Sure, no problem. Okay, next: ' : 'Sama-sama. Oke, lanjut ya: ',
+                default => $isEn ? "You're welcome. Let's continue: " : 'Sama-sama. Kita lanjut ya: ',
+            }.$this->coachPracticeQuestion($turn);
         }
 
         // "Saya mau latihan pertanyaan kelemahan" / "kalau ditanya gaji saya bingung": coach that very topic.
@@ -2074,40 +2088,61 @@ class ExaminerService
             return $topic['tip'].' '.($isEn ? 'Try it now: ' : 'Coba jawab sekarang: ').$topic['question'];
         }
 
+        // "Saya gugup banget": calm first and an easy question, like the cloud's TEGANG turn. A tip here felt cold.
+        if (self::saysNervous($answer)) {
+            return match ($role) {
+                'hrd' => $isEn ? "That's totally normal, honestly. Take a breath, there's no wrong answer here. Let's go slow: " : 'Wajar banget kok, santai aja. Tarik napas dulu, di sini nggak ada jawaban yang salah. Pelan-pelan ya: ',
+                'investor' => $isEn ? "Totally normal, every founder gets that. Take a breath, it's just a chat. " : 'Santai aja, semua founder juga pernah gitu. Tarik napas dulu, anggap ngobrol biasa. ',
+                default => $isEn ? "That's normal, take your time. Breathe first, we'll go slowly. " : 'Wajar kok, tidak apa-apa. Tarik napas dulu, kita pelan-pelan saja. ',
+            }.$this->easyQuestion($role, $isEn, $said);
+        }
+
+        // "Bingung jelasinnya": a sentence to start from, built from what they already told when there is something.
+        if (! empty($turn['help'])) {
+            return $this->offlineCoachHelp($turn, $role, $isEn);
+        }
+
+        // "Kak, kantornya WFO atau hybrid?": a question back. Without a model there are no facts to answer with
+        // (and none may be made up), so the examiner parks it kindly and asks on.
+        if (str_ends_with(trim($answer), '?')) {
+            return match ($role) {
+                'hrd' => $isEn ? "Good question! Details like that usually come in the next stage, I'll keep you posted. Let me ask you first: " : 'Good question! Detail kayak gitu biasanya dijelasin lengkap di tahap berikutnya, nanti aku infoin ya. Sekarang aku balik nanya dulu: ',
+                'investor' => $isEn ? "Fair question, let's get to it at the end. Before that: " : 'Fair question, nanti kita bahas di akhir ya. Sebelumnya: ',
+                default => $isEn ? "A fair question, we'll come to it at the end. First, I'd like to know: " : 'Pertanyaan yang wajar, nanti kita bahas di akhir ya. Sekarang saya ingin tahu dulu: ',
+            }.$this->coachPracticeQuestion($turn);
+        }
+
         // Tips that fit this answer, best first; one already given in this chat is not said again.
         $tips = array_filter([
             $this->analyzer->soundsUnsure($answer) ? ($isEn
                 ? 'That is totally fine, when you are unsure just say: "Let me think for a second", then give your best answer.'
-                : 'Nggak apa-apa kok. Kalau ragu, bilang saja: "Boleh saya pikirkan sebentar?", lalu jawab semampunya, itu terdengar jauh lebih tenang.') : null,
-            str_ends_with(trim($answer), '?') ? ($isEn
-                ? 'Good question. The trick is simple: give the main point first in one sentence, then one real example.'
-                : 'Pertanyaan bagus. Triknya sederhana: sampaikan poin utama dulu dalam satu kalimat, lalu satu contoh nyata.') : null,
+                : 'Nggak apa-apa kok. Kalau ragu, bilang aja: "Boleh saya pikirkan sebentar?", lalu jawab semampunya, kedengarannya jauh lebih tenang.') : null,
             $now['filler_count'] >= 2 ? ($isEn
-                ? 'I heard a few "um"s. Try a short silent pause instead, it sounds much more confident.'
-                : 'Tadi ada beberapa "eh". Coba ganti dengan jeda diam sebentar, kedengarannya jauh lebih percaya diri.') : null,
+                ? 'By the way, I heard a few "um"s. Try a short silent pause instead, it sounds much more confident.'
+                : 'Btw, tadi ada beberapa "eh". Coba ganti pakai jeda diam sebentar, kedengarannya jauh lebih pede.') : null,
             $now['word_count'] < 12 ? ($isEn
-                ? 'That was quite short. Add one real example, like: "For example, when I..., I..., and the result was..."'
-                : 'Jawabannya masih singkat. Tambahkan satu contoh nyata, misalnya: "Contohnya, waktu saya ..., saya ..., dan hasilnya ..."') : null,
+                ? 'To make it easy to picture, add one real moment, like: "Back then I…, so I…"'
+                : 'Biar lebih kebayang, selipin satu kejadian nyata, misalnya: "Waktu itu saya …, terus saya …"') : null,
             // No result in these examples: a ready sentence with one ("Hasilnya, kami selesai dua hari lebih cepat.")
             // was voiced as if it were the caller's and landed in their notes as a sentence they had learned.
             ! $now['has_numbers'] && $turn['role_type'] !== 'hrd' ? ($isEn
-                ? 'Nice. It gets stronger with a number of your own: how many people, how long, or by how much it changed.'
-                : 'Bagus. Akan lebih kuat kalau ada angkamu sendiri: berapa orang, berapa lama, atau naik berapa.') : null,
+                ? 'It gets stronger with a number of your own: how many people, how long, or by how much it changed.'
+                : 'Bakal lebih kuat kalau ada angkamu sendiri: berapa orang, berapa lama, atau naik berapa.') : null,
             ! $now['has_numbers'] ? ($isEn
-                ? 'Nice story. End it with what came out of it: "As a result, ...", and say what changed.'
-                : 'Ceritanya sudah bagus. Tutup dengan hasilnya: "Hasilnya, ...", lalu sebutkan apa yang berubah.') : null,
+                ? 'Nice story. End it with what came out of it: "As a result, …", and say what changed.'
+                : 'Ceritanya udah enak diikutin. Tutup pakai hasilnya: "Hasilnya, …", terus sebut apa yang berubah.') : null,
             $isEn
                 ? 'That was clear and concrete. One more polish: open with your main point in the first sentence.'
-                : 'Itu sudah jelas dan konkret. Satu poles lagi: sebutkan poin utamamu di kalimat pertama.',
+                : 'Itu udah jelas dan konkret. Satu poles lagi: sebut poin utamamu di kalimat pertama.',
             $isEn
                 ? 'One more habit worth keeping: after your example, add one sentence on what you learned from it.'
-                : 'Satu kebiasaan lagi yang bagus: setelah contoh, tambahkan satu kalimat tentang pelajaran yang kamu ambil.',
+                : 'Satu kebiasaan bagus lagi: habis contoh, tambahin satu kalimat soal pelajaran yang kamu ambil.',
         ]);
         $fresh = array_values(array_filter($tips, fn ($tip) => ! str_contains($said, $tip)));
         $tip = $fresh[0] ?? reset($tips);
 
         // A call, not a lesson: between tips just react and ask something a curious person would.
-        $tipTurn = ! empty($turn['help']) || ! empty($turn['retry']['question']) || (int) $turn['turn'] % 3 === 0
+        $tipTurn = ! empty($turn['retry']['question']) || (int) $turn['turn'] % 3 === 0
             || $this->analyzer->soundsUnsure($answer) || $now['word_count'] < 5;
         if (! $tipTurn) {
             return $this->offlineChat($turn, $said, $wrap);
@@ -2115,9 +2150,9 @@ class ExaminerService
 
         $tryAgain = (int) $turn['turn'] % 2 === 1 && ! $wrap;
         if ($tryAgain) {
-            $next = $isEn ? 'Try saying your answer again that way, I am listening.' : 'Coba ucapkan ulang jawaban '.$you.' dengan cara itu, '.($isHr ? 'aku dengarkan' : 'saya dengarkan').'.';
+            $next = $isEn ? 'Try saying it again that way, I am listening.' : 'Coba deh ulang jawabanmu pakai cara itu, '.($isHr ? 'aku dengerin.' : 'saya dengarkan.');
         } else {
-            $next = ($wrap ? ($isEn ? 'We only have a moment left, one last short try: ' : 'Waktu kita tinggal sebentar, satu latihan singkat terakhir: ') : ($isEn ? 'Now try this one: ' : 'Sekarang coba jawab ini ya: '))
+            $next = ($wrap ? ($isEn ? 'We only have a moment left, one last short one: ' : 'Waktu kita tinggal sebentar, satu lagi yang singkat ya: ') : ($isEn ? 'Now try this one: ' : 'Nah, sekarang coba yang ini: '))
                 .$this->coachPracticeQuestion($turn);
         }
 
@@ -2125,27 +2160,178 @@ class ExaminerService
     }
 
     /**
-     * A reaction and one curious question, for the call turns between tips. Varied by turn, never one the
-     * examiner already said in this call.
+     * Which of the three call partners is talking, for the offline lines: the HR recruiter is casual ("aku"),
+     * the investor is a quick Jaksel founder type, the thesis examiner is calm and a little more formal ("saya").
+     *
+     * @param  array<string, mixed>  $turn
+     */
+    protected function offlineRole(array $turn): string
+    {
+        return match ($turn['role_type'] ?? null) {
+            'hrd' => 'hrd',
+            'investor' => 'investor',
+            default => 'dosen',
+        };
+    }
+
+    /**
+     * "Maaf, bisa diulang pertanyaannya?", "nggak kedengeran kak", "can you repeat that?".
+     */
+    public static function asksToRepeat(string $answer): bool
+    {
+        return count(preg_split('/\s+/u', trim($answer)) ?: []) <= 14
+            && (bool) preg_match('/(?<![\p{L}])((bisa|boleh|tolong|mohon|coba)\s+(di)?ulang(i|in|kan)?|(di)?ulang(i|in)?\s+(lagi\s+)?pertanyaan(nya)?|pertanyaannya\s+(apa|gimana)\s+(tadi|ya)|kurang\s+(jelas|denger|dengar|kedengeran|kedengaran)|(nggak|gak|ga|tidak|enggak)\s+(kedengeran|kedengaran|denger|dengar)|(can|could)\s+you\s+(repeat|say\s+(that|it)\s+again)|pardon|say\s+(that|it)\s+again|repeat\s+the\s+question)(?![\p{L}])/iu', $answer);
+    }
+
+    /**
+     * The last question in an examiner line ("Oke, kebayang. Terus hasilnya gimana?" gives "Terus hasilnya gimana?").
+     */
+    protected static function lastQuestionOf(string $line): ?string
+    {
+        $sentences = preg_split('/(?<=[.!?…])\s+/u', trim($line)) ?: [];
+        $questions = array_values(array_filter($sentences, fn ($sentence) => str_ends_with(trim($sentence), '?')));
+
+        return $questions === [] ? null : trim((string) end($questions));
+    }
+
+    /**
+     * An easy question to restart with after "saya gugup", one not asked yet in this call.
+     */
+    protected function easyQuestion(string $role, bool $isEn, string $said): string
+    {
+        $questions = match ($role) {
+            'hrd' => $isEn
+                ? ['What keeps you busy these days?', 'What do you enjoy most about your field?']
+                : ['Kamu sekarang lagi sibuk apa aja?', 'Hal apa yang paling kamu suka dari bidangmu?'],
+            'investor' => $isEn
+                ? ['Where did this idea start?', 'Who needs your product the most?']
+                : ['Ceritain aja dulu, ide ini awalnya dari mana?', 'Siapa sih yang paling butuh produk kamu?'],
+            default => $isEn
+                ? ['Just tell me first, why did you choose this topic?', 'In your own words, what problem are you trying to solve?']
+                : ['Ceritakan saja dulu, kenapa kamu memilih topik ini?', 'Dengan bahasamu sendiri, masalah apa yang mau kamu selesaikan?'],
+        };
+        $fresh = array_values(array_filter($questions, fn ($question) => ! str_contains($said, $question)));
+
+        return $fresh[0] ?? $questions[0];
+    }
+
+    /**
+     * Help when stuck, without a model: a sentence to start from. When the caller already told something with a few
+     * words in it, the sentence starts from their own words ("Jadi, waktu magang saya bikin dashboard penjualan…"),
+     * as the cloud's BANTU turn does; otherwise a frame that fits this partner's call.
+     *
+     * @param  array<string, mixed>  $turn
+     */
+    protected function offlineCoachHelp(array $turn, string $role, bool $isEn): string
+    {
+        $theirs = array_map(fn ($item) => (string) $item['content'], array_filter($turn['history'] ?? [], fn ($item) => $item['role'] === 'user'));
+        $theirs[] = (string) $turn['answer'];
+        $own = null;
+        foreach (array_reverse($theirs) as $text) {
+            if (! self::worthATip($text) || preg_match('/(?<![\p{L}])(bingung|nggak tahu|gak tau|ga tau|tidak tahu|gimana (ya )?cara|stuck|help|don\'?t know)(?![\p{L}])/iu', $text)) {
+                continue;
+            }
+            $sentence = (string) (preg_split('/(?<=[.!?])\s+/u', trim($text))[0] ?? '');
+            $sentence = preg_replace('/(?<![\p{L}])(eh+m*|ehm+|em+|hmm+|umm*|uh+|anu|sih|kak|pak|bu|mas|mbak)(?![\p{L}])[,.]?/iu', '', $sentence) ?? $sentence;
+            $sentence = preg_replace('/^(jadi|so|nah|oke|ok|terus|dan)\b[,\s]*/iu', '', trim(preg_replace('/\s+/u', ' ', $sentence) ?? $sentence)) ?? $sentence;
+            $words = preg_split('/\s+/u', trim($sentence, " \t,.!?")) ?: [];
+            if (count($words) >= 5) {
+                $own = Str::lcfirst(implode(' ', array_slice($words, 0, 12)));
+                break;
+            }
+        }
+
+        if ($own !== null) {
+            return match ($role) {
+                'hrd' => $isEn ? "Easy, just use what you told me. Like: \"So, {$own}…, and what I learned is…\" Try it in your own words, I'm listening." : "Gampang kok, pakai yang tadi kamu ceritain aja. Misalnya: \"Jadi, {$own}…, dan dari situ saya belajar…\" Coba pakai kata-katamu sendiri, aku dengerin.",
+                'investor' => $isEn ? "Relax, just use what you said. Like: \"So, {$own}…, and the result is…\" Go ahead." : "Santai, pakai yang tadi kamu bilang aja. Misalnya: \"Jadi, {$own}…, dan hasilnya…\" Coba deh.",
+                default => $isEn ? "That's fine. Start from what you said, for example: \"So, {$own}…, and the reason is…\" Go ahead, in your own words." : "Tidak apa-apa. Mulai dari yang tadi kamu sampaikan, misalnya: \"Jadi, {$own}…, dan alasannya…\" Silakan, pakai kata-katamu sendiri.",
+            };
+        }
+
+        return match ($role) {
+            'hrd' => $isEn ? "Relax, start with just one thing. Like: \"What I remember most is…, because…\" Try it, I'm listening." : 'Santai, mulai dari satu hal aja. Misalnya: "Yang paling saya ingat itu…, karena…" Coba deh, aku dengerin.',
+            'investor' => $isEn ? 'Relax, start from the problem. Like: "The problem we solve is…, for…" Go ahead.' : 'Santai, mulai dari masalahnya aja. Misalnya: "Masalah yang kami selesaikan itu…, buat…" Coba deh.',
+            default => $isEn ? "That's fine. Start from the core, for example: \"The core of my research is…, because…\" Go ahead." : 'Tidak apa-apa. Mulai dari intinya dulu, misalnya: "Inti penelitian saya adalah…, karena…" Silakan dicoba.',
+        };
+    }
+
+    /**
+     * A reaction and one curious question, for the call turns between tips, in this partner's voice. The question
+     * follows the answer: a story without an ending gets "how did it turn out", one with a result gets "what was the
+     * hardest part", a hello gets a question from the call's bank. Never a line already said in this call.
      *
      * @param  array<string, mixed>  $turn
      */
     protected function offlineChat(array $turn, string $said, bool $wrap): string
     {
         $isEn = $turn['language'] === 'en';
-        $reactions = $isEn
-            ? ['Oh nice, I can picture that.', 'Hmm, okay, that makes sense.', 'Oh really? Interesting, sih.', 'Okay okay, I get it.', 'Wait, that sounds pretty cool.']
-            : ['Oh, kebayang sih.', 'Hmm, oke, make sense.', 'Wah, seru juga ya.', 'Oke oke, I get it.', 'Eh, menarik, honestly.'];
-        $questions = $isEn
-            ? ['What was the hardest part of that, honestly?', 'How did it turn out in the end?', 'What made you go that way, though?', 'If you did it again, what would you change?', 'Which part did you enjoy the most?']
-            : ['Terus bagian paling susahnya apa tuh?', 'Hasilnya akhirnya gimana?', 'Kok bisa kepikiran gitu? Ceritain dikit dong.', 'Kalau diulang, ada yang mau kamu ubah nggak?', 'Bagian mana yang paling kamu enjoy?'];
+        $role = $this->offlineRole($turn);
+        $answer = trim((string) $turn['answer']);
+        $now = $this->analyzer->analyzeAnswer($answer, 0, (string) $turn['question'], $turn['mode']);
+        $hello = (bool) preg_match('/^\W*(halo|hallo|hai|hi|hello|hey|selamat\s+(pagi|siang|sore|malam)|assalamu|permisi|good\s+(morning|afternoon|evening))(?![\p{L}])/iu', $answer);
+        $result = $now['has_numbers'] || preg_match('/(?<![\p{L}])(hasil(nya)?|berhasil|akhirnya|as a result|in the end|turned out|ended up)(?![\p{L}])/iu', $answer);
+        $kind = match (true) {
+            $hello => 'hello',
+            (bool) $result => 'result',
+            $now['has_example'] => 'story',
+            default => 'plain',
+        };
+
+        $lines = [
+            'hrd' => $isEn ? [
+                'react' => ['Oh nice, I can picture that.', 'Hmm, okay, that makes sense.', 'Okay okay, I get it.', 'Oh, interesting.', 'Wait, that sounds pretty cool.'],
+                'hello' => ['Hi! Nice to meet you.'],
+                'story' => ['So how did it turn out?', 'And what happened in the end?'],
+                'result' => ['What was the hardest part of that, honestly?', 'If you did it again, what would you change?', 'Which part did you enjoy the most?'],
+                'plain' => ['Could you tell me about one moment when that happened?', 'What made you go that way, though?'],
+            ] : [
+                'react' => ['Oh, kebayang sih.', 'Hmm, oke, make sense.', 'Oke oke, I get it.', 'Eh, menarik, honestly.', 'Wah, seru juga ya.'],
+                'hello' => ['Halo juga! Nice to meet you.'],
+                'story' => ['Terus hasilnya gimana tuh?', 'Endingnya gimana, berhasil nggak?'],
+                'result' => ['Bagian paling susahnya apa tuh?', 'Kalau diulang, ada yang mau kamu ubah nggak?', 'Bagian mana yang paling kamu enjoy?'],
+                'plain' => ['Boleh ceritain satu kejadiannya?', 'Ceritain dikit dong, kok bisa kepikiran gitu?'],
+            ],
+            'investor' => $isEn ? [
+                'react' => ['Okay, interesting.', 'Hmm, okay, I see.', 'Okay, fair.', 'Got it.', 'Right, makes sense.'],
+                'hello' => ['Hey, nice to meet you.'],
+                'story' => ['So what has the traction looked like so far?', 'Are the results showing yet?'],
+                'result' => ['What is the biggest risk, in your view?', 'Why are you the one to build this?', 'Who is your closest competitor, and how are you different?'],
+                'plain' => ['Can you give me one real user example?', 'Why would people pay for this?'],
+            ] : [
+                'react' => ['Okay, interesting.', 'Hmm, oke, I see.', 'Oke, fair.', 'Got it.', 'Oke, make sense.'],
+                'hello' => ['Hey, nice to meet you.'],
+                'story' => ['Terus traction-nya sejauh ini gimana?', 'Hasilnya udah kelihatan belum?'],
+                'result' => ['Menurut kamu, risiko terbesarnya apa?', 'Kenapa harus kamu yang bikin ini?', 'Kompetitor terdekat siapa, dan bedanya apa?'],
+                'plain' => ['Boleh kasih satu contoh user nyatanya?', 'Kenapa orang mau bayar buat ini?'],
+            ],
+            'dosen' => $isEn ? [
+                'react' => ['Alright.', 'Okay, that is clear.', 'Hmm, interesting.', 'I see.', 'Good, I follow.'],
+                'hello' => ['Welcome, good to have you.'],
+                'story' => ['And what was the outcome?', 'How did you measure the result?'],
+                'result' => ['What are the limits of this approach?', 'If you did it again, what would you change?', 'Why that approach and not another one?'],
+                'plain' => ['Can you give me one concrete example?', 'Why did you choose that approach?'],
+            ] : [
+                'react' => ['Baik.', 'Oke, jelas.', 'Hmm, menarik.', 'Baik, saya tangkap.', 'Oke, saya paham.'],
+                'hello' => ['Baik, selamat datang.'],
+                'story' => ['Lalu hasilnya bagaimana?', 'Bagaimana kamu mengukur hasilnya?'],
+                'result' => ['Apa keterbatasan dari pendekatan ini?', 'Kalau diulang, apa yang akan kamu ubah?', 'Kenapa memilih cara itu, bukan alternatif lain?'],
+                'plain' => ['Bisa beri satu contoh konkretnya?', 'Kenapa kamu memilih pendekatan itu?'],
+            ],
+        ][$role];
+
         $n = (int) $turn['turn'];
-        $reaction = $reactions[$n % count($reactions)];
-        $fresh = array_values(array_filter($questions, fn ($question) => ! str_contains($said, $question)));
-        $question = $fresh === [] ? $this->coachPracticeQuestion($turn) : $fresh[$n % count($fresh)];
+        $pick = function (array $options) use ($said, $n): ?string {
+            $fresh = array_values(array_filter($options, fn ($option) => ! str_contains($said, $option)));
+
+            return $fresh === [] ? null : $fresh[$n % count($fresh)];
+        };
+        $reaction = $kind === 'hello' ? $lines['hello'][0] : ($pick($lines['react']) ?? $lines['react'][$n % count($lines['react'])]);
+        $question = ($kind === 'hello' ? null : $pick($lines[$kind])) ?? $this->coachPracticeQuestion($turn);
 
         if ($wrap) {
-            return $isEn ? "{$reaction} We're almost out of time, one last thing: {$question}" : "{$reaction} Waktunya udah mau habis nih, satu lagi deh: {$question}";
+            return $isEn ? "{$reaction} We're almost out of time, one last thing: {$question}"
+                : ($role === 'dosen' ? "{$reaction} Waktu kita hampir habis, satu pertanyaan lagi: {$question}" : "{$reaction} Waktunya udah mau habis nih, satu lagi deh: {$question}");
         }
 
         return "{$reaction} {$question}";
