@@ -150,6 +150,14 @@ class BoothTest extends TestCase
                 ->assertSee('id="board-qr"', false)
                 ->assertSee('https://brave-call-booth.trycloudflare.com/latihan', false);
 
+            // A tunnel whose window was closed (cloudflared logs its shutdown) is not used, so no QR leads nowhere.
+            file_put_contents($log, "\n".'{"level":"info","message":"Initiating graceful shutdown due to signal terminated ..."}'."\n".'{"level":"info","message":"Tunnel server stopped"}', FILE_APPEND);
+            $this->assertNull(\App\Services\PublicUrl::tunnel());
+            $this->withSession(['booth_unlocked' => true])->get(route('booth.board'))->assertOk()->assertDontSee('id="board-qr"', false);
+            // Started again: the new address after the old shutdown counts.
+            file_put_contents($log, "\n".'{"level":"info","message":"|  https://second-start.trycloudflare.com  |"}', FILE_APPEND);
+            $this->assertSame('https://second-start.trycloudflare.com', \App\Services\PublicUrl::tunnel());
+
             // Set by hand, VOIC_PUBLIC_URL still wins.
             config(['exam.public_url' => 'http://192.168.1.50:8000']);
             $this->assertSame('http://192.168.1.50:8000/latihan', \App\Services\PublicUrl::to('latihan'));

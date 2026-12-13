@@ -31,9 +31,15 @@ class PublicUrl
             return null;
         }
 
-        return preg_match_all('#https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com#', (string) file_get_contents($log), $matches)
-            ? end($matches[0])
-            : null;
+        $text = (string) file_get_contents($log);
+        if (! preg_match_all('#https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com#', $text, $matches, PREG_OFFSET_CAPTURE)) {
+            return null;
+        }
+        [$address, $at] = end($matches[0]);
+
+        // The tunnel stopped after announcing it (its window closed without the script's STOP step, which deletes the
+        // log; seen 2026-12-14 with a log three days old): a QR to it would lead nowhere.
+        return preg_match('/Initiating graceful shutdown|Tunnel server stopped|no more connections active and exiting/', substr($text, $at)) ? null : $address;
     }
 
     /**
