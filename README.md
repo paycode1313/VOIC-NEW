@@ -26,19 +26,26 @@ menaruh hasil build di `backend/public/build`. Perintah PHP dan Python dijalanka
 
 ## Fitur utama
 
-- **Ujian 3 bagian** dan **mode coaching 10 menit**, dengan penguji AI yang bertanya lanjutan berdasarkan jawaban.
-- **Suara dua arah**: jawab dengan mikrofon, AI menjawab dengan suara.
+- **Telepon latihan, bukan ujian**: video call santai maksimal 10 menit dengan HR Recruiter, Dosen Penguji, atau
+  Investor yang bicara sesuai perannya, campur Indonesia-Inggris ala Jaksel. Tidak ada nilai; sesekali penelepon diberi
+  satu kalimat siap ucap dari ceritanya sendiri, dan kalau bilang bingung, dibantu kalimatnya.
+- **Suara dua arah**: jawab dengan mikrofon (di HP: tahan tombol mic), AI menjawab dengan suara per kalimat.
 - **Avatar hidup**: foto penguji bergerak di browser (tanpa model tambahan): mulut mengikuti suara AI, berkedip, mengangguk saat peserta bicara, dan memiringkan kepala saat berpikir. Posisi mata/mulut tiap penguji ada di `config/exam.php` (`rig`).
-- **Kamera opsional** (diproses di perangkat peserta): kontak mata dan ekspresi wajah.
-  Jika peserta terlihat tegang atau tidak menatap kamera, penguji akan menegur dengan ramah.
-- **Rapor & sertifikat**: QR untuk membawa pulang rapor, link sertifikat bertanda tangan (tidak bisa ditebak).
-- **Belajar dari rapor**: jawaban terbaikmu, versi lebih kuat dari jawaban terlemah (bisa didengarkan), tombol
-  **Latih ulang pertanyaan ini** yang membuka sesi coaching untuk satu pertanyaan, dan perbandingan dengan sesi sebelumnya.
-- **Mode booth**: panel operator ber-PIN (`/booth`) dan papan skor (`/booth/papan`).
+- **Kamera** (menyala sendiri, bisa dimatikan, diproses di perangkat peserta): kontak mata dan ekspresi wajah.
+  Jika peserta terlihat tegang atau tidak menatap kamera, lawan bicaranya menanggapi dengan ramah.
+- **Catatan setelah telepon**: yang sudah bagus (dari ucapan penelepon sendiri), yang perlu dilatih, kalimat yang bisa
+  dipakai lagi dengan tombol **Dengar** (diucapkan suara lawan bicaranya, kalimat Inggris dengan suara Inggris), tempo,
+  kata pengisi, dan seluruh transkrip; dibawa pulang lewat QR tanpa akun.
+- **Akun**: dasbor dengan menit ngobrol, kata yang diucapkan, dan kalimat yang sempat dipelajari (bisa didengar lagi).
+  Jawaban onboarding mengubah gaya obrolan: "masih sering gugup" membuat lawan bicara lebih sabar, "pengin ditantang"
+  membuat pertanyaan lanjutannya lebih tajam (bisa diubah lewat **Panduan**).
+- **Mode booth**: panel operator ber-PIN (`/booth`), layar sambut (`/sambut`), dan papan siapa saja yang sudah nelpon
+  hari ini (`/booth/papan`, menghitung orang, bukan nilai). QR otomatis memakai link tunnel Cloudflare.
 - **Kelas untuk dosen** (`/kelas`): dosen, pembimbing, atau biro karier membuat kelas dan membagikan kode/QR. Mahasiswa
-  bergabung dengan persetujuan, lalu dosen melihat band terakhir, perubahan, kriteria terlemah, dan rapor tiap mahasiswa
-  (hanya baca; rekaman suara tetap pribadi, mahasiswa bisa keluar kapan saja). Setelah pull: `php artisan migrate`.
+  bergabung dengan persetujuan, lalu dosen melihat jumlah telepon, menit ngobrol, kata yang diucapkan, fokus berikutnya,
+  dan catatan telepon terakhir tiap mahasiswa (hanya baca; rekaman suara tetap pribadi, mahasiswa bisa keluar kapan saja).
 - **Privasi**: persetujuan peserta dan penghapusan otomatis data tamu setelah `VOIC_RETENTION_DAYS` hari.
+- **Ujian 3 bagian** masih ada di API untuk klien yang memintanya (rapor dengan band score), tidak lagi di web.
 - **API mobile** (`/api/v1`) untuk aplikasi Flutter / React Native di folder `mobile/`.
 
 ---
