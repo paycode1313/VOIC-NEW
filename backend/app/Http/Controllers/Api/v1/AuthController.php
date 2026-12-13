@@ -148,6 +148,8 @@ class AuthController extends Controller
                     'total_sessions' => $totalSessions,
                     'completed_sessions' => $completedSessions,
                     'avg_score' => $avgScore,
+                    // Minutes on the phone, what the app shows instead of a score.
+                    'total_minutes' => (int) round($user->practiceSessions()->sum('duration_seconds') / 60),
                 ],
             ],
         ]);

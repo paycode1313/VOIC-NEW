@@ -156,25 +156,6 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
     return 'Dosen Penguji';
   };
 
-  const promptSuggestions =
-    roleType === 'hrd'
-      ? [
-          'Saya berpengalaman membangun fitur end-to-end dan terbiasa berkolaborasi lintas tim.',
-          'Saat menghadapi tenggat ketat, saya membagi prioritas masalah lalu menyelesaikannya bertahap.',
-          'Kekuatan utama saya adalah komunikasi yang jelas dan cepat beradaptasi dengan target baru.',
-        ]
-      : roleType === 'investor'
-        ? [
-            'Kami menyelesaikan masalah pencatatan UMKM yang masih manual dengan sistem kasir otomatis.',
-            'Saat ini kami memiliki 350 pengguna aktif dengan pertumbuhan transaksi 25% per bulan.',
-            'Model bisnis kami berbasis langganan bulanan dengan margin kotor 72% dan retensi tinggi.',
-          ]
-        : [
-            'Penelitian saya berfokus pada integrasi AI untuk melatih komunikasi mahasiswa secara objektif.',
-            'Metodologi yang saya gunakan divalidasi dengan pengujian empiris dan metrik terukur.',
-            'Kontribusi utama penelitian ini adalah meningkatkan akurasi evaluasi dibanding metode konvensional.',
-          ];
-
   const stopAllAiAudio = () => {
     Speech.stop();
     setIsTtsSpeaking(false);
@@ -289,7 +270,7 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
       if (!permission.granted) {
         Alert.alert(
           'Izin Mikrofon Diperlukan',
-          'Aktifkan izin mikrofon agar Anda dapat menjawab langsung dengan suara, atau gunakan tombol Ketik.'
+          'Aktifkan izin mikrofon biar kamu bisa langsung ngomong, atau pakai tombol Ketik.'
         );
         return;
       }
@@ -305,7 +286,7 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
     } catch (err) {
       Alert.alert(
         'Mikrofon Tidak Tersedia',
-        'Gagal memulai perekaman suara. Anda tetap dapat menjawab menggunakan tombol Ketik.'
+        'Rekaman suara belum bisa jalan. Kamu tetap bisa jawab pakai tombol Ketik.'
       );
     }
   };
@@ -404,24 +385,22 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
         onFinishSession(res.evaluation);
       } else {
         setIsFinishing(false);
-        Alert.alert('Gagal Membuat Rapor', res.message || 'Coba lagi beberapa saat.');
+        Alert.alert('Catatannya belum jadi', res.message || 'Coba lagi beberapa saat.');
       }
     } catch (err) {
       setIsFinishing(false);
-      Alert.alert('Gagal Membuat Rapor', err?.message || 'Periksa koneksi ke server Laravel.');
+      Alert.alert('Catatannya belum jadi', err?.message || 'Periksa koneksi ke server Laravel.');
     }
   };
 
   const handleFinishPrompt = () => {
     stopAllAiAudio();
     Alert.alert(
-      isCoach ? 'Akhiri Sesi Coaching?' : 'Akhiri Sesi & Lihat Rapor?',
-      isCoach
-        ? 'Catatan ringkasan coaching akan dibuat dari obrolan sejauh ini.'
-        : 'Rapor dan Band Score akan dihitung dari seluruh jawaban yang sudah kamu berikan.',
+      'Tutup telepon?',
+      'Catatan dari obrolan tadi dibuat setelah kamu menutup telepon.',
       [
-        { text: 'Lanjut Bicara', style: 'cancel' },
-        { text: 'Akhiri & Nilai', style: 'default', onPress: finishSession },
+        { text: 'Lanjut ngobrol', style: 'cancel' },
+        { text: 'Tutup telepon', style: 'default', onPress: finishSession },
       ]
     );
   };
@@ -430,8 +409,8 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
     stopAllAiAudio();
     cancelVoiceRecording();
     Alert.alert(
-      'Keluar dari Ruang Video Call?',
-      'Sesi yang sedang berjalan akan dijeda jika Anda kembali ke halaman utama.',
+      'Keluar dari telepon?',
+      'Teleponnya dijeda kalau kamu balik ke halaman utama.',
       [
         { text: 'Batal', style: 'cancel' },
         { text: 'Keluar', style: 'destructive', onPress: onBack },
@@ -565,7 +544,7 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
               {isProcessing ? (
                 <View style={styles.captionPill}>
                   <ActivityIndicator size="small" color={colors.accentCyan} />
-                  <Text style={styles.captionText}>Menyiapkan tanggapan penguji...</Text>
+                  <Text style={styles.captionText}>Lagi nyiapin balasan...</Text>
                 </View>
               ) : currentAiDialogue ? (
                 <View style={styles.captionPill}>
@@ -585,7 +564,7 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
               <Feather name="user-check" size={11} color="#94A3B8" />
             )}
             <Text style={styles.zoomNameText}>
-              {role?.name || 'Penguji AI'} · {getExaminerSubtitle()}
+              {role?.name || 'Teman ngobrol'} · {getExaminerSubtitle()}
             </Text>
           </View>
         </Animated.View>
@@ -624,7 +603,7 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
               <View style={styles.selfAvatarFallback}>
                 <Feather name="user" size={32} color="#94A3B8" />
               </View>
-              <Text style={styles.cameraOffLabel}>Kamera Anda Dimatikan</Text>
+              <Text style={styles.cameraOffLabel}>Kameramu mati</Text>
               <TouchableOpacity
                 onPress={() => setCameraOn(true)}
                 style={styles.enableCamBtn}
@@ -702,7 +681,7 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
             <View style={styles.captionOverlayWrap}>
               <View style={[styles.captionPill, { backgroundColor: 'rgba(15, 23, 42, 0.82)' }]}>
                 <Text style={styles.userCaptionText} numberOfLines={2}>
-                  Anda: "{lastUserTranscript}"
+                  Kamu: "{lastUserTranscript}"
                 </Text>
               </View>
             </View>
@@ -715,7 +694,7 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
               size={11}
               color={isRecording ? '#34D399' : '#94A3B8'}
             />
-            <Text style={styles.zoomNameText}>Anda (Peserta)</Text>
+            <Text style={styles.zoomNameText}>Kamu</Text>
           </View>
         </View>
       </View>
@@ -857,7 +836,7 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
             <View style={styles.modalHeaderRow}>
               <View style={styles.modalTitleGroup}>
                 <Feather name="edit-3" size={18} color={colors.accentCyan} />
-                <Text style={styles.modalTitle}>Ketik Jawaban (Alternatif)</Text>
+                <Text style={styles.modalTitle}>Ketik aja</Text>
               </View>
               <TouchableOpacity onPress={() => setIsAnswerModalOpen(false)}>
                 <Feather name="x" size={20} color={colors.textSecondary} />
@@ -865,7 +844,7 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
             </View>
 
             <View style={styles.pinnedQuestionBox}>
-              <Text style={styles.pinnedQuestionLabel}>PERTANYAAN PENGUJI:</Text>
+              <Text style={styles.pinnedQuestionLabel}>TERAKHIR DIA BILANG:</Text>
               <Text style={styles.pinnedQuestionText} numberOfLines={3}>
                 {currentAiDialogue}
               </Text>
@@ -880,26 +859,6 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
               onChangeText={setSpeechInput}
               autoFocus
             />
-
-            <Text style={styles.suggestionHeading}>Contoh awalan jawaban (ketuk untuk isi cepat):</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={styles.suggestionScroll}
-            >
-              {promptSuggestions.map((sugg, idx) => (
-                <TouchableOpacity
-                  key={idx}
-                  onPress={() => setSpeechInput(sugg)}
-                  style={styles.suggestionChip}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.suggestionChipText} numberOfLines={2}>
-                    {sugg}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
 
             <View style={styles.modalButtonRow}>
               <TouchableOpacity
@@ -950,7 +909,7 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
                   ]}
                 >
                   <Text style={styles.transcriptSender}>
-                    {msg.sender === 'user' ? 'Anda' : role?.name || 'Penguji AI'}
+                    {msg.sender === 'user' ? 'Kamu' : role?.name || 'Teman ngobrol'}
                   </Text>
                   <Text style={styles.transcriptText}>{msg.text}</Text>
                 </View>

@@ -60,4 +60,16 @@ class AuthApiTest extends TestCase
         $this->postJson(route('api.v1.auth.register'), ['name' => 'U9', 'email' => 'u9@example.com', 'password' => 'Rahasia123!'])
             ->assertStatus(429);
     }
+
+    public function test_the_profile_gives_minutes_on_the_phone(): void
+    {
+        $user = User::factory()->create();
+        \App\Models\PracticeSession::factory()->create(['user_id' => $user->id, 'duration_seconds' => 300]);
+        \App\Models\PracticeSession::factory()->create(['user_id' => $user->id, 'duration_seconds' => 150]);
+
+        $this->actingAs($user, 'sanctum')->getJson(route('api.v1.auth.user'))
+            ->assertOk()
+            ->assertJsonPath('user.stats.completed_sessions', 2)
+            ->assertJsonPath('user.stats.total_minutes', 8);
+    }
 }

@@ -102,9 +102,9 @@ export default function EvaluationReportScreen({ report, role, onBackToHome }) {
         <View style={styles.headerAwardIconWrapper}>
           <Feather name={isCoach ? 'message-circle' : 'award'} size={34} color="#FBBF24" />
         </View>
-        <Text style={styles.headerTitle}>{isCoach ? 'Ringkasan Coaching' : 'Rapor Anda'}</Text>
+        <Text style={styles.headerTitle}>{isCoach ? 'Catatan telepon' : 'Rapor Anda'}</Text>
         <Text style={styles.headerSubtitle}>
-          {isCoach ? (coach?.coach_title || 'Latihan Santai 10 Menit') : 'Sesi selesai • Evaluasi AI Lengkap'}
+          {isCoach ? (coach?.coach_title || 'Telepon latihan') : 'Ujian lama • Evaluasi AI Lengkap'}
         </Text>
         <TouchableOpacity
           onPress={onBackToHome}
@@ -125,35 +125,35 @@ export default function EvaluationReportScreen({ report, role, onBackToHome }) {
           >
             <View style={styles.heroGlowOrb} />
             <View style={styles.coachHeroBadge}>
-              <MaterialCommunityIcons name="school-outline" size={16} color={colors.accentCyan} />
-              <Text style={styles.coachHeroBadgeText}>MODE COACHING (NON-UJIAN)</Text>
+              <MaterialCommunityIcons name="phone-outline" size={16} color={colors.accentCyan} />
+              <Text style={styles.coachHeroBadgeText}>DARI OBROLAN TADI</Text>
             </View>
-            <Text style={styles.coachHeroTitle}>{coach?.coach_title || 'Sesi Latihan Coaching'}</Text>
+            <Text style={styles.coachHeroTitle}>{coach?.coach_title || 'Telepon latihan'}</Text>
             <Text style={styles.coachHeroSubtitle}>
-              Fokus sesi ini adalah melatih cara menjawab yang natural tanpa tekanan skor band.
+              Bukan nilai: cuma catatan dari yang kamu omongin tadi, biar telepon berikutnya makin enak.
             </Text>
 
             <View style={styles.chipsGrid}>
               <View style={styles.chipBox}>
-                <Text style={styles.chipLabel}>Giliran Jawab</Text>
+                <Text style={styles.chipLabel}>Giliran ngomong</Text>
                 <Text style={[styles.chipValue, { color: colors.accentCyan }]}>
                   {`${stats?.turns ?? 0}x`}
                 </Text>
               </View>
               <View style={styles.chipBox}>
-                <Text style={styles.chipLabel}>Total Kata</Text>
+                <Text style={styles.chipLabel}>Kata diucapkan</Text>
                 <Text style={[styles.chipValue, { color: colors.primaryLight }]}>
                   {`${stats?.total_words ?? 0}`}
                 </Text>
               </View>
               <View style={styles.chipBox}>
-                <Text style={styles.chipLabel}>Tempo Rata-rata</Text>
+                <Text style={styles.chipLabel}>Tempo</Text>
                 <Text style={[styles.chipValue, { color: '#34D399' }]}>
-                  {stats?.average_wpm ? `${stats.average_wpm} WPM` : '—'}
+                  {stats?.average_wpm ? `${stats.average_wpm} kata/mnt` : '—'}
                 </Text>
               </View>
               <View style={styles.chipBox}>
-                <Text style={styles.chipLabel}>Kata Pengisi</Text>
+                <Text style={styles.chipLabel}>Kata pengisi</Text>
                 <Text style={[styles.chipValue, { color: '#FBBF24' }]}>
                   {`${stats?.filler_count ?? 0}`}
                 </Text>
@@ -212,7 +212,7 @@ export default function EvaluationReportScreen({ report, role, onBackToHome }) {
               <Feather name="clock" size={20} color={colors.accentCyan} />
             </View>
             <View style={styles.metaCardText}>
-              <Text style={styles.metaLabel}>Durasi Latihan</Text>
+              <Text style={styles.metaLabel}>{isCoach ? 'Lama telepon' : 'Durasi Latihan'}</Text>
               <Text style={styles.metaValue} numberOfLines={1}>{formatDuration(durationSeconds)}</Text>
             </View>
           </View>
@@ -222,7 +222,7 @@ export default function EvaluationReportScreen({ report, role, onBackToHome }) {
               <Feather name="user-check" size={20} color={colors.primaryLight} />
             </View>
             <View style={styles.metaCardText}>
-              <Text style={styles.metaLabel}>Penguji</Text>
+              <Text style={styles.metaLabel}>{isCoach ? 'Lawan bicara' : 'Penguji'}</Text>
               <Text style={styles.metaValue} numberOfLines={1}>
                 {role?.name || role?.title || report?.scenario_type || 'AI Coach'}
               </Text>
@@ -230,13 +230,14 @@ export default function EvaluationReportScreen({ report, role, onBackToHome }) {
           </View>
         </View>
 
-        {/* Real Speaking Stats */}
-        {stats && (
+        {/* Real Speaking Stats (a call already shows the numbers above: only which fillers came up) */}
+        {stats && (!isCoach || fillerEntries.length > 0) && (
           <View style={styles.sectionCard}>
             <View style={styles.sectionTitleRow}>
               <Ionicons name="analytics-outline" size={18} color={colors.accentCyan} />
-              <Text style={styles.sectionTitle}>Statistik Bicara Anda</Text>
+              <Text style={styles.sectionTitle}>{isCoach ? 'Kata pengisi yang muncul' : 'Statistik Bicara Anda'}</Text>
             </View>
+            {!isCoach && (
             <View style={styles.statsRow}>
               <View style={styles.statPill}>
                 <Text style={styles.statValue}>{isCoach ? (stats.turns ?? 0) : (stats.answers ?? 0)}</Text>
@@ -255,9 +256,10 @@ export default function EvaluationReportScreen({ report, role, onBackToHome }) {
                 <Text style={styles.statLabel}>Filler</Text>
               </View>
             </View>
+            )}
             {fillerEntries.length > 0 && (
               <Text style={styles.fillerDetailText}>
-                Kata pengisi terdeteksi:{' '}
+                {isCoach ? '' : 'Kata pengisi terdeteksi: '}
                 {fillerEntries.slice(0, 5).map(([word, count]) => `"${word}" ×${count}`).join(', ')}
               </Text>
             )}
@@ -302,7 +304,7 @@ export default function EvaluationReportScreen({ report, role, onBackToHome }) {
         {/* Strengths */}
         {strengths.length > 0 && (
           <View style={styles.strengthsCard}>
-            <Text style={styles.feedbackSectionTitle}>Kekuatan Komunikasi Anda</Text>
+            <Text style={styles.feedbackSectionTitle}>{isCoach ? 'Yang udah oke' : 'Kekuatan Komunikasi Anda'}</Text>
             {strengths.map((str, idx) => (
               <View key={idx} style={styles.bulletRow}>
                 <Ionicons name="checkmark-circle" size={18} color={colors.success} style={{ marginTop: 1 }} />
@@ -315,7 +317,7 @@ export default function EvaluationReportScreen({ report, role, onBackToHome }) {
         {/* Improvements / Next Drills */}
         {improvements.length > 0 && (
           <View style={styles.improvementsCard}>
-            <Text style={styles.feedbackSectionTitle}>Fokus Latihan Berikutnya</Text>
+            <Text style={styles.feedbackSectionTitle}>{isCoach ? 'Yang perlu dilatih' : 'Fokus Latihan Berikutnya'}</Text>
             {improvements.map((imp, idx) => (
               <View key={idx} style={styles.bulletRow}>
                 <Ionicons name="bulb-outline" size={18} color={colors.warning} style={{ marginTop: 1 }} />
@@ -330,7 +332,7 @@ export default function EvaluationReportScreen({ report, role, onBackToHome }) {
           <View style={styles.sectionCard}>
             <View style={styles.sectionTitleRow}>
               <Feather name="bookmark" size={16} color={colors.accentCyan} />
-              <Text style={styles.sectionTitle}>Contoh Kalimat dari Coach</Text>
+              <Text style={styles.sectionTitle}>Kalimat yang sempat kamu pelajari</Text>
             </View>
             {taughtPhrases.map((phrase, idx) => (
               <View key={idx} style={styles.phraseBox}>
@@ -408,11 +410,13 @@ export default function EvaluationReportScreen({ report, role, onBackToHome }) {
           >
             <View style={styles.certBadge}>
               <Feather name="shield" size={13} color={colors.accentCyan} style={{ marginRight: 5 }} />
-              <Text style={styles.certBadgeText}>VERIFIED CREDENTIAL</Text>
+              <Text style={styles.certBadgeText}>{isCoach ? 'LINK CATATAN' : 'VERIFIED CREDENTIAL'}</Text>
             </View>
-            <Text style={styles.certTitle}>Sertifikat Digital Terverifikasi</Text>
+            <Text style={styles.certTitle}>{isCoach ? 'Buka catatan ini di browser' : 'Sertifikat Digital Terverifikasi'}</Text>
             <Text style={styles.certSubtitle}>
-              Pindai QR code ini untuk melihat rapor lengkap &amp; verifikasi kompetensi di browser.
+              {isCoach
+                ? 'Pindai QR ini untuk membuka catatan telepon tadi di browser.'
+                : 'Pindai QR code ini untuk melihat rapor lengkap & verifikasi kompetensi di browser.'}
             </Text>
 
             <View style={styles.qrFrame}>

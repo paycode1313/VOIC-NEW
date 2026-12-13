@@ -98,7 +98,7 @@ export default function LoginScreen({ onLoginSuccess }) {
           <View style={styles.headerSection}>
             <View style={styles.liveBadge}>
               <View style={styles.liveDot} />
-              <Text style={styles.liveBadgeText}>AI VOICE & OPTICS COACH</Text>
+              <Text style={styles.liveBadgeText}>TELEPON LATIHAN</Text>
             </View>
 
             <View style={styles.logoPedestal}>
@@ -110,8 +110,8 @@ export default function LoginScreen({ onLoginSuccess }) {
             </Text>
             <Text style={styles.heroSubtitle}>
               {isRegisterMode
-                ? 'Simpan riwayat rapor & pantau perkembangan band score Anda'
-                : 'Masuk untuk melanjutkan latihan wawancara, sidang, & pitching'}
+                ? 'Simpan catatan teleponmu dan lihat lagi kapan aja'
+                : 'Masuk buat lanjut ngobrol sama HR, dosen penguji, atau investor'}
             </Text>
           </View>
 

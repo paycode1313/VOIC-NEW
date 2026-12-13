@@ -62,7 +62,7 @@ export default function ProfileScreen({ user, onLogout }) {
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) }]}>
         <VoicLogo width={84} height={24} />
         <View style={styles.headerBadge}>
-          <Text style={styles.headerLabel}>PROFIL PESERTA</Text>
+          <Text style={styles.headerLabel}>PROFIL</Text>
         </View>
       </View>
 
@@ -111,15 +111,15 @@ export default function ProfileScreen({ user, onLogout }) {
               <Text style={styles.statValue}>
                 {stats.completed_sessions ?? stats.total_sessions ?? 0}
               </Text>
-              <Text style={styles.statLabel}>TOTAL SESI SELESAI</Text>
+              <Text style={styles.statLabel}>TELEPON SELESAI</Text>
             </View>
 
             <View style={styles.statBox}>
               <View style={styles.statIconWrap}>
-                <Feather name="award" size={14} color="#FBBF24" />
+                <Feather name="clock" size={14} color="#FBBF24" />
               </View>
-              <Text style={styles.statValue}>{Number(stats.avg_score || 0).toFixed(1)}</Text>
-              <Text style={styles.statLabel}>RATA-RATA SKOR</Text>
+              <Text style={styles.statValue}>{stats.total_minutes ?? 0}</Text>
+              <Text style={styles.statLabel}>MENIT NGOBROL</Text>
             </View>
           </View>
         </LinearGradient>
@@ -132,7 +132,7 @@ export default function ProfileScreen({ user, onLogout }) {
           <View style={styles.noteCopy}>
             <Text style={styles.noteTitle}>Privasi & Keamanan Data VOIC</Text>
             <Text style={styles.noteText}>
-              Rekaman latihan dan rapor evaluasi terhubung secara aman ke akun Anda. Analisis kamera diproses langsung di perangkat tanpa disimpan ke server.
+              Rekaman dan catatan telepon tersimpan di akunmu. Kamera dibaca langsung di HP, videonya tidak dikirim ke server.
             </Text>
           </View>
         </View>

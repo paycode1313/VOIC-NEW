@@ -45,7 +45,7 @@ export default function HistoryScreen({ onSelectSession, onStartPracticeTab }) {
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) }]}>
         <VoicLogo width={84} height={24} />
         <View style={styles.headerBadge}>
-          <Text style={styles.headerLabel}>ARSIP EVALUASI</Text>
+          <Text style={styles.headerLabel}>CATATAN TELEPON</Text>
         </View>
       </View>
 
@@ -62,17 +62,17 @@ export default function HistoryScreen({ onSelectSession, onStartPracticeTab }) {
       >
         {/* Executive Header Card */}
         <View style={styles.heroCard}>
-          <Text style={styles.eyebrow}>PERFORMA & REKAM JEJAK</Text>
-          <Text style={styles.title}>Riwayat Sesi Latihan</Text>
+          <Text style={styles.eyebrow}>RIWAYAT</Text>
+          <Text style={styles.title}>Telepon sebelumnya</Text>
           <Text style={styles.subtitle}>
-            Ketuk salah satu sesi di bawah untuk membuka rapor lengkap dan catatan per jawaban.
+            Ketuk salah satu telepon buat buka catatannya lagi.
           </Text>
         </View>
 
         {isLoading && sessions.length === 0 ? (
           <View style={styles.messageState}>
             <ActivityIndicator color={colors.primaryLight} size="large" />
-            <Text style={styles.stateText}>Memuat arsip evaluasi...</Text>
+            <Text style={styles.stateText}>Memuat riwayat telepon...</Text>
           </View>
         ) : error ? (
           <View style={styles.messageState}>
@@ -87,9 +87,9 @@ export default function HistoryScreen({ onSelectSession, onStartPracticeTab }) {
             <View style={styles.emptyIcon}>
               <Feather name="bar-chart-2" size={24} color={colors.accentCyan} />
             </View>
-            <Text style={styles.emptyTitle}>Belum Ada Riwayat Sesi</Text>
+            <Text style={styles.emptyTitle}>Belum ada telepon</Text>
             <Text style={styles.emptyCopy}>
-              Selesaikan satu sesi simulasi bicara dengan penguji AI untuk menyimpan rapor di sini.
+              Habis nelpon, catatan obrolannya disimpan di sini.
             </Text>
             {onStartPracticeTab && (
               <TouchableOpacity
@@ -97,7 +97,7 @@ export default function HistoryScreen({ onSelectSession, onStartPracticeTab }) {
                 style={styles.startCtaButton}
                 activeOpacity={0.85}
               >
-                <Text style={styles.startCtaText}>Mulai Simulasi Sekarang</Text>
+                <Text style={styles.startCtaText}>Nelpon sekarang</Text>
                 <Feather name="arrow-right" size={15} color="#FFFFFF" />
               </TouchableOpacity>
             )}
@@ -105,7 +105,7 @@ export default function HistoryScreen({ onSelectSession, onStartPracticeTab }) {
         ) : (
           <View style={styles.sessionList}>
             {sessions.map((session) => {
-              const roleName = session.ai_role?.name || session.aiRole?.name || 'Penguji AI VOIC';
+              const roleName = session.ai_role?.name || session.aiRole?.name || 'VOIC';
               const createdAt = session.created_at
                 ? new Date(session.created_at).toLocaleDateString('id-ID', {
                     day: 'numeric',
@@ -113,9 +113,10 @@ export default function HistoryScreen({ onSelectSession, onStartPracticeTab }) {
                     year: 'numeric',
                   })
                 : 'Baru saja';
-              const band = session.feedback_notes?.exam_report?.overall_band ?? null;
-              const score = band !== null ? Number(band) : Number(session.overall_score || 0);
-              const isHigh = band !== null ? score >= 7 : score >= 80;
+              // How long the call lasted, never a score (as on the web).
+              const minutes = session.duration_seconds ? Math.max(1, Math.round(session.duration_seconds / 60)) : null;
+              const nextFocus = session.feedback_notes?.coach_report?.practice?.[0] || null;
+              const isHigh = false;
 
               return (
                 <TouchableOpacity
@@ -136,21 +137,21 @@ export default function HistoryScreen({ onSelectSession, onStartPracticeTab }) {
                         isHigh ? { color: '#34D399' } : { color: colors.accentCyan },
                       ]}
                     >
-                      {score.toFixed(1)}
+                      {minutes ?? '–'}
                     </Text>
-                    <Text style={styles.scoreUnit}>{band !== null ? 'BAND' : 'SKOR'}</Text>
+                    <Text style={styles.scoreUnit}>MNT</Text>
                   </View>
 
                   <View style={styles.sessionInfo}>
                     <Text style={styles.sessionScenario} numberOfLines={1}>
-                      {session.scenario_type || 'Simulasi AI'}
+                      {session.scenario_type || 'Telepon latihan'}
                     </Text>
                     <Text style={styles.sessionMeta} numberOfLines={1}>
                       {roleName} · {createdAt}
                     </Text>
-                    {session.ai_conclusion ? (
+                    {nextFocus ? (
                       <Text style={styles.sessionConclusion} numberOfLines={1}>
-                        {session.ai_conclusion}
+                        {`Berikutnya: ${nextFocus}`}
                       </Text>
                     ) : null}
                   </View>
