@@ -52,8 +52,47 @@ php artisan voic:doctor
       `config:clear`/`config:cache`, migrasi, dan `npm run build` kalau tampilan berubah sejak build terakhir.
 - [ ] Link https://....trycloudflare.com muncul di jendela VOIC_TUNNEL dan **otomatis dipakai** QR di `/sambut`, `/booth/papan`,
       dan halaman catatan (linknya berganti tiap kali dinyalakan, jadi jangan disalin ke `.env`).
-- [ ] Coba telepon dari HP lewat QR (mikrofon dan kamera HP butuh link https, jadi hanya lewat tunnel)
+- [ ] Coba telepon dari HP lewat QR (mikrofon dan kamera HP butuh link https, jadi hanya lewat tunnel): ikuti **bagian 2b**
 - [ ] Isi daya laptop, bawa charger dan stop kontak
+
+## 2b. Uji sekali di HP asli
+
+Belum pernah dites di HP sungguhan; laptop hanya bisa meniru HP. Lakukan sekali sebelum acara, dengan laptop di mode **Online**
+dan QR dari `/sambut` atau `/booth/papan`. Pakai minimal tiga HP:
+
+- **iPhone, Safari.** Di iPhone semua browser memakai mesin Safari, jadi suara direkam lalu dikirim ke Whisper Groq (±2 detik
+  tambahan per giliran).
+- **Android, Chrome.** Memakai pengenal suara bawaan Chrome.
+- **Android, browser lain**: buka QR lewat kamera WhatsApp/Instagram (browser di dalam aplikasi), atau Samsung Internet.
+  Suara juga direkam dan dikirim ke Whisper.
+
+Di tiap HP:
+
+1. Pindai QR. Halaman isi nama terbuka dengan ikon gembok (https). Isi nama, lalu mulai.
+2. Browser minta izin **mikrofon** dan **kamera**: pilih Izinkan.
+3. Ketuk **Mulai ngobrol**. Sapaan pembuka harus **terdengar**. iPhone: pastikan tombol senyap di samping HP tidak aktif dan volume naik.
+4. **Tahan** tombol mic sambil mengucapkan satu kalimat, lalu lepas. Kalimatmu muncul sebagai teks, dan balasan mulai terdengar
+   dalam ±6 detik (iPhone/browser lain ±8 detik).
+5. Ulangi langkah 4 dua kali lagi: balasannya harus menanggapi isi omonganmu, bukan pertanyaan umum.
+6. Kamera: wajah tampil di kotak kecil. Coba menoleh ke samping beberapa detik; teman ngobrol kadang menanggapinya (tidak selalu).
+7. Kunci layar 10 detik, buka lagi, lalu bicara sekali lagi. Catat apa yang terjadi (lanjut, macet, atau minta izin lagi).
+8. Tekan tombol merah untuk menutup telepon. Catatan muncul; ketuk **Dengar** di salah satu kalimat dan pastikan suaranya keluar.
+
+Catat hasilnya:
+
+| HP / browser | Sapaan terdengar | Tahan-bicara jalan | Kamera tampil | Setelah kunci layar | Dengar jalan | Catatan |
+|---|---|---|---|---|---|---|
+| iPhone, Safari | | | | | | |
+| Android, Chrome | | | | | | |
+| Android, browser lain | | | | | | |
+
+Kalau ada yang gagal:
+- **Izin mikrofon/kamera ditolak:** iPhone: Pengaturan → Safari → Mikrofon/Kamera → Izinkan; Android: ikon gembok di kolom alamat →
+  Izin.
+- **Browser di dalam WhatsApp/Instagram tidak bisa memakai mikrofon:** menu ⋯ → "Buka di Chrome/browser". Kalau ini terjadi, tulis
+  di papan booth "buka QR lewat aplikasi kamera".
+- **Tidak ada suara sama sekali:** volume dan tombol senyap; teks balasan tetap muncul (menu ⋯ → "Tampilkan teks").
+- Apa pun yang aneh: screenshot layar HP dan catat HP serta browsernya, supaya bisa diperbaiki.
 
 ## 3. Perlengkapan
 
