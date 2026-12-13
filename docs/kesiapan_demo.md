@@ -128,7 +128,7 @@ Batas harian: `VOIC_DAILY_CALL_MINUTES` (bawaan 30) menit per akun, atau per bro
 |---|---|
 | Ruangan terlalu bising | Pakai headset; atau buka menu **⋯ → "Ketik saja"** di ruang telepon |
 | AI lambat menjawab | Kemungkinan kuota Groq habis; kurangi jumlah orang yang menelpon bersamaan, tunggu satu menit |
-| AI mati / error | Aplikasi otomatis memakai cadangan offline, telepon tetap berjalan. Setelahnya cek `voic:doctor` |
+| AI mati / error | Aplikasi otomatis memakai cadangan offline, telepon tetap berjalan: tiap lawan bicara tetap pakai gayanya sendiri, menjawab "bisa diulang?", menenangkan yang gugup, dan membantu yang bingung dari kata-katanya sendiri, hanya kurang luwes. Panel `/booth` memerah dan menyebut penyebabnya (kunci kosong, kuota habis, atau suruh cek `voic:doctor`) |
 | Suara penguji tidak keluar | Cek volume/headset; teks balasan tetap muncul di layar (menu ⋯ → "Tampilkan teks") |
 | QR tidak muncul / HP tidak bisa buka | Cek jendela VOIC_TUNNEL masih jalan (mode Online); kalau tunnel mati, jalankan ulang `jalankan_voic.bat` |
 | Laptop hang | Putar video demo cadangan sambil restart |
