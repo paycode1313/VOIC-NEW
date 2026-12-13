@@ -26,6 +26,9 @@ class ExamHelpTest extends TestCase
 
         $this->assertTrue($flow->needsHelp('Duh, aku bingung mau ngomong apa', 'id'));
         $this->assertTrue($flow->needsHelp('Apa ya bahasa Inggrisnya?', 'id'));
+        // Seen live 2026-12-14, with the comma speech recognition puts in.
+        $this->assertTrue($flow->needsHelp('Hmm, the hardest part was, eh, apa ya, bahasa Inggrisnya ngatur database yang lambat.', 'en'));
+        $this->assertTrue($flow->needsHelp('Gimana ya cara jelasin hasil penelitian saya?', 'id'));
         $this->assertTrue($flow->needsHelp('Nggak tau mau jawab gimana', 'id'));
         $this->assertTrue($flow->needsHelp('Nggak tahu', 'id'));
         $this->assertTrue($flow->needsHelp('Sorry, how do I say it?', 'en'));

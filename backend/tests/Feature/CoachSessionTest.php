@@ -455,6 +455,8 @@ class CoachSessionTest extends TestCase
 
         $this->assertSame(2, $asked);
         $this->assertSame('Tiga video seminggu, lumayan padat ya. Gimana caranya kamu jaga kontennya tetap fresh?', $session->messages()->where('sender', 'ai')->latest('id')->first()->message);
+        // Which cloud model wrote it is kept with the message.
+        $this->assertSame(config('services.groq.model'), $session->messages()->where('sender', 'ai')->latest('id')->first()->meta['model'] ?? null);
 
         // A caller who talks English gets English back without a second ask.
         $asked = 0;

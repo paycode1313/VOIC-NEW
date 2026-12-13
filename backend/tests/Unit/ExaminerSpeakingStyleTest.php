@@ -492,6 +492,8 @@ class ExaminerSpeakingStyleTest extends TestCase
         $this->assertSame('Kalau user bilang "oke" terus 5 temannya ikut "daftar", itu bagus. Gimana?', $examiner->resolveModelReply('Kalau user bilang "oke" terus 5 temannya ikut "daftar", itu bagus. Gimana?', $said)['text']);
         $this->assertSame('Biasanya 80 persen startup gagal di tahun pertama. Kamu siap?', $examiner->resolveModelReply('Biasanya 80 persen startup gagal di tahun pertama. Kamu siap?', $said)['text']);
         $this->assertSame('Nice. You could say "We have a certain number of active users in Malang." What do they like?', $examiner->resolveModelReply('Nice. You could say "We have 12 active users in Malang." What do they like?', ['language' => 'en'] + $said)['text']);
+        // The gaps in a pattern sentence are one ellipsis each.
+        $this->assertSame('Santai. Coba begini: "Di dashboard itu aku nampilin…, biar tim marketing bisa…".', $examiner->resolveModelReply('Santai. Coba begini: "Di dashboard itu aku nampilin.., biar tim marketing bisa..".', ['help' => true, 'answer' => 'bingung jelasinnya', 'turn' => 1, 'history' => []] + $turn)['text']);
         // Signs the voice would skip are said as words.
         $this->assertSame('Intinya biaya bahan plus operasional per porsi. Berapa?', $examiner->resolveModelReply('Intinya biaya bahan + operasional per porsi. Berapa?', $turn)['text']);
         // An apostrophe in English is not a quote.

@@ -28,7 +28,7 @@ class ExamFlowService
     public const HELP_LIMIT = 2;
 
     /** The candidate asking for words: "bingung mau ngomong apa", "inggrisnya apa ya", "how do I say ...". */
-    public const HELP_PATTERN = '/(?<![\p{L}])(bingung( (mau|harus|gimana))? (ngomong|bilang|jawab|cerita|mulai|jelasin|ngejelasin)|(nggak|ngga|gak|ga|tidak|enggak) (tau|tahu) (mau|harus|cara|gimana) (ngomong|bilang|jawab|cerita|mulai|jelasin|ngejelasin)|apa (ya )?(bahasa )?inggris(nya)?|(bahasa )?inggris(nya)? (apa|gimana)|gimana (ngomong|bilang|nyebut)nya|(gimana|bagaimana) (ya )?cara (ngomong|bilang|jawab|cerita|jelasin|ngejelasin|nyampein|menjelaskan)|(bantu|bantuin|tolong bantu) (aku|saya|dong|ya)|kasih (aku |saya )?contoh|contoh jawabannya|how (do|can|should|would) i (say|answer|put)|how to say|what(\'s| is) the english|help me|i\'?m stuck|i don\'?t know (what|how) to (say|answer|start|put)|give me an example|what should i say)(?![\p{L}])/u';
+    public const HELP_PATTERN = '/(?<![\p{L}])(bingung( (mau|harus|gimana))? (ngomong|bilang|jawab|cerita|mulai|jelasin|ngejelasin)|(nggak|ngga|gak|ga|tidak|enggak) (tau|tahu) (mau|harus|cara|gimana) (ngomong|bilang|jawab|cerita|mulai|jelasin|ngejelasin)|apa( ya)?,? (bahasa )?inggris(nya)?|(bahasa )?inggris(nya)? (apa|gimana)|gimana (ngomong|bilang|nyebut)nya|(gimana|bagaimana) (ya )?cara (ngomong|bilang|jawab|cerita|jelasin|ngejelasin|nyampein|menjelaskan)|(bantu|bantuin|tolong bantu) (aku|saya|dong|ya)|kasih (aku |saya )?contoh|contoh jawabannya|how (do|can|should|would) i (say|answer|put)|how to say|what(\'s| is) the english|help me|i\'?m stuck|i don\'?t know (what|how) to (say|answer|start|put)|give me an example|what should i say)(?![\p{L}])/u';
 
     /**
      * Common Indonesian words: when they make up a good part of an answer in an English session, the candidate is
@@ -302,7 +302,9 @@ class ExamFlowService
 
         $session->forceFill(['exam_state' => $state])->save();
 
-        $message = $this->recordExaminerMessage($session, $reply['text'], $reply['audio_url'], $state, $directive, $timestampSeconds + 1, $reply['engine'], $reply['reply'], 1);
+        // Which cloud model wrote it: a smaller fallback one answers when the main one is out of quota.
+        $message = $this->recordExaminerMessage($session, $reply['text'], $reply['audio_url'], $state, $directive, $timestampSeconds + 1, $reply['engine'], $reply['reply'], 1,
+            array_filter(['model' => $this->examiner->lastTimings()['cloud_model'] ?? null]));
 
         return $this->payload($session->refresh(), $message);
     }

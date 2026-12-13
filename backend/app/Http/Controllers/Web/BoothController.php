@@ -12,6 +12,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -122,11 +123,13 @@ class BoothController extends Controller
         $quotaFull = ExaminerService::quotaFullCount(10);
         $connectivity = $examiner->connectivity();
         $composerShare = $total > 0 ? $counts['composer'] / $total : 0;
+        $dailyFull = ExaminerService::dailyQuotaFull();
+        $main = (string) config('services.groq.model', 'openai/gpt-oss-120b');
 
         // Red: visitors mostly get the fallback. Amber: it happens now and then, or the quota is getting tight.
         $level = match (true) {
             $total >= 4 && $composerShare > 0.5, ! $connectivity['internet'] && $counts['local'] === 0 && $total > 0 => 'red',
-            $composerShare >= 0.2 || $counts['local'] > 0 || $quotaFull >= 5 => 'amber',
+            $composerShare >= 0.2 || $counts['local'] > 0 || $quotaFull >= 5 || $dailyFull !== [] => 'amber',
             default => 'green',
         };
 
@@ -134,9 +137,11 @@ class BoothController extends Controller
             'level' => $level,
             'turns' => $counts + ['total' => $total],
             'quota_full' => $quotaFull,
+            'daily_full' => array_keys($dailyFull),
             'internet' => $connectivity['internet'],
             'advice' => match (true) {
                 ! $connectivity['internet'] => 'Internet putus: penguji memakai AI lokal (lambat) atau jawaban cadangan. Cek Wi-Fi atau pakai hotspot HP.',
+                isset($dailyFull[$main]) => 'Kuota harian gratis '.$main.' habis (sampai ±'.Carbon::parse($dailyFull[$main])->format('H:i').'): lawan bicara dijawab model cadangan yang kurang luwes. Aktifkan paket berbayar Groq (Developer) atau ganti GROQ_API_KEY dengan akun lain.',
                 $level === 'red' && $quotaFull > 0 => 'Kuota AI cloud gratis penuh: sebagian besar giliran dijawab cadangan. Beri jeda antar pengunjung beberapa menit.',
                 $quotaFull >= 5 => 'Kuota cloud mulai penuh ('.$quotaFull.'x dalam 10 menit). Masih tertangani model cadangan, tapi jangan tambah pengunjung bersamaan.',
                 $counts['local'] > 0 => 'Sebagian giliran dijawab AI lokal (lebih lambat). Biasanya karena cloud sempat tidak bisa dihubungi.',

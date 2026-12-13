@@ -279,4 +279,29 @@ class BoothTest extends TestCase
             ->assertJsonPath('level', 'red')
             ->assertJsonPath('advice', fn ($advice) => str_contains((string) $advice, 'Kuota AI cloud gratis penuh'));
     }
+
+    public function test_the_operator_is_told_when_the_free_daily_quota_runs_out(): void
+    {
+        Cache::flush();
+        config(['services.groq.key' => 'test-key', 'services.groq.model' => 'openai/gpt-oss-120b', 'services.groq.fallback_model' => 'qwen/qwen3.8-27b', 'services.groq.third_model' => '']);
+        Cache::put('voic.connectivity', ['internet' => true, 'cloud_ai' => true, 'online_voice' => true, 'ai_service' => true], 60);
+        // Seen 2026-12-14: the main model's 200,000 tokens a day were gone after about a hundred turns.
+        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::fake(function ($request) {
+            if (($request->data()['model'] ?? null) === 'openai/gpt-oss-120b') {
+                return Http::response(['error' => ['message' => 'Rate limit reached for model `openai/gpt-oss-120b` in organization `org_x` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 198921, Requested 2367. Please try again in 1h12m3.5s.']], 429);
+            }
+
+            return Http::response(['choices' => [['finish_reason' => 'stop', 'message' => ['content' => 'Oke, kebayang. Terus gimana?']]]]);
+        });
+
+        $this->assertSame('Oke, kebayang. Terus gimana?', app(ExaminerService::class)->callCloudModel([['role' => 'user', 'content' => 'Halo']]));
+        $this->assertSame(['openai/gpt-oss-120b'], array_keys(ExaminerService::dailyQuotaFull()));
+
+        $this->withSession(['booth_unlocked' => true])->getJson(route('booth.health'))->assertOk()
+            ->assertJsonPath('daily_full', ['openai/gpt-oss-120b'])
+            ->assertJsonPath('level', 'amber')
+            ->assertJsonPath('advice', fn ($advice) => str_contains((string) $advice, 'Kuota harian gratis openai/gpt-oss-120b habis'));
+        $this->artisan('voic:doctor')->expectsOutputToContain('Kuota harian gratis openai/gpt-oss-120b habis');
+    }
 }

@@ -82,6 +82,11 @@ class VoicDoctor extends Command
                 : $this->checkLocalTurn($examiner, $url, $status, $turn);
             $ok = $turnOk && $ok;
         }
+        // The free daily quota (about 100 turns for gpt-oss-120b) is the first thing to run out on a busy booth day.
+        foreach (ExaminerService::dailyQuotaFull() as $model => $until) {
+            $this->line("  <fg=yellow>!</> Kuota harian gratis {$model} habis sampai ±".\Illuminate\Support\Carbon::parse($until)->format('H:i').': lawan bicara memakai model cadangan.');
+            $this->line('     <fg=gray>Saran: aktifkan paket berbayar Groq (Developer) di console.groq.com, atau pakai GROQ_API_KEY akun lain.</>');
+        }
 
         $this->newLine();
         if ($ok) {

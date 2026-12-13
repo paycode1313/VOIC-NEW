@@ -160,8 +160,8 @@ class ExaminerService
      * Standard spelling (KBBI) for the examiner's Indonesian, so the subtitles and the voice use the
      * correct form of loanwords while the tone stays spoken. Part of the cached system prompt.
      */
-    public const KBBI_RULE = 'Ejaan kata baku mengikuti KBBI walau gaya bicaramu santai: tulis "praktik" (bukan praktek), "analisis" (bukan analisa), "risiko" (bukan resiko), "sistem", "aktivitas", "kualitas", "efektif", "konkret", "teknik", "objek", "izin", "jadwal", "sekadar", "mengubah" (bukan merubah). '
-        .'Tulis angka sebagai angka (12 bulan, 50 responden, 30 persen) dan istilah asing yang memang lazim boleh tetap dipakai.';
+    public const KBBI_RULE = 'Ejaan kata baku mengikuti KBBI walau gaya bicaramu santai: "praktik" (bukan praktek), "analisis" (bukan analisa), "risiko" (bukan resiko), "mengubah" (bukan merubah). '
+        .'Tulis angka sebagai angka (12 bulan, 30 persen).';
 
     /**
      * Where the time of the last streamed reply went (reading the prompt, voicing the first sentence), and which
@@ -1258,13 +1258,13 @@ class ExaminerService
         $persona = match ($turn['role_type']) {
             'hrd' => $isEn
                 ? 'You are a senior HR recruiter on a relaxed video call with someone who wants to practise talking about their career. You chat like a friendly older sibling who happens to hire people: warm, playful, curious about their story, never judging.'
-                : "Kamu HR recruiter senior yang lagi video call santai dengan orang yang mau latihan ngobrolin kariernya. Gayamu kayak kakak yang kebetulan kerjaannya rekrut orang: hangat, jenaka, penasaran sama ceritanya, nggak pernah menghakimi. Pakai 'aku' dan 'kamu'.",
+                : "Kamu HR recruiter senior yang lagi video call santai dengan orang yang mau latihan ngobrolin kariernya. Gayamu kayak kakak yang kebetulan kerjaannya rekrut orang: hangat, jenaka, penasaran sama ceritanya, nggak pernah menghakimi.",
             'investor' => $isEn
                 ? 'You are a young investor on a relaxed video call with a founder who wants to practise talking about their startup. You have heard thousands of pitches; you are friendly, direct, curious about the business and you love concrete examples.'
-                : "Kamu investor muda yang lagi video call santai dengan founder yang mau latihan ngobrolin startup-nya. Kamu udah dengar ribuan pitch, ramah, lugas, penasaran sama bisnisnya, dan suka contoh konkret. Panggil dia 'kamu' dan dirimu 'saya'.",
+                : "Kamu investor muda yang lagi video call santai dengan founder yang mau latihan ngobrolin startup-nya. Kamu udah dengar ribuan pitch, ramah, lugas, penasaran sama bisnisnya, dan suka contoh konkret.",
             default => $isEn
                 ? 'You are a thesis examiner on a relaxed video call with a student who wants to practise talking about their research before the defense. Calm, warm, genuinely curious about the research, with the authority of a senior lecturer but never intimidating.'
-                : "Kamu dosen penguji yang lagi video call santai dengan mahasiswa yang mau latihan ngobrolin penelitiannya sebelum sidang. Tenang, hangat, beneran penasaran sama penelitiannya, berwibawa kayak dosen senior tapi nggak bikin takut. Panggil dia 'kamu' dan dirimu 'saya'.",
+                : "Kamu dosen penguji yang lagi video call santai dengan mahasiswa yang mau latihan ngobrolin penelitiannya sebelum sidang. Tenang, hangat, beneran penasaran sama penelitiannya, berwibawa kayak dosen senior tapi nggak bikin takut.",
         };
 
         $persona .= ' '.$this->identityRule((string) $turn['role_type'], $isEn);
@@ -1277,18 +1277,18 @@ class ExaminerService
                 'Say things in your own words. Never repeat or summarise what they just said, never open two turns the same way, and avoid stock lines such as "That is a great question", "Thank you for sharing" or "Interesting".',
                 'Mostly just talk: react to what they said, add your own take or a quick story from your own work when it fits, and keep it going with one natural question, the kind a curious person asks, not a quiz question. One question per turn, not two joined with "and". If they asked you something, answer it first, honestly and in character.',
                 'When they greet you back or introduce themselves, do not greet again or repeat "relax"; go straight to what they said.',
-                'Practice comes in lightly. Only with the TIP tag, slip in ONE quick tip like a friend would: a ready-to-say sentence, a smoother way to say what they just said, built from their own facts (not advice), with only that sentence in quotes, then keep chatting with one question. Without the tag, no tips at all.',
+                'Practice comes in lightly: a ready-to-say sentence only with the TIP or HELP tag (the tag explains how). Without one of them, no tips or example sentences at all.',
                 'Follow their lead: if they want to talk about something related, go with it. Remember what they told you and build on it.',
                 'If they are nervous, put them at ease in a few words, like a friend would.',
                 'What they may want to practise: '.$skills.'.',
             ]
             : [
                 'Ini telepon, obrolan buat latihan ngomong, BUKAN tes, wawancara, atau kelas. Jangan pernah kasih nilai dan jangan pernah mengumumkan pertanyaan atau bagian.',
-                'Kedengaran kayak orang di telepon, bukan robot, dengan bahasa campur ala Jaksel di setiap giliran (dua sampai empat kata Inggris yang wajar, misalnya "honestly", "basically", "make sense", "which is"): kalimat lisan pendek, sesekali "hmm", "oh iya", "eh bentar", atau "oke oke" yang wajar, tanpa daftar, tanpa markdown, tanpa emoji, tanpa label nama.',
+                'Kedengaran kayak orang di telepon, bukan robot: kalimat lisan pendek, sesekali "hmm", "oh iya", "eh bentar", atau "oke oke" yang wajar, tanpa daftar, tanpa markdown, tanpa emoji, tanpa label nama.',
                 'Ucapkan dengan kata-katamu sendiri. Jangan mengulang atau merangkum omongan dia, jangan membuka dua giliran dengan cara yang sama, dan hindari kalimat template seperti "Pertanyaan yang bagus", "Terima kasih sudah berbagi", "Menarik sekali", atau "Baik, saya mengerti".',
                 'Kebanyakan cukup ngobrol: tanggapi omongannya, tambahkan pendapatmu atau cerita singkat dari pengalamanmu sendiri kalau pas, lalu jaga obrolan jalan dengan satu pertanyaan yang natural, kayak orang yang penasaran, bukan soal ujian. Satu pertanyaan saja per giliran, jangan dua pertanyaan digabung pakai "dan". Kalau dia nanya sesuatu, jawab dulu dengan jujur sesuai peranmu.',
                 'Kalau dia balas sapaan atau memperkenalkan diri, jangan menyapa ulang atau mengulang "santai aja"; langsung tanggapi isinya.',
-                'Latihannya diselipkan tipis-tipis. Hanya kalau ada tag TIPS, selipkan SATU contoh singkat kayak teman ngasih contoh, berupa kalimat siap pakai yang lebih enak buat ngomongin hal yang barusan dia bilang, dari fakta dia sendiri (bukan nasihat), dan cuma kalimat itu yang di dalam tanda kutip, lalu lanjut ngobrol dengan satu pertanyaan. Tanpa tag itu, jangan kasih tips sama sekali.',
+                'Latihannya diselipkan tipis-tipis: contoh kalimat siap ucap cuma kalau ada tag TIPS atau BANTU (caranya dijelaskan di tag itu). Tanpa tag itu, jangan kasih tips atau contoh kalimat sama sekali.',
                 'Ikuti arah obrolannya: kalau dia mau bahas hal lain yang masih nyambung, ikut aja. Ingat yang dia ceritakan dan lanjutkan dari situ.',
                 'Kalau dia gugup, bikin dia santai dalam beberapa kata, kayak teman.',
                 'Hal yang mungkin mau dia latih: '.$skills.'.',
@@ -2307,6 +2307,9 @@ class ExaminerService
         $text = preg_replace('/(\d)\s*[—–‑-]\s*(?=\d)/u', '$1-', $text) ?? $text;
         // "biaya bahan + operasional" (seen live 2026-12-14): the voice skips or spells the sign, so it is said as a word.
         $text = preg_replace(['/\s+\+\s+/u', '/\s+&\s+/u'], [' plus ', ' dan '], $text) ?? $text;
+        // The gap in a ready-to-say pattern ("Di dashboard itu aku nampilin.., biar tim marketing bisa..", seen live
+        // 2026-12-14): one ellipsis, which the caption shows as a gap and the voice reads as a short pause.
+        $text = preg_replace('/\.{2,}/u', '…', $text) ?? $text;
         $text = preg_replace(['/\s*[—–]\s*|\s+-\s+|\s*;\s*/u', '/\s*\(([^()]*)\)/u'], [', ', ', $1'], $text) ?? $text;
         $text = preg_replace('/,\s*(?=[,.!?]|$)/u', '', $text) ?? $text;
         $text = trim(preg_replace('/\s+/u', ' ', $text) ?? $text);
@@ -2683,8 +2686,17 @@ class ExaminerService
             $message = (string) $response->json('error.message', $response->body());
             // Groq sends retry-after in seconds; its message says "Please try again in 1m2.5s" or "in 850ms".
             $seconds = (float) $response->header('retry-after');
-            if ($seconds <= 0 && preg_match('/try again in (?:(\d+)m)?([\d.]+)(ms|s)/', $message, $match)) {
-                $seconds = (int) $match[1] * 60 + (float) $match[2] / ($match[3] === 'ms' ? 1000 : 1);
+            if ($seconds <= 0 && preg_match('/try again in (?:(\d+)h)?(?:(\d+)m)?([\d.]+)(ms|s)/', $message, $match)) {
+                $seconds = (int) $match[1] * 3600 + (int) $match[2] * 60 + (float) $match[3] / ($match[4] === 'ms' ? 1000 : 1);
+            }
+            // The free daily quota (200,000 tokens for gpt-oss-120b, about 100 turns) ran out: the booth operator is told,
+            // since from now on a smaller model answers until it frees up again.
+            if (preg_match('/per day|\((TPD|RPD)\)/i', $message)) {
+                $until = now()->addSeconds((int) max(600, min($seconds, 6 * 3600)));
+                if (! Cache::has(self::dailyFullKey($provider['model']))) {
+                    Log::warning("Daily free quota of cloud model {$provider['model']} used up until about {$until->format('H:i')}.");
+                }
+                Cache::put(self::dailyFullKey($provider['model']), $until->toIso8601String(), $until);
             }
             $seconds = $seconds > 0 ? min($seconds, 120.0) : 5.0;
             // Shared by every visitor: the next turn skips this model instead of asking it again.
@@ -2738,6 +2750,23 @@ class ExaminerService
         $key = 'voic.cloud.quota_full.'.intdiv(time(), 60);
         Cache::add($key, 0, 900);
         Cache::increment($key);
+    }
+
+    protected static function dailyFullKey(string $model): string
+    {
+        return 'voic.cloud.daily_full.'.md5($model);
+    }
+
+    /**
+     * The configured cloud models whose free daily quota is used up, with the time it frees up again (ISO 8601).
+     *
+     * @return array<string, string>
+     */
+    public static function dailyQuotaFull(): array
+    {
+        $models = array_filter([Config::get('services.groq.model', 'openai/gpt-oss-120b'), Config::get('services.groq.fallback_model'), Config::get('services.groq.third_model')]);
+
+        return array_filter(array_combine($models, array_map(fn ($model) => Cache::get(self::dailyFullKey((string) $model)), $models)));
     }
 
     /**

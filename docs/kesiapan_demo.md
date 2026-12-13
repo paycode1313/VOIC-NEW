@@ -30,6 +30,13 @@ Hasil uji 10 Des 2026 (laptop i5-8250U, tanpa GPU, Wi-Fi rumah):
   Uji beban 14 Des (Apache, tanpa suara): 6 orang menelpon bersamaan → semua dijawab Groq, kalimat pertama rata-rata 6 detik,
   paling lama 12 detik; 10 orang bersamaan → rata-rata 6 detik, sebagian 13–17 detik. **Supaya balasan tetap cepat, maksimal 3–4 HP
   menelpon bersamaan.** Untuk keramaian lebih besar perlu kuota Groq berbayar (Developer tier).
+- **Kuota harian gratis Groq, ini yang paling dulu habis.** gpt-oss-120b hanya **200.000 token per hari**: dengan ±1.900
+  token per giliran, itu ±100 giliran, kira-kira **10 telepon sehari**. Diuji 14 Des 2026: setelah sekitar 15 telepon uji,
+  kuota hari itu habis dan giliran dijawab model cadangan (qwen/qwen3.8-27b), yang kurang luwes. Kuotanya bergulir 24 jam,
+  jadi **jangan banyak uji coba sehari sebelum lomba**. Untuk hari H yang ramai: aktifkan paket berbayar Groq (Developer,
+  bayar per pemakaian) di console.groq.com sebelum berangkat, atau siapkan `GROQ_API_KEY` akun kedua. Kalau kuota harian habis,
+  panel `/booth` (kotak "15 menit terakhir") dan `php artisan voic:doctor` memberi tahu, lengkap dengan jam kira-kira kuotanya
+  kembali. Model yang menjawab tiap giliran tercatat di pesan (`meta.model`).
 - **Kamera** menyala sendiri saat telepon dimulai (pengunjung bisa mematikannya). Wajah dibaca di perangkat itu sendiri
   (kontak mata, ekspresi; video tidak dikirim), dan teman ngobrol AI menanggapi kalau pengunjung tampak tegang atau tidak menatap
   layar. Model wajahnya ±6,6 MB lewat tunnel: HP mengunduhnya sejak halaman isi nama, lalu menyimpannya di cache.
