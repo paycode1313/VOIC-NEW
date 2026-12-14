@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   RefreshControl,
@@ -10,11 +10,13 @@ import {
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors } from '../constants/theme';
+import { useTheme } from '../constants/ThemeContext';
 import { apiService } from '../services/apiService';
 import VoicLogo from '../components/VoicLogo';
 
 export default function HistoryScreen({ onSelectSession, onStartPracticeTab }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
   const [sessions, setSessions] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -43,7 +45,7 @@ export default function HistoryScreen({ onSelectSession, onStartPracticeTab }) {
   return (
     <View style={styles.container}>
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) }]}>
-        <VoicLogo width={84} height={24} />
+        <VoicLogo width={84} height={24} wordmarkColor={colors.textStrong} />
         <View style={styles.headerBadge}>
           <Text style={styles.headerLabel}>CATATAN TELEPON</Text>
         </View>
@@ -98,7 +100,7 @@ export default function HistoryScreen({ onSelectSession, onStartPracticeTab }) {
                 activeOpacity={0.85}
               >
                 <Text style={styles.startCtaText}>Nelpon sekarang</Text>
-                <Feather name="arrow-right" size={15} color="#FFFFFF" />
+                <Feather name="arrow-right" size={15} color={colors.onPrimary} />
               </TouchableOpacity>
             )}
           </View>
@@ -134,7 +136,7 @@ export default function HistoryScreen({ onSelectSession, onStartPracticeTab }) {
                     <Text
                       style={[
                         styles.scoreValue,
-                        isHigh ? { color: '#34D399' } : { color: colors.accentCyan },
+                        isHigh ? { color: colors.successText } : { color: colors.accentCyan },
                       ]}
                     >
                       {minutes ?? '–'}
@@ -168,124 +170,125 @@ export default function HistoryScreen({ onSelectSession, onStartPracticeTab }) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  header: {
-    paddingHorizontal: 20,
-    paddingBottom: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.06)',
-  },
-  headerBadge: {
-    backgroundColor: 'rgba(37, 99, 235, 0.14)',
-    borderWidth: 1,
-    borderColor: 'rgba(59, 130, 246, 0.28)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-  },
-  headerLabel: { color: colors.accentCyan, fontSize: 10, fontWeight: '800', letterSpacing: 0.8 },
-  content: { padding: 18 },
-  heroCard: {
-    backgroundColor: colors.card,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    padding: 20,
-    marginBottom: 18,
-  },
-  eyebrow: { color: colors.accentCyan, fontSize: 10, fontWeight: '800', letterSpacing: 1.2 },
-  title: { color: colors.textPrimary, fontSize: 22, fontWeight: '800', marginTop: 6 },
-  subtitle: { color: colors.textSecondary, fontSize: 12.5, lineHeight: 18, marginTop: 5 },
-  sessionList: { gap: 12 },
-  sessionCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.card,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    padding: 14,
-    gap: 14,
-  },
-  scoreBadge: {
-    width: 54,
-    height: 54,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-  },
-  scoreBadgeHigh: {
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
-    borderColor: 'rgba(16, 185, 129, 0.35)',
-  },
-  scoreBadgeNormal: {
-    backgroundColor: 'rgba(37, 99, 235, 0.14)',
-    borderColor: 'rgba(56, 189, 248, 0.3)',
-  },
-  scoreValue: { fontSize: 16, fontWeight: '800' },
-  scoreUnit: { color: colors.textMuted, fontSize: 8.5, fontWeight: '800', marginTop: 2 },
-  sessionInfo: { flex: 1, minWidth: 0 },
-  sessionScenario: { color: '#FFFFFF', fontSize: 14.5, fontWeight: '800' },
-  sessionMeta: { color: colors.textSecondary, fontSize: 11.5, marginTop: 3 },
-  sessionConclusion: { color: colors.textMuted, fontSize: 11, marginTop: 4 },
-  messageState: {
-    alignItems: 'center',
-    backgroundColor: colors.card,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.07)',
-    padding: 32,
-    gap: 12,
-  },
-  stateText: { color: colors.textSecondary, fontSize: 13, textAlign: 'center', lineHeight: 19 },
-  retryButton: {
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: colors.primary,
-  },
-  retryText: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '700' },
-  emptyState: {
-    alignItems: 'center',
-    backgroundColor: colors.card,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    padding: 30,
-  },
-  emptyIcon: {
-    width: 54,
-    height: 54,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(37, 99, 235, 0.14)',
-    borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.25)',
-  },
-  emptyTitle: { color: colors.textPrimary, fontSize: 16, fontWeight: '800', marginTop: 14 },
-  emptyCopy: {
-    color: colors.textSecondary,
-    fontSize: 12.5,
-    lineHeight: 18,
-    textAlign: 'center',
-    marginTop: 6,
-  },
-  startCtaButton: {
-    marginTop: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: colors.primary,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-    borderRadius: 14,
-  },
-  startCtaText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
-});
+const createStyles = (colors) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    header: {
+      paddingHorizontal: 20,
+      paddingBottom: 14,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      backgroundColor: colors.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.hairline,
+    },
+    headerBadge: {
+      backgroundColor: colors.tint,
+      borderWidth: 1,
+      borderColor: colors.tintBorder,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: 999,
+    },
+    headerLabel: { color: colors.accentCyan, fontSize: 10, fontWeight: '800', letterSpacing: 0.8 },
+    content: { padding: 18 },
+    heroCard: {
+      backgroundColor: colors.card,
+      borderRadius: 22,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 20,
+      marginBottom: 18,
+    },
+    eyebrow: { color: colors.accentCyan, fontSize: 10, fontWeight: '800', letterSpacing: 1.2 },
+    title: { color: colors.textStrong, fontSize: 22, fontWeight: '800', marginTop: 6 },
+    subtitle: { color: colors.textSecondary, fontSize: 12.5, lineHeight: 18, marginTop: 5 },
+    sessionList: { gap: 12 },
+    sessionCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.card,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 14,
+      gap: 14,
+    },
+    scoreBadge: {
+      width: 54,
+      height: 54,
+      borderRadius: 16,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 1,
+    },
+    scoreBadgeHigh: {
+      backgroundColor: colors.successSoft,
+      borderColor: colors.successBorder,
+    },
+    scoreBadgeNormal: {
+      backgroundColor: colors.tint,
+      borderColor: colors.tintBorder,
+    },
+    scoreValue: { fontSize: 16, fontWeight: '800' },
+    scoreUnit: { color: colors.textMuted, fontSize: 8.5, fontWeight: '800', marginTop: 2 },
+    sessionInfo: { flex: 1, minWidth: 0 },
+    sessionScenario: { color: colors.textStrong, fontSize: 14.5, fontWeight: '800' },
+    sessionMeta: { color: colors.textSecondary, fontSize: 11.5, marginTop: 3 },
+    sessionConclusion: { color: colors.textMuted, fontSize: 11, marginTop: 4 },
+    messageState: {
+      alignItems: 'center',
+      backgroundColor: colors.card,
+      borderRadius: 22,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 32,
+      gap: 12,
+    },
+    stateText: { color: colors.textSecondary, fontSize: 13, textAlign: 'center', lineHeight: 19 },
+    retryButton: {
+      paddingHorizontal: 18,
+      paddingVertical: 10,
+      borderRadius: 12,
+      backgroundColor: colors.primary,
+    },
+    retryText: { color: colors.onPrimary, fontSize: 12.5, fontWeight: '700' },
+    emptyState: {
+      alignItems: 'center',
+      backgroundColor: colors.card,
+      borderRadius: 22,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 30,
+    },
+    emptyIcon: {
+      width: 54,
+      height: 54,
+      borderRadius: 18,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.tint,
+      borderWidth: 1,
+      borderColor: colors.tintBorder,
+    },
+    emptyTitle: { color: colors.textStrong, fontSize: 16, fontWeight: '800', marginTop: 14 },
+    emptyCopy: {
+      color: colors.textSecondary,
+      fontSize: 12.5,
+      lineHeight: 18,
+      textAlign: 'center',
+      marginTop: 6,
+    },
+    startCtaButton: {
+      marginTop: 18,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      backgroundColor: colors.primary,
+      paddingHorizontal: 18,
+      paddingVertical: 12,
+      borderRadius: 14,
+    },
+    startCtaText: { color: colors.onPrimary, fontSize: 13, fontWeight: '800' },
+  });

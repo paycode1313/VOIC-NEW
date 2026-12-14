@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { Alert, View, StyleSheet } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import LoginScreen from './src/screens/LoginScreen';
 import HomeScreen from './src/screens/HomeScreen';
 import PracticeArenaScreen from './src/screens/PracticeArenaScreen';
@@ -9,10 +9,13 @@ import EvaluationReportScreen from './src/screens/EvaluationReportScreen';
 import HistoryScreen from './src/screens/HistoryScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
 import MobileTabBar from './src/components/MobileTabBar';
-import { colors } from './src/constants/theme';
+import { modeKeyForRoleType } from './src/constants/theme';
+import { ThemeProvider, useTheme } from './src/constants/ThemeContext';
 import { apiService, clearAuthToken, getAuthToken, setUnauthorizedHandler } from './src/services/apiService';
+import { showAlert } from './src/utils/dialog';
 
-export default function App() {
+function AppContent() {
+  const { colors } = useTheme();
   const [currentScreen, setCurrentScreen] = useState('login'); // 'login' | 'home' | 'practice' | 'report'
   const [activeTab, setActiveTab] = useState('practice');
   const [currentUser, setCurrentUser] = useState(null);
@@ -72,7 +75,7 @@ export default function App() {
       setFinalReport(null);
       setActiveTab('practice');
       setCurrentScreen('login');
-      Alert.alert('Sesi Berakhir', 'Silakan masuk kembali ke akun VOIC Anda.');
+      showAlert('Sesi Berakhir', 'Silakan masuk kembali ke akun VOIC Anda.');
     });
 
     if (getAuthToken() && !currentUser) {
@@ -87,10 +90,16 @@ export default function App() {
     }
   }, []);
 
+  // Ruang panggilan dan rapor selalu punya header gelap, jadi ikon status bar tetap terang di sana.
+  const alwaysDarkScreen = currentScreen === 'practice' || currentScreen === 'report';
+  const statusBarStyle = alwaysDarkScreen ? 'light' : colors.statusBar;
+  const reportModeKey =
+    activeSession?.modeKey || modeKeyForRoleType(activeSession?.role?.role_type || finalReport?.ai_role?.role_type);
+
   return (
     <SafeAreaProvider>
-      <View style={styles.container}>
-        <StatusBar style="light" backgroundColor={colors.surface} />
+      <View style={[styles.container, { backgroundColor: colors.background }]}>
+        <StatusBar style={statusBarStyle} backgroundColor={alwaysDarkScreen ? '#070B14' : colors.surface} />
         {currentScreen === 'login' && (
           <LoginScreen onLoginSuccess={handleLoginSuccess} />
         )}
@@ -120,6 +129,7 @@ export default function App() {
           <EvaluationReportScreen
             report={finalReport}
             role={activeSession?.role}
+            modeKey={reportModeKey}
             onBackToHome={handleBackToHome}
           />
         )}
@@ -131,9 +141,16 @@ export default function App() {
   );
 }
 
+export default function App() {
+  return (
+    <ThemeProvider>
+      <AppContent />
+    </ThemeProvider>
+  );
+}
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.background,
   },
 });

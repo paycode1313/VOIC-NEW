@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   View,
   Text,
@@ -10,10 +10,16 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import QRCode from 'react-native-qrcode-svg';
-import { colors } from '../constants/theme';
+import { useTheme } from '../constants/ThemeContext';
+import { heroColors, getModeAccent, withAlpha, modeKeyForRoleType } from '../constants/theme';
 
-export default function EvaluationReportScreen({ report, role, onBackToHome }) {
+export default function EvaluationReportScreen({ report, role, modeKey, onBackToHome }) {
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const accent = getModeAccent(
+    modeKey || modeKeyForRoleType(role?.role_type || report?.ai_role?.role_type || report?.aiRole?.role_type)
+  );
   const band = report?.report || report?.feedback_notes?.exam_report || null;
   const coach = report?.coach_report || report?.feedback_notes?.coach_report || null;
   const isCoach = (report?.session_type === 'coach' || Boolean(coach)) && !band;
@@ -26,10 +32,10 @@ export default function EvaluationReportScreen({ report, role, onBackToHome }) {
 
   const criteriaMap = band?.criteria || {};
   const criteriaList = [
-    { key: 'fluency', fallbackLabel: 'Kelancaran & Alur', icon: 'waveform', iconType: 'mci', color: colors.primaryLight },
-    { key: 'vocabulary', fallbackLabel: 'Kosakata & Istilah', icon: 'text', iconType: 'ion', color: '#A78BFA' },
+    { key: 'fluency', fallbackLabel: 'Kelancaran & Alur', icon: 'waveform', iconType: 'mci', color: heroColors.primaryLight },
+    { key: 'vocabulary', fallbackLabel: 'Kosakata & Istilah', icon: 'text', iconType: 'ion', color: heroColors.textAccent },
     { key: 'structure', fallbackLabel: 'Isi & Struktur', icon: 'git-branch-outline', iconType: 'ion', color: '#34D399' },
-    { key: 'delivery', fallbackLabel: 'Delivery & Kepercayaan Diri', icon: 'eye', iconType: 'ion', color: colors.accentCyan },
+    { key: 'delivery', fallbackLabel: 'Delivery & Kepercayaan Diri', icon: 'eye', iconType: 'ion', color: heroColors.accentCyan },
   ].map((item) => {
     const serverItem = criteriaMap[item.key];
     return {
@@ -60,22 +66,23 @@ export default function EvaluationReportScreen({ report, role, onBackToHome }) {
     return `${m > 0 ? `${m} menit ` : ''}${s} detik`;
   };
 
-  const getBandColor = (val) => {
+  const getBandColor = (val, palette = colors) => {
     const n = Number(val || 0);
-    if (n >= 6.5) return colors.success;
-    if (n >= 5.0) return colors.warning;
-    return colors.danger;
+    if (n >= 6.5) return palette.success;
+    if (n >= 5.0) return palette.warning;
+    return palette.danger;
   };
 
-  const getScoreColor = (score) => {
-    if (score >= 80) return colors.success;
-    if (score >= 65) return colors.warning;
-    return colors.danger;
+  const getScoreColor = (score, palette = colors) => {
+    if (score >= 80) return palette.success;
+    if (score >= 65) return palette.warning;
+    return palette.danger;
   };
 
   const bandNumber = band ? Number(band.overall_band || 0).toFixed(1) : overallScore.toFixed(1);
   const bandLevel = band?.level || (overallScore >= 80 ? 'Sangat Siap' : overallScore >= 55 ? 'Berkembang' : 'Perlu Latihan');
-  const scoreColor = band ? getBandColor(band.overall_band) : getScoreColor(overallScore);
+  // Lingkaran skor berada di kartu hero (selalu gelap), jadi memakai palet hero.
+  const scoreColor = band ? getBandColor(band.overall_band, heroColors) : getScoreColor(overallScore, heroColors);
 
   const renderCriterionIcon = (item) => {
     if (item.iconType === 'mci') {
@@ -85,22 +92,30 @@ export default function EvaluationReportScreen({ report, role, onBackToHome }) {
   };
 
   const noteBadgeColor = (type) => {
-    if (type === 'good') return '#10B981';
-    if (type === 'warn') return '#F59E0B';
-    return '#38BDF8';
+    if (type === 'good') return colors.success;
+    if (type === 'warn') return colors.warning;
+    return colors.accentCyan;
   };
 
   return (
     <View style={styles.container}>
       {/* Gradient Header */}
       <LinearGradient
-        colors={['#0F172A', '#1E3A8A', '#1E40AF']}
+        colors={accent.headerGradient}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={[styles.header, { paddingTop: Math.max(insets.top + 12, 46) }]}
       >
-        <View style={styles.headerAwardIconWrapper}>
-          <Feather name={isCoach ? 'message-circle' : 'award'} size={34} color="#FBBF24" />
+        <View
+          style={[
+            styles.headerAwardIconWrapper,
+            {
+              backgroundColor: withAlpha(accent.rgb, 0.16),
+              borderColor: withAlpha(accent.rgb, 0.4),
+            },
+          ]}
+        >
+          <Feather name={isCoach ? 'message-circle' : 'award'} size={34} color={accent.light} />
         </View>
         <Text style={styles.headerTitle}>{isCoach ? 'Catatan telepon' : 'Rapor Anda'}</Text>
         <Text style={styles.headerSubtitle}>
@@ -118,14 +133,14 @@ export default function EvaluationReportScreen({ report, role, onBackToHome }) {
         {/* Hero Score Card */}
         {isCoach ? (
           <LinearGradient
-            colors={colors.heroCardGradient}
-            style={styles.scoreHeroCard}
+            colors={heroColors.heroCardGradient}
+            style={[styles.scoreHeroCard, { shadowColor: accent.main }]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
           >
-            <View style={styles.heroGlowOrb} />
+            <View style={[styles.heroGlowOrb, { backgroundColor: withAlpha(accent.rgb, 0.22) }]} />
             <View style={styles.coachHeroBadge}>
-              <MaterialCommunityIcons name="phone-outline" size={16} color={colors.accentCyan} />
+              <MaterialCommunityIcons name="phone-outline" size={16} color={heroColors.accentCyan} />
               <Text style={styles.coachHeroBadgeText}>DARI OBROLAN TADI</Text>
             </View>
             <Text style={styles.coachHeroTitle}>{coach?.coach_title || 'Telepon latihan'}</Text>
@@ -136,13 +151,13 @@ export default function EvaluationReportScreen({ report, role, onBackToHome }) {
             <View style={styles.chipsGrid}>
               <View style={styles.chipBox}>
                 <Text style={styles.chipLabel}>Giliran ngomong</Text>
-                <Text style={[styles.chipValue, { color: colors.accentCyan }]}>
+                <Text style={[styles.chipValue, { color: heroColors.accentCyan }]}>
                   {`${stats?.turns ?? 0}x`}
                 </Text>
               </View>
               <View style={styles.chipBox}>
                 <Text style={styles.chipLabel}>Kata diucapkan</Text>
-                <Text style={[styles.chipValue, { color: colors.primaryLight }]}>
+                <Text style={[styles.chipValue, { color: heroColors.primaryLight }]}>
                   {`${stats?.total_words ?? 0}`}
                 </Text>
               </View>
@@ -162,12 +177,12 @@ export default function EvaluationReportScreen({ report, role, onBackToHome }) {
           </LinearGradient>
         ) : (
           <LinearGradient
-            colors={colors.heroCardGradient}
-            style={styles.scoreHeroCard}
+            colors={heroColors.heroCardGradient}
+            style={[styles.scoreHeroCard, { shadowColor: accent.main }]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
           >
-            <View style={styles.heroGlowOrb} />
+            <View style={[styles.heroGlowOrb, { backgroundColor: withAlpha(accent.rgb, 0.22) }]} />
 
             <View style={[styles.scoreCircle, { borderColor: scoreColor }]}>
               <View style={styles.scoreCircleInner}>
@@ -187,7 +202,7 @@ export default function EvaluationReportScreen({ report, role, onBackToHome }) {
                     : item.key === 'fluency'
                       ? `${Math.round(voiceScore)}`
                       : '—';
-                const valColor = item.band !== null ? getBandColor(item.band) : item.color;
+                const valColor = item.band !== null ? getBandColor(item.band, heroColors) : item.color;
                 return (
                   <View key={item.key} style={styles.chipBox}>
                     <View style={styles.chipHeaderRow}>
@@ -409,7 +424,7 @@ export default function EvaluationReportScreen({ report, role, onBackToHome }) {
             style={styles.certificateCard}
           >
             <View style={styles.certBadge}>
-              <Feather name="shield" size={13} color={colors.accentCyan} style={{ marginRight: 5 }} />
+              <Feather name="shield" size={13} color={heroColors.accentCyan} style={{ marginRight: 5 }} />
               <Text style={styles.certBadgeText}>{isCoach ? 'LINK CATATAN' : 'VERIFIED CREDENTIAL'}</Text>
             </View>
             <Text style={styles.certTitle}>{isCoach ? 'Buka catatan ini di browser' : 'Sertifikat Digital Terverifikasi'}</Text>
@@ -429,8 +444,8 @@ export default function EvaluationReportScreen({ report, role, onBackToHome }) {
             </View>
 
             <View style={styles.certWatermarkRow}>
-              <Feather name="award" size={12} color="#FBBF24" style={{ marginRight: 5 }} />
-              <Text style={styles.certWatermark}>VOIC CERTIFIED</Text>
+              <Feather name="award" size={12} color={accent.light} style={{ marginRight: 5 }} />
+              <Text style={[styles.certWatermark, { color: accent.light }]}>VOIC CERTIFIED</Text>
             </View>
           </LinearGradient>
         )}
@@ -442,12 +457,12 @@ export default function EvaluationReportScreen({ report, role, onBackToHome }) {
           activeOpacity={0.85}
         >
           <LinearGradient
-            colors={colors.buttonGradient}
+            colors={accent.gradient}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
             style={styles.homeGradient}
           >
-            <Feather name="home" size={20} color="#FFFFFF" style={{ marginRight: 10 }} />
+            <Feather name="home" size={20} color={colors.onPrimary} style={{ marginRight: 10 }} />
             <Text style={styles.homeButtonText}>Kembali ke Beranda VOIC</Text>
           </LinearGradient>
         </TouchableOpacity>
@@ -458,7 +473,7 @@ export default function EvaluationReportScreen({ report, role, onBackToHome }) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
@@ -473,9 +488,7 @@ const styles = StyleSheet.create({
     width: 66,
     height: 66,
     borderRadius: 33,
-    backgroundColor: 'rgba(251, 191, 36, 0.12)',
     borderWidth: 2,
-    borderColor: 'rgba(251, 191, 36, 0.35)',
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 10,
@@ -508,15 +521,15 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingTop: 18,
   },
+  // Kartu hero: selalu gelap di kedua tema
   scoreHeroCard: {
     padding: 22,
     borderRadius: 24,
     borderWidth: 1.5,
-    borderColor: colors.cardBorder,
+    borderColor: heroColors.cardBorder,
     alignItems: 'center',
     marginBottom: 14,
     overflow: 'hidden',
-    shadowColor: colors.primary,
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.35,
     shadowRadius: 24,
@@ -528,7 +541,6 @@ const styles = StyleSheet.create({
     width: 200,
     height: 200,
     borderRadius: 100,
-    backgroundColor: 'rgba(37, 99, 235, 0.18)',
   },
   coachHeroBadge: {
     flexDirection: 'row',
@@ -545,7 +557,7 @@ const styles = StyleSheet.create({
   coachHeroBadgeText: {
     fontSize: 10,
     fontWeight: '800',
-    color: colors.accentCyan,
+    color: heroColors.accentCyan,
     letterSpacing: 0.6,
   },
   coachHeroTitle: {
@@ -556,7 +568,7 @@ const styles = StyleSheet.create({
   },
   coachHeroSubtitle: {
     fontSize: 13,
-    color: colors.textSecondary,
+    color: heroColors.textSecondary,
     textAlign: 'center',
     lineHeight: 19,
     marginTop: 6,
@@ -604,7 +616,7 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingTop: 14,
     borderTopWidth: 1,
-    borderTopColor: colors.cardBorderSubtle,
+    borderTopColor: heroColors.cardBorderSubtle,
   },
   chipBox: {
     width: '48.5%',
@@ -622,7 +634,7 @@ const styles = StyleSheet.create({
   },
   chipLabel: {
     fontSize: 11,
-    color: colors.textSecondary,
+    color: heroColors.textSecondary,
     flex: 1,
   },
   chipValue: {
@@ -633,7 +645,7 @@ const styles = StyleSheet.create({
   chipUnit: {
     fontSize: 11,
     fontWeight: '600',
-    color: colors.textSecondary,
+    color: heroColors.textSecondary,
   },
   metaRow: {
     flexDirection: 'row',
@@ -646,15 +658,15 @@ const styles = StyleSheet.create({
     padding: 13,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.cardBorderSubtle,
+    borderColor: colors.border,
   },
   metaCardIcon: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(37, 99, 235, 0.12)',
+    backgroundColor: colors.tint,
     borderWidth: 1,
-    borderColor: 'rgba(59, 130, 246, 0.25)',
+    borderColor: colors.tintBorder,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 10,
@@ -669,7 +681,7 @@ const styles = StyleSheet.create({
   metaValue: {
     fontSize: 13,
     fontWeight: 'bold',
-    color: '#FFFFFF',
+    color: colors.textStrong,
     marginTop: 2,
   },
   sectionCard: {
@@ -677,7 +689,7 @@ const styles = StyleSheet.create({
     padding: 16,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.cardBorderSubtle,
+    borderColor: colors.border,
     marginBottom: 14,
   },
   statsRow: {
@@ -688,16 +700,16 @@ const styles = StyleSheet.create({
   statPill: {
     flex: 1,
     alignItems: 'center',
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    backgroundColor: colors.inset,
     borderRadius: 12,
     paddingVertical: 10,
     borderWidth: 1,
-    borderColor: 'rgba(148, 163, 184, 0.15)',
+    borderColor: colors.border,
   },
   statValue: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: colors.textStrong,
   },
   statLabel: {
     fontSize: 10,
@@ -707,7 +719,7 @@ const styles = StyleSheet.create({
   fillerDetailText: {
     marginTop: 10,
     fontSize: 12,
-    color: '#FCD34D',
+    color: colors.warningText,
     lineHeight: 18,
   },
   conclusionCard: {
@@ -715,9 +727,9 @@ const styles = StyleSheet.create({
     padding: 18,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.cardBorderSubtle,
+    borderColor: colors.border,
     borderLeftWidth: 4,
-    borderLeftColor: '#3B82F6',
+    borderLeftColor: colors.primaryLight,
     marginBottom: 14,
   },
   sectionTitleRow: {
@@ -728,7 +740,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 14,
     fontWeight: 'bold',
-    color: '#FFFFFF',
+    color: colors.textStrong,
     marginLeft: 7,
   },
   conclusionText: {
@@ -751,7 +763,7 @@ const styles = StyleSheet.create({
   criterionLabel: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#F1F5F9',
+    color: colors.textPrimary,
   },
   criterionScore: {
     fontSize: 13,
@@ -760,7 +772,7 @@ const styles = StyleSheet.create({
   progressTrack: {
     height: 7,
     borderRadius: 999,
-    backgroundColor: 'rgba(148, 163, 184, 0.16)',
+    backgroundColor: colors.border,
     overflow: 'hidden',
   },
   progressFill: {
@@ -773,25 +785,25 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   strengthsCard: {
-    backgroundColor: 'rgba(16, 185, 129, 0.07)',
+    backgroundColor: colors.successSoft,
     padding: 16,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.22)',
+    borderColor: colors.successBorder,
     marginBottom: 14,
   },
   improvementsCard: {
-    backgroundColor: 'rgba(245, 158, 11, 0.07)',
+    backgroundColor: colors.warningSoft,
     padding: 16,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: 'rgba(245, 158, 11, 0.22)',
+    borderColor: colors.warningBorder,
     marginBottom: 14,
   },
   feedbackSectionTitle: {
     fontSize: 14.5,
     fontWeight: 'bold',
-    color: '#FFFFFF',
+    color: colors.textStrong,
     marginBottom: 10,
   },
   bulletRow: {
@@ -801,20 +813,20 @@ const styles = StyleSheet.create({
   },
   bulletTextStrength: {
     fontSize: 13.5,
-    color: '#D1FAE5',
+    color: colors.textPrimary,
     lineHeight: 20,
     marginLeft: 10,
     flex: 1,
   },
   bulletTextImprovement: {
     fontSize: 13.5,
-    color: '#FEF3C7',
+    color: colors.textPrimary,
     lineHeight: 20,
     marginLeft: 10,
     flex: 1,
   },
   phraseBox: {
-    backgroundColor: 'rgba(56, 189, 248, 0.08)',
+    backgroundColor: colors.tint,
     borderLeftWidth: 3,
     borderLeftColor: colors.accentCyan,
     padding: 10,
@@ -823,15 +835,15 @@ const styles = StyleSheet.create({
   },
   phraseText: {
     fontSize: 13,
-    color: '#E0F2FE',
+    color: colors.textPrimary,
     lineHeight: 19,
   },
   answerItemCard: {
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    backgroundColor: colors.inset,
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: 'rgba(148, 163, 184, 0.16)',
+    borderColor: colors.border,
     marginBottom: 12,
   },
   answerItemHeader: {
@@ -844,19 +856,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 3,
     borderRadius: 999,
-    backgroundColor: 'rgba(59, 130, 246, 0.16)',
+    backgroundColor: colors.tint,
   },
   partPillText: {
     fontSize: 11,
     fontWeight: '700',
-    color: colors.primaryLight,
+    color: colors.textAccent,
   },
   bandPill: {
     paddingHorizontal: 9,
     paddingVertical: 3,
     borderRadius: 999,
     borderWidth: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.8)',
+    backgroundColor: colors.card,
   },
   bandPillText: {
     fontSize: 11,
@@ -864,13 +876,15 @@ const styles = StyleSheet.create({
   },
   answerQuestion: {
     fontSize: 12.5,
-    color: '#CBD5E1',
+    color: colors.textPrimary,
     fontWeight: '600',
     marginBottom: 8,
     lineHeight: 18,
   },
   answerTranscriptBox: {
-    backgroundColor: 'rgba(30, 41, 59, 0.65)',
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     borderRadius: 10,
     padding: 10,
     marginBottom: 8,
@@ -883,7 +897,7 @@ const styles = StyleSheet.create({
   },
   answerTranscript: {
     fontSize: 13,
-    color: '#F8FAFC',
+    color: colors.textPrimary,
     lineHeight: 19,
   },
   answerMetricsText: {
@@ -907,16 +921,16 @@ const styles = StyleSheet.create({
   noteText: {
     flex: 1,
     fontSize: 12,
-    color: '#CBD5E1',
+    color: colors.textSecondary,
     lineHeight: 17,
   },
   improvedBox: {
     marginTop: 10,
-    backgroundColor: 'rgba(56, 189, 248, 0.08)',
+    backgroundColor: colors.tint,
     borderRadius: 10,
     padding: 10,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.2)',
+    borderColor: colors.tintBorder,
   },
   improvedLabel: {
     fontSize: 11,
@@ -926,9 +940,10 @@ const styles = StyleSheet.create({
   },
   improvedText: {
     fontSize: 12.5,
-    color: '#E0F2FE',
+    color: colors.textPrimary,
     lineHeight: 18,
   },
+  // Kartu sertifikat: selalu gelap di kedua tema
   certificateCard: {
     padding: 22,
     borderRadius: 20,
@@ -951,7 +966,7 @@ const styles = StyleSheet.create({
   certBadgeText: {
     fontSize: 10,
     fontWeight: '800',
-    color: colors.accentCyan,
+    color: heroColors.accentCyan,
     letterSpacing: 0.8,
   },
   certTitle: {
@@ -980,7 +995,6 @@ const styles = StyleSheet.create({
   certWatermark: {
     fontSize: 11,
     fontWeight: '800',
-    color: '#FBBF24',
     letterSpacing: 2,
   },
   homeButton: {
@@ -994,7 +1008,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   homeButtonText: {
-    color: '#FFFFFF',
+    color: colors.onPrimary,
     fontSize: 16,
     fontWeight: '800',
     letterSpacing: 0.4,
