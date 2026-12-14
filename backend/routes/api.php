@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Route;
 | Mobile & External REST API Routes (v1)
 |--------------------------------------------------------------------------
 |
-| Universal API endpoints for VOIC mobile clients (Flutter / React Native).
+| Universal API endpoints for VOIC mobile clients (the Expo / React Native app).
 | Powered by Laravel Sanctum Bearer Token Authentication.
 |
 */

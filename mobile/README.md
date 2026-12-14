@@ -8,7 +8,6 @@ Direktori ini menampung seluruh implementasi aplikasi klien mobile untuk ekosist
 
 | Direktori | Platform / Framework | Status | Catatan Penggunaan |
 | :--- | :--- | :--- | :--- |
-| [`flutter/`](./flutter) | **Flutter (Dart)** | Prototipe | Baru folder `lib/` + `pubspec.yaml` (jalankan `flutter create .` dulu untuk folder android/ios). Kamera hanya pratinjau, ekspresi belum diukur. |
 | [`react-native/`](./react-native) | **React Native (Expo)** | Siap Digunakan | Bisa dijalankan instan via **Expo Go** di HP tanpa install Android Studio. Panggilan, suara, hitung mundur 10 menit; kamera hanya pratinjau. |
 
 > **Deteksi ekspresi wajah** (senyum, tegang, kaget, kontak mata) saat ini hanya ada di **website** (MediaPipe di browser, juga di browser HP lewat link https). Di aplikasi native butuh ML Kit / VisionCamera, yang tidak bisa jalan di Expo Go.
@@ -17,7 +16,7 @@ Direktori ini menampung seluruh implementasi aplikasi klien mobile untuk ekosist
 
 ## 🔗 Integrasi Backend API
 
-Kedua aplikasi mobile mengonsumsi endpoint Laravel Sanctum yang sama:
+Aplikasi mobile mengonsumsi endpoint Laravel Sanctum yang sama:
 - **Autentikasi & Registrasi**: `POST /api/v1/auth/login`, `POST /api/v1/auth/register`
 - **Daftar Role AI**: `GET /api/v1/roles`
 - **Mode (HR, Dosen Penguji, Investor)**: `GET /api/v1/exam/modes`
@@ -33,7 +32,6 @@ Kedua aplikasi mobile mengonsumsi endpoint Laravel Sanctum yang sama:
 
 Catatan setelah panggilan dihitung server dari jawaban asli; aplikasi tidak mengirim skor sendiri. Endpoint lama `/practice/start|message|finish` (dialog template) sudah dihapus.
 
-Untuk panduan cara menjalankan masing-masing aplikasi, silakan buka file README di dalam masing-masing subfolder:
-- Panduan Flutter: [`mobile/flutter/README.md`](./flutter/README.md)
+Aplikasi HP VOIC memakai **Expo (React Native)**. Cara menjalankannya:
 - Panduan React Native (Expo): [`mobile/react-native/README.md`](./react-native/README.md)
 

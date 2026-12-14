@@ -20,7 +20,6 @@ return [
         'controllers_namespace' => 'App\\Http\\Controllers\\Api\\v1',
         'routes_path' => base_path('routes/api.php'),
         'apps' => [
-            'flutter' => dirname(base_path()).'/mobile/flutter',
             'react_native' => dirname(base_path()).'/mobile/react-native',
         ],
     ],

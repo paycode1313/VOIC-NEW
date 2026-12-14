@@ -15,7 +15,7 @@ Laravel untuk web, layanan Python (`backend/ai_service/`) untuk telinga (Whisper
 VOIC-NEW/
 ├── frontend/   aset web: JavaScript (src/js/), CSS (src/css/), Vite & Tailwind
 ├── backend/    Laravel (app/, routes/, resources/views/, database/, config/, public/, tests/) + layanan AI Python (ai_service/)
-├── mobile/     aplikasi Flutter dan React Native (memakai API /api/v1)
+├── mobile/     aplikasi HP Expo / React Native (memakai API /api/v1)
 └── docs/       dokumen desain, ERD, DFD, dan panduan
 ```
 
@@ -46,7 +46,7 @@ menaruh hasil build di `backend/public/build`. Perintah PHP dan Python dijalanka
   dan catatan telepon terakhir tiap mahasiswa (hanya baca; rekaman suara tetap pribadi, mahasiswa bisa keluar kapan saja).
 - **Privasi**: persetujuan peserta dan penghapusan otomatis data tamu setelah `VOIC_RETENTION_DAYS` hari.
 - **Ujian 3 bagian** masih ada di API untuk klien yang memintanya (rapor dengan band score), tidak lagi di web.
-- **API mobile** (`/api/v1`) untuk aplikasi Flutter / React Native di folder `mobile/`.
+- **API mobile** (`/api/v1`) untuk aplikasi HP Expo (React Native) di folder `mobile/react-native`.
 
 ---
 
@@ -65,7 +65,7 @@ VOIC-NEW/
 │   ├── src/js, src/css    Sumber JavaScript dan CSS
 │   ├── package.json, vite.config.js, tailwind.config.js
 │   └── node_modules/      Paket JS (otomatis, tidak masuk git)
-├── mobile/              Aplikasi HP (flutter/ dan react-native/)
+├── mobile/              Aplikasi HP (react-native/, Expo)
 ├── docs/                Dokumen desain, panduan deploy, bahan pitch
 ├── .github/             CI (GitHub Actions)
 ├── jalankan_voic.bat    Launcher satu klik (Windows)

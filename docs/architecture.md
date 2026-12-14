@@ -10,7 +10,7 @@ Analisis wajah (MediaPipe) berjalan **di browser peserta**, jadi video kamera ti
 
 ```text
 ┌──────────────────────── Browser / aplikasi mobile ────────────────────────┐
-│ Blade + Alpine.js + Tailwind (Vite)    Flutter / React Native (mobile/)   │
+│ Blade + Alpine.js + Tailwind (Vite)    Expo / React Native (mobile/)      │
 │ Mikrofon → rekaman jawaban             Kamera → MediaPipe (di perangkat): │
 │ Avatar penguji (animasi di browser)    kontak mata, ekspresi, visibilitas │
 └───────────────┬───────────────────────────────────┬───────────────────────┘
