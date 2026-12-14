@@ -3,20 +3,23 @@ import { NativeModules, Platform } from 'react-native';
 // Base URL API Laravel
 // Otomatis mendeteksi IP host dari browser (web) atau Metro bundler (Expo Go),
 // sehingga tetap terhubung meski IP Wi-Fi/hotspot laptop berubah.
-const FALLBACK_HOST = '10.184.85.82';
+const FALLBACK_HOST = '10.197.8.82';
 
 const getHostFromScriptUrl = () => {
-  const scriptURL = NativeModules?.SourceCode?.scriptURL;
+  const scriptURL =
+    NativeModules?.SourceCode?.scriptURL ||
+    NativeModules?.SourceCode?.getConstants?.()?.scriptURL;
   if (!scriptURL || typeof scriptURL !== 'string') {
     return null;
   }
-  const match = scriptURL.match(/^https?:\/\/([^/:]+)/i);
+  const match = scriptURL.match(/^(?:https?|exp):\/\/([^/:]+)/i);
   return match?.[1] || null;
 };
 
 const getBaseUrl = () => {
   if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.hostname) {
-    return `http://${window.location.hostname}:8000/api/v1`;
+    const webHost = window.location.hostname === 'localhost' ? '127.0.0.1' : window.location.hostname;
+    return `http://${webHost}:8000/api/v1`;
   }
   const metroHost = getHostFromScriptUrl();
   const host = metroHost && metroHost !== 'localhost' && metroHost !== '127.0.0.1'

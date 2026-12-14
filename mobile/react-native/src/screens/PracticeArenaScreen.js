@@ -9,7 +9,6 @@ import {
   Modal,
   TextInput,
   ActivityIndicator,
-  Alert,
   Animated,
   KeyboardAvoidingView,
   Platform,
@@ -30,6 +29,9 @@ import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../constants/theme';
 import { apiService } from '../services/apiService';
+import ConfirmModal from '../components/ConfirmModal';
+import TalkingExaminerAvatar from '../components/TalkingExaminerAvatar';
+import { showAlert } from '../utils/dialog';
 
 export default function PracticeArenaScreen({ sessionData, onFinishSession, onBack }) {
   const insets = useSafeAreaInsets();
@@ -69,6 +71,7 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
 
   const [isAnswerModalOpen, setIsAnswerModalOpen] = useState(false);
   const [isTranscriptOpen, setIsTranscriptOpen] = useState(false);
+  const [confirmAction, setConfirmAction] = useState(null); // null | 'finish' | 'exit'
   const [speechInput, setSpeechInput] = useState('');
 
   // Camera permission for the bottom Zoom self-video tile
@@ -77,7 +80,7 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
   // Native Audio Recorder & Player (expo-audio)
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recorderState = useAudioRecorderState(audioRecorder);
-  const audioPlayer = useAudioPlayer(null);
+  const audioPlayer = useAudioPlayer(null, { updateInterval: 80 });
   const playerStatus = useAudioPlayerStatus(audioPlayer);
 
   const isRecording = Boolean(recorderState?.isRecording);
@@ -135,12 +138,7 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
   });
 
   const roleType = role?.role_type || 'dosen_penguji';
-
-  const getAvatarSource = () => {
-    if (roleType === 'hrd') return require('../../assets/avatars/hrd.jpg');
-    if (roleType === 'investor') return require('../../assets/avatars/investor.jpg');
-    return require('../../assets/avatars/dosen.jpg');
-  };
+  const speakingRate = { hrd: 0.98, dosen_penguji: 0.9, investor: 1.06 }[roleType] || 0.96;
 
   const getExaminerSubtitle = () => {
     if (role?.title) return role.title;
@@ -197,11 +195,35 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
 
     if (!text) return;
     const isEn = sessionData?.language === 'en';
+    const langPrefix = isEn ? 'en' : 'id';
+    const roleType = role?.role_type || 'dosen_penguji';
+    const fallbackPersona = {
+      hrd: { pitch: 1.08, rate: 0.98, wantFemale: true },
+      dosen_penguji: { pitch: 0.78, rate: 0.9, wantFemale: false },
+      investor: { pitch: 0.86, rate: 1.06, wantFemale: false },
+    }[roleType] || { pitch: 0.85, rate: 0.96, wantFemale: false };
+
+    let chosenVoiceId;
+    try {
+      const voices = await Speech.getAvailableVoicesAsync();
+      const matching = voices.filter((v) =>
+        String(v.language || '').toLowerCase().startsWith(langPrefix)
+      );
+      const maleHints = /(ardi|brian|andrew|david|daniel|alex|male|pria|man)/i;
+      const femaleHints = /(gadis|ava|zira|siti|female|wanita|woman|samantha)/i;
+      const preferred = matching.find((v) => {
+        const label = `${v.name || ''} ${v.identifier || ''}`;
+        return fallbackPersona.wantFemale ? femaleHints.test(label) : maleHints.test(label);
+      });
+      chosenVoiceId = preferred?.identifier;
+    } catch (e) {}
+
     setIsTtsSpeaking(true);
     Speech.speak(text, {
       language: isEn ? 'en-US' : 'id-ID',
-      rate: 0.96,
-      pitch: 1.0,
+      ...(chosenVoiceId ? { voice: chosenVoiceId } : {}),
+      rate: fallbackPersona.rate,
+      pitch: fallbackPersona.pitch,
       onStart: () => setIsTtsSpeaking(true),
       onDone: () => {
         setIsTtsSpeaking(false);
@@ -265,7 +287,7 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
       stopAllAiAudio();
       const permission = await requestRecordingPermissionsAsync();
       if (!permission.granted) {
-        Alert.alert(
+        showAlert(
           'Izin Mikrofon Diperlukan',
           'Aktifkan izin mikrofon agar Anda dapat menjawab langsung dengan suara, atau gunakan tombol Ketik.'
         );
@@ -281,7 +303,7 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
       recordStartedAtRef.current = Date.now();
       audioRecorder.record();
     } catch (err) {
-      Alert.alert(
+      showAlert(
         'Mikrofon Tidak Tersedia',
         'Gagal memulai perekaman suara. Anda tetap dapat menjawab menggunakan tombol Ketik.'
       );
@@ -311,7 +333,7 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
       const uri = stopResult?.url || audioRecorder.uri || audioRecorder.getStatus?.()?.url;
 
       if (!uri) {
-        Alert.alert('Rekaman Kosong', 'Suara tidak terekam. Tekan Bicara agak lama sedikit lalu coba kirim lagi.');
+        showAlert('Rekaman Kosong', 'Suara tidak terekam. Tekan Bicara agak lama sedikit lalu coba kirim lagi.');
         return;
       }
 
@@ -321,24 +343,24 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
 
       if (!res.success) {
         if (res.code === 'retry') {
-          Alert.alert('Suara Kurang Jelas', res.message || 'Coba dekatkan mikrofon dan ucapkan ulang.');
+          showAlert('Suara Kurang Jelas', res.message || 'Coba dekatkan mikrofon dan ucapkan ulang.');
           return;
         }
         if (res.code === 'stt_unavailable') {
-          Alert.alert(
+          showAlert(
             'Transkrip Suara Tidak Aktif',
             'Layanan pengenal suara sedang offline. Silakan gunakan tombol Ketik.'
           );
           return;
         }
-        Alert.alert('Respon AI', res.message || 'Gagal memproses rekaman suara.');
+        showAlert('Respon AI', res.message || 'Gagal memproses rekaman suara.');
         return;
       }
 
       applyExaminerResponse(res, res.transcript || '(Jawaban suara)');
     } catch (err) {
       setIsProcessing(false);
-      Alert.alert(
+      showAlert(
         'Gagal Mengirim Suara',
         err?.message || 'Periksa koneksi ke server Laravel.'
       );
@@ -360,19 +382,20 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
       setIsProcessing(false);
 
       if (!res.success) {
-        Alert.alert('Respon AI', res.message || 'Tidak ada balasan dari AI.');
+        showAlert('Respon AI', res.message || 'Tidak ada balasan dari AI.');
         return;
       }
 
       applyExaminerResponse(res, trimmed);
     } catch (err) {
       setIsProcessing(false);
-      Alert.alert('Gagal Mengirim Jawaban', err?.message || 'Periksa koneksi ke server Laravel.');
+      showAlert('Gagal Mengirim Jawaban', err?.message || 'Periksa koneksi ke server Laravel.');
     }
   };
 
   const finishSession = async () => {
     if (isFinishing) return;
+    setConfirmAction(null);
     setIsFinishing(true);
     stopAllAiAudio();
     await cancelVoiceRecording();
@@ -382,39 +405,23 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
         onFinishSession(res.evaluation);
       } else {
         setIsFinishing(false);
-        Alert.alert('Gagal Membuat Rapor', res.message || 'Coba lagi beberapa saat.');
+        showAlert('Gagal Membuat Rapor', res.message || 'Coba lagi beberapa saat.');
       }
     } catch (err) {
       setIsFinishing(false);
-      Alert.alert('Gagal Membuat Rapor', err?.message || 'Periksa koneksi ke server Laravel.');
+      showAlert('Gagal Membuat Rapor', err?.message || 'Periksa koneksi ke server Laravel.');
     }
   };
 
   const handleFinishPrompt = () => {
     stopAllAiAudio();
-    Alert.alert(
-      isCoach ? 'Akhiri Sesi Coaching?' : 'Akhiri Sesi & Lihat Rapor?',
-      isCoach
-        ? 'Catatan ringkasan coaching akan dibuat dari obrolan sejauh ini.'
-        : 'Rapor dan Band Score akan dihitung dari seluruh jawaban yang sudah kamu berikan.',
-      [
-        { text: 'Lanjut Bicara', style: 'cancel' },
-        { text: 'Akhiri & Nilai', style: 'default', onPress: finishSession },
-      ]
-    );
+    setConfirmAction('finish');
   };
 
   const handleExit = () => {
     stopAllAiAudio();
     cancelVoiceRecording();
-    Alert.alert(
-      'Keluar dari Ruang Video Call?',
-      'Sesi yang sedang berjalan akan dijeda jika Anda kembali ke halaman utama.',
-      [
-        { text: 'Batal', style: 'cancel' },
-        { text: 'Keluar', style: 'destructive', onPress: onBack },
-      ]
-    );
+    setConfirmAction('exit');
   };
 
   return (
@@ -492,12 +499,22 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
             isAiSpeaking && { borderColor: speakingBorderColor, borderWidth: 2 },
           ]}
         >
-          <Image source={getAvatarSource()} style={styles.fullTileMedia} resizeMode="cover" />
+          <TalkingExaminerAvatar
+            roleType={roleType}
+            isSpeaking={isAiSpeaking}
+            isThinking={isProcessing}
+            isListening={isRecording}
+            dialogue={currentAiDialogue}
+            audioUrl={currentAudioUrl}
+            audioCurrentTime={playerStatus?.currentTime || 0}
+            speakingRate={speakingRate}
+          />
 
           <LinearGradient
             colors={['rgba(7,11,20,0.45)', 'transparent', 'rgba(7,11,20,0.88)']}
             locations={[0, 0.45, 1]}
             style={StyleSheet.absoluteFillObject}
+            pointerEvents="none"
           />
 
           {/* Top Left: Examiner Status + Replay Button */}
@@ -935,6 +952,40 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
           </View>
         </View>
       </Modal>
+
+      {/* 7. Cross-Platform Confirmation Modal (Akhiri Sesi / Keluar Ruang) */}
+      <ConfirmModal
+        visible={confirmAction !== null}
+        forceDark
+        icon={confirmAction === 'exit' ? 'log-out' : 'phone-off'}
+        tone={confirmAction === 'exit' ? 'danger' : 'primary'}
+        title={
+          confirmAction === 'exit'
+            ? 'Keluar dari Ruang Video Call?'
+            : isCoach
+              ? 'Akhiri Sesi Coaching?'
+              : 'Akhiri Sesi & Lihat Rapor?'
+        }
+        message={
+          confirmAction === 'exit'
+            ? 'Sesi yang sedang berjalan akan dijeda jika Anda kembali ke halaman utama.'
+            : isCoach
+              ? 'Catatan ringkasan coaching akan dibuat dari obrolan sejauh ini.'
+              : 'Rapor dan Band Score akan dihitung dari seluruh jawaban yang sudah kamu berikan.'
+        }
+        cancelLabel={confirmAction === 'exit' ? 'Batal' : 'Lanjut Bicara'}
+        confirmLabel={confirmAction === 'exit' ? 'Keluar' : 'Akhiri & Nilai'}
+        isLoading={isFinishing}
+        onCancel={() => setConfirmAction(null)}
+        onConfirm={() => {
+          if (confirmAction === 'exit') {
+            setConfirmAction(null);
+            onBack();
+          } else {
+            finishSession();
+          }
+        }}
+      />
     </View>
   );
 }

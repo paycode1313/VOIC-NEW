@@ -2140,8 +2140,8 @@ class ExaminerService
 
         try {
             $engine = $this->ttsEngine();
-            // The online voice needs 2-3 seconds per sentence (more on the first connection).
-            $response = Http::connectTimeout(1.0)->timeout($engine === 'edge' ? 10 : 5)->post("{$baseUrl}/tts", [
+            // The online voice needs 2-4 seconds per sentence (more on a slow connection).
+            $response = Http::connectTimeout(1.0)->timeout($engine === 'edge' ? 12 : 5)->post("{$baseUrl}/tts", [
                 'text' => $text,
                 'role_type' => $turn['role_type'],
                 'language' => $turn['language'],

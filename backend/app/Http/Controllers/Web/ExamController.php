@@ -374,6 +374,7 @@ class ExamController extends Controller
         }, 200, [
             'Content-Type' => str_ends_with($file, '.wav') ? 'audio/wav' : 'audio/mpeg',
             'Cache-Control' => 'private, max-age=3600',
+            'Access-Control-Allow-Origin' => '*',
         ]);
     }
 

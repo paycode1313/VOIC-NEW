@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -12,11 +12,15 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather } from '@expo/vector-icons';
-import { colors } from '../constants/theme';
+import { withAlpha } from '../constants/theme';
+import { useTheme } from '../constants/ThemeContext';
+import { API_BASE_URL } from '../constants/api';
 import { apiService } from '../services/apiService';
 import VoicLogo from '../components/VoicLogo';
 
 export default function LoginScreen({ onLoginSuccess }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [isRegisterMode, setIsRegisterMode] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -73,7 +77,8 @@ export default function LoginScreen({ onLoginSuccess }) {
         }
       }
     } catch (err) {
-      setError('Gagal terhubung ke API Laravel. Periksa koneksi jaringan.');
+      const detail = err?.message ? ` (${err.message})` : '';
+      setError(`Gagal terhubung ke API Laravel (${API_BASE_URL})${detail}. Periksa koneksi jaringan.`);
     } finally {
       setIsLoading(false);
     }
@@ -102,7 +107,7 @@ export default function LoginScreen({ onLoginSuccess }) {
             </View>
 
             <View style={styles.logoPedestal}>
-              <VoicLogo width={148} height={42} />
+              <VoicLogo width={148} height={42} wordmarkColor={colors.textStrong} />
             </View>
 
             <Text style={styles.heroTitle}>
@@ -145,7 +150,7 @@ export default function LoginScreen({ onLoginSuccess }) {
 
             {error && (
               <View style={styles.errorBox}>
-                <Feather name="alert-circle" size={16} color="#F87171" style={{ marginRight: 8 }} />
+                <Feather name="alert-circle" size={16} color={colors.dangerText} style={{ marginRight: 8 }} />
                 <Text style={styles.errorText}>{error}</Text>
               </View>
             )}
@@ -286,19 +291,19 @@ export default function LoginScreen({ onLoginSuccess }) {
               activeOpacity={0.88}
             >
               <LinearGradient
-                colors={['#2563EB', '#1D4ED8', '#1E40AF']}
+                colors={colors.buttonGradient}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 0 }}
                 style={styles.buttonGradient}
               >
                 {isLoading ? (
-                  <ActivityIndicator color="#FFFFFF" />
+                  <ActivityIndicator color={colors.onPrimary} />
                 ) : (
                   <View style={styles.buttonInner}>
                     <Text style={styles.buttonText}>
                       {isRegisterMode ? 'Buat Akun Gratis' : 'Masuk ke Akun VOIC'}
                     </Text>
-                    <Feather name="arrow-right" size={18} color="#FFFFFF" />
+                    <Feather name="arrow-right" size={18} color={colors.onPrimary} />
                   </View>
                 )}
               </LinearGradient>
@@ -332,238 +337,242 @@ export default function LoginScreen({ onLoginSuccess }) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  ambientAuraTop: {
-    position: 'absolute',
-    top: -100,
-    alignSelf: 'center',
-    width: 340,
-    height: 340,
-    borderRadius: 170,
-    backgroundColor: 'rgba(37, 99, 235, 0.16)',
-  },
-  ambientAuraBottom: {
-    position: 'absolute',
-    bottom: -80,
-    right: -40,
-    width: 260,
-    height: 260,
-    borderRadius: 130,
-    backgroundColor: 'rgba(56, 189, 248, 0.10)',
-  },
-  scrollContent: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 22,
-    paddingVertical: 32,
-  },
-  contentMax: {
-    width: '100%',
-    maxWidth: 420,
-    alignSelf: 'center',
-  },
-  headerSection: {
-    alignItems: 'center',
-    marginBottom: 24,
-  },
-  liveBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(37, 99, 235, 0.14)',
-    borderWidth: 1,
-    borderColor: 'rgba(96, 165, 250, 0.28)',
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    marginBottom: 16,
-  },
-  liveDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: '#10B981',
-    marginRight: 7,
-  },
-  liveBadgeText: {
-    color: '#93C5FD',
-    fontSize: 10.5,
-    fontWeight: '700',
-    letterSpacing: 1,
-  },
-  logoPedestal: {
-    marginBottom: 14,
-  },
-  heroTitle: {
-    fontSize: 24,
-    fontWeight: '800',
-    color: '#F8FAFC',
-    textAlign: 'center',
-    letterSpacing: -0.4,
-  },
-  heroSubtitle: {
-    fontSize: 13.5,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    marginTop: 6,
-    lineHeight: 19,
-    paddingHorizontal: 12,
-  },
-  card: {
-    backgroundColor: 'rgba(15, 28, 47, 0.88)',
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.09)',
-    padding: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 16 },
-    shadowOpacity: 0.45,
-    shadowRadius: 28,
-    elevation: 10,
-  },
-  segmentedControl: {
-    flexDirection: 'row',
-    backgroundColor: 'rgba(8, 15, 27, 0.85)',
-    borderRadius: 14,
-    padding: 4,
-    marginBottom: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.06)',
-  },
-  segmentTab: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  segmentTabActive: {
-    backgroundColor: '#1B2D47',
-    borderWidth: 1,
-    borderColor: 'rgba(96, 165, 250, 0.25)',
-  },
-  segmentTabText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.textMuted,
-  },
-  segmentTabTextActive: {
-    color: '#FFFFFF',
-  },
-  errorBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(239, 68, 68, 0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.35)',
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 16,
-  },
-  errorText: {
-    color: '#FCA5A5',
-    fontSize: 13,
-    flex: 1,
-  },
-  fieldGroup: {
-    marginBottom: 14,
-  },
-  fieldLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#94A3B8',
-    letterSpacing: 0.8,
-    marginBottom: 6,
-    marginLeft: 2,
-  },
-  inputWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#080F1B',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.10)',
-    borderRadius: 14,
-    paddingHorizontal: 14,
-  },
-  inputWrapperFocused: {
-    borderColor: colors.primaryLight,
-    backgroundColor: '#0B1424',
-  },
-  inputIcon: {
-    marginRight: 10,
-  },
-  input: {
-    flex: 1,
-    height: 50,
-    color: '#FFFFFF',
-    fontSize: 15,
-  },
-  passwordToggle: {
-    padding: 10,
-    marginRight: -8,
-  },
-  loginButton: {
-    marginTop: 8,
-    borderRadius: 14,
-    overflow: 'hidden',
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.45,
-    shadowRadius: 16,
-    elevation: 8,
-  },
-  buttonGradient: {
-    height: 52,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  buttonInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  buttonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
-    letterSpacing: 0.3,
-    marginRight: 6,
-  },
-  featurePillsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 18,
-    paddingTop: 16,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.07)',
-  },
-  featurePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  featurePillText: {
-    color: '#CBD5E1',
-    fontSize: 11,
-    fontWeight: '600',
-    marginLeft: 5,
-  },
-  trustRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 18,
-  },
-  trustText: {
-    color: colors.textMuted,
-    fontSize: 11.5,
-    fontWeight: '500',
-    marginLeft: 6,
-  },
-});
+const createStyles = (colors) => {
+  const isLight = colors.mode === 'light';
+
+  return StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    ambientAuraTop: {
+      position: 'absolute',
+      top: -100,
+      alignSelf: 'center',
+      width: 340,
+      height: 340,
+      borderRadius: 170,
+      backgroundColor: withAlpha('37, 99, 235', isLight ? 0.08 : 0.16),
+    },
+    ambientAuraBottom: {
+      position: 'absolute',
+      bottom: -80,
+      right: -40,
+      width: 260,
+      height: 260,
+      borderRadius: 130,
+      backgroundColor: withAlpha('56, 189, 248', isLight ? 0.06 : 0.1),
+    },
+    scrollContent: {
+      flexGrow: 1,
+      justifyContent: 'center',
+      paddingHorizontal: 22,
+      paddingVertical: 32,
+    },
+    contentMax: {
+      width: '100%',
+      maxWidth: 420,
+      alignSelf: 'center',
+    },
+    headerSection: {
+      alignItems: 'center',
+      marginBottom: 24,
+    },
+    liveBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.tint,
+      borderWidth: 1,
+      borderColor: colors.tintBorder,
+      borderRadius: 999,
+      paddingHorizontal: 12,
+      paddingVertical: 5,
+      marginBottom: 16,
+    },
+    liveDot: {
+      width: 7,
+      height: 7,
+      borderRadius: 4,
+      backgroundColor: colors.success,
+      marginRight: 7,
+    },
+    liveBadgeText: {
+      color: colors.textAccent,
+      fontSize: 10.5,
+      fontWeight: '700',
+      letterSpacing: 1,
+    },
+    logoPedestal: {
+      marginBottom: 14,
+    },
+    heroTitle: {
+      fontSize: 24,
+      fontWeight: '800',
+      color: colors.textStrong,
+      textAlign: 'center',
+      letterSpacing: -0.4,
+    },
+    heroSubtitle: {
+      fontSize: 13.5,
+      color: colors.textSecondary,
+      textAlign: 'center',
+      marginTop: 6,
+      lineHeight: 19,
+      paddingHorizontal: 12,
+    },
+    card: {
+      backgroundColor: isLight ? colors.card : withAlpha('15, 28, 47', 0.88),
+      borderRadius: 24,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 20,
+      shadowColor: colors.shadowColor,
+      shadowOffset: { width: 0, height: isLight ? 10 : 16 },
+      shadowOpacity: isLight ? 0.08 : 0.45,
+      shadowRadius: isLight ? 20 : 28,
+      elevation: isLight ? 4 : 10,
+    },
+    segmentedControl: {
+      flexDirection: 'row',
+      backgroundColor: colors.inset,
+      borderRadius: 14,
+      padding: 4,
+      marginBottom: 20,
+      borderWidth: 1,
+      borderColor: colors.hairline,
+    },
+    segmentTab: {
+      flex: 1,
+      paddingVertical: 10,
+      borderRadius: 10,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    segmentTabActive: {
+      backgroundColor: isLight ? colors.card : colors.cardSubtle,
+      borderWidth: 1,
+      borderColor: isLight ? colors.border : colors.tintBorder,
+    },
+    segmentTabText: {
+      fontSize: 13,
+      fontWeight: '700',
+      color: colors.textMuted,
+    },
+    segmentTabTextActive: {
+      color: colors.textStrong,
+    },
+    errorBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.dangerSoft,
+      borderWidth: 1,
+      borderColor: colors.dangerBorder,
+      borderRadius: 12,
+      padding: 12,
+      marginBottom: 16,
+    },
+    errorText: {
+      color: colors.dangerText,
+      fontSize: 13,
+      flex: 1,
+    },
+    fieldGroup: {
+      marginBottom: 14,
+    },
+    fieldLabel: {
+      fontSize: 11,
+      fontWeight: '700',
+      color: colors.textSecondary,
+      letterSpacing: 0.8,
+      marginBottom: 6,
+      marginLeft: 2,
+    },
+    inputWrapper: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.inset,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 14,
+      paddingHorizontal: 14,
+    },
+    inputWrapperFocused: {
+      borderColor: colors.primaryLight,
+      backgroundColor: colors.surface,
+    },
+    inputIcon: {
+      marginRight: 10,
+    },
+    input: {
+      flex: 1,
+      height: 50,
+      color: colors.textStrong,
+      fontSize: 15,
+    },
+    passwordToggle: {
+      padding: 10,
+      marginRight: -8,
+    },
+    loginButton: {
+      marginTop: 8,
+      borderRadius: 14,
+      overflow: 'hidden',
+      shadowColor: colors.primary,
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: isLight ? 0.3 : 0.45,
+      shadowRadius: 16,
+      elevation: 8,
+    },
+    buttonGradient: {
+      height: 52,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    buttonInner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    buttonText: {
+      color: colors.onPrimary,
+      fontSize: 15,
+      fontWeight: '700',
+      letterSpacing: 0.3,
+      marginRight: 6,
+    },
+    featurePillsRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      marginTop: 18,
+      paddingTop: 16,
+      borderTopWidth: 1,
+      borderTopColor: colors.hairline,
+    },
+    featurePill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.fill,
+      paddingHorizontal: 9,
+      paddingVertical: 6,
+      borderRadius: 8,
+    },
+    featurePillText: {
+      color: colors.textSecondary,
+      fontSize: 11,
+      fontWeight: '600',
+      marginLeft: 5,
+    },
+    trustRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginTop: 18,
+    },
+    trustText: {
+      color: colors.textMuted,
+      fontSize: 11.5,
+      fontWeight: '500',
+      marginLeft: 6,
+    },
+  });
+};

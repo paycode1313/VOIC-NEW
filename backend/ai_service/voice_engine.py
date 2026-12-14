@@ -58,8 +58,8 @@ PERSONA_EXPRESSION = {"hrd": (0.8, 0.9), "dosen_penguji": (0.6, 0.75), "investor
 
 # Suara online: batas waktu per kalimat, lalu jeda sebelum mencoba lagi setelah gagal (internet putus),
 # supaya tiap kalimat tidak menunggu timeout dulu sebelum jatuh ke Piper.
-EDGE_TIMEOUT_SECONDS = 6.0
-EDGE_COOLDOWN_SECONDS = 30.0
+EDGE_TIMEOUT_SECONDS = 9.5
+EDGE_COOLDOWN_SECONDS = 10.0
 # Server suara online kadang menjawab dalam 0,9 detik, kadang 5-6 detik untuk kalimat yang sama. Jika belum
 # selesai setelah jeda ini, permintaan kedua dikirim paralel dan yang lebih dulu selesai dipakai (suara tetap sama).
 # Percobaan tambahan dimulai pada detik-detik ini (kadang dua koneksi sekaligus tersangkut, jadi ada percobaan ketiga).
