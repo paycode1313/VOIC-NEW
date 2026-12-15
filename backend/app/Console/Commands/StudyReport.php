@@ -43,10 +43,13 @@ class StudyReport extends Command
         if ($complete !== []) {
             $summary = $this->summary($complete);
             foreach ($summary['metrics'] as $metric) {
+                if ($metric['before'] === null && $metric['after'] === null) {
+                    continue; // calls have no bands
+                }
                 $rows[] = [$metric['label'], $this->number($metric['before']), $this->number($metric['after']), $this->change($metric)];
             }
             $this->table(['Ukuran (rata-rata)', 'Latihan ke-1', 'Latihan ke-'.UserStudy::ATTEMPTS_FOR_SURVEY, 'Perubahan'], $rows);
-            $this->line(sprintf('  Skor naik pada <fg=green>%d dari %d</> peserta.', $summary['improved'], count($complete)));
+            $this->line(sprintf($summary['scored'] ? '  Skor naik pada <fg=green>%d dari %d</> peserta.' : '  Kata pengisi per menit turun pada <fg=green>%d dari %d</> peserta.', $summary['improved'], count($complete)));
         } else {
             $this->components->warn('Belum ada peserta yang menyelesaikan '.UserStudy::ATTEMPTS_FOR_SURVEY.' latihan, perbandingan belum bisa dihitung.');
         }
@@ -60,7 +63,11 @@ class StudyReport extends Command
             ));
         }
 
-        if ($summary !== null) {
+        if ($summary !== null && ! $summary['scored']) {
+            File::put($dir.'/grafik.html', $this->chart($summary, count($complete)));
+            $this->newLine();
+            $this->callSentence($summary, count($complete), $survey);
+        } elseif ($summary !== null) {
             File::put($dir.'/grafik.html', $this->chart($summary, count($complete)));
             $overall = $summary['metrics']['overall_band'];
             $this->newLine();
@@ -87,10 +94,44 @@ class StudyReport extends Command
     }
 
     /**
+     * The pitch-deck sentence for calls (no score): fillers per minute from call 1 to call 3, plus the share who
+     * feel more confident. Only what the data shows.
+     *
+     * @param  array{metrics: array<string, array{label: string, before: ?float, after: ?float, lower_is_better: bool}>, improved: int, scored: bool}  $summary
+     * @param  list<array{question: string, average: float, agree: int}>  $survey
+     */
+    protected function callSentence(array $summary, int $participants, array $survey): void
+    {
+        $fillers = $summary['metrics']['fillers_per_minute'];
+        $confidence = collect($survey)->firstWhere('question', UserStudy::QUESTIONS['confidence']['id']);
+        $agree = $confidence ? sprintf(' %d%% peserta setuju mereka lebih percaya diri setelah latihan.', $confidence['agree']) : '';
+
+        if ($fillers['before'] !== null && $fillers['after'] !== null && $fillers['after'] < $fillers['before']) {
+            $this->line('  <options=bold>Kalimat untuk pitch deck:</>');
+            $this->line('  '.sprintf(
+                'Dari %d peserta yang menelpon %d kali, kata pengisi ("eh", "anu") turun dari %s ke %s per menit (%s), dan turun pada %d dari %d peserta.%s',
+                $participants, UserStudy::ATTEMPTS_FOR_SURVEY, $this->number($fillers['before']), $this->number($fillers['after']),
+                $this->change($fillers), $summary['improved'], $participants, $agree
+            ));
+
+            return;
+        }
+
+        // Never hand the team a sentence that claims an improvement the data does not show.
+        $this->components->warn(sprintf(
+            'Kata pengisi per menit belum turun (%s ke %s). Jangan klaim peningkatan di pitch deck; pakai hasil kuesioner, atau tambah peserta dan pastikan mode serta topiknya sama di ketiga telepon.',
+            $this->number($fillers['before']), $this->number($fillers['after'])
+        ));
+        if ($agree !== '') {
+            $this->line('  <options=bold>Yang boleh dipakai:</>'.$agree);
+        }
+    }
+
+    /**
      * Averages of practice 1 and practice 3 over the participants who did both.
      *
      * @param  list<array<string, mixed>>  $complete
-     * @return array{metrics: array<string, array{label: string, before: ?float, after: ?float, lower_is_better: bool}>, improved: int}
+     * @return array{metrics: array<string, array{label: string, before: ?float, after: ?float, lower_is_better: bool}>, improved: int, scored: bool}
      */
     protected function summary(array $complete): array
     {
@@ -101,11 +142,17 @@ class StudyReport extends Command
             'structure' => 'Isi & Struktur',
             'delivery' => 'Delivery & Kepercayaan Diri',
             'fillers_per_minute' => 'Kata pengisi per menit',
+            'speaking_minutes' => 'Menit bicara',
             'average_wpm' => 'Kata per menit',
         ];
         $metrics = [];
         foreach ($labels as $key => $label) {
-            $value = fn ($attempt) => in_array($key, ExamReportService::CRITERIA, true) ? ($attempt->criteria[$key] ?? null) : $attempt->{$key};
+            $value = fn ($attempt) => match (true) {
+                in_array($key, ExamReportService::CRITERIA, true) => $attempt->criteria[$key] ?? null,
+                $key === 'speaking_minutes' => $attempt->speaking_seconds / 60,
+                $key === 'overall_band' => $attempt->overall_band === null ? null : (float) $attempt->overall_band,
+                default => $attempt->{$key} === null ? null : (float) $attempt->{$key},
+            };
             // Paired: only participants who have the value in both practices.
             $pairs = array_filter(array_map(fn ($p) => [$value($p['first']), $value($p['last'])], $complete), fn ($pair) => $pair[0] !== null && $pair[1] !== null);
             $metrics[$key] = [
@@ -116,9 +163,15 @@ class StudyReport extends Command
             ];
         }
 
+        // Calls have no score: progress is fewer fillers per minute.
+        $scored = $metrics['overall_band']['before'] !== null;
+
         return [
             'metrics' => $metrics,
-            'improved' => count(array_filter($complete, fn ($p) => $p['last']->overall_band > $p['first']->overall_band)),
+            'scored' => $scored,
+            'improved' => count(array_filter($complete, fn ($p) => $scored
+                ? $p['last']->overall_band > $p['first']->overall_band
+                : $p['first']->fillers_per_minute !== null && $p['last']->fillers_per_minute !== null && $p['last']->fillers_per_minute < $p['first']->fillers_per_minute)),
         ];
     }
 
@@ -199,18 +252,20 @@ class StudyReport extends Command
     /**
      * A self-contained bar chart (practice 1 vs 3 per criterion), ready to screenshot for a slide.
      *
-     * @param  array{metrics: array<string, array{label: string, before: ?float, after: ?float, lower_is_better: bool}>, improved: int}  $summary
+     * @param  array{metrics: array<string, array{label: string, before: ?float, after: ?float, lower_is_better: bool}>, improved: int, scored: bool}  $summary
      */
     protected function chart(array $summary, int $participants): string
     {
-        $keys = ['overall_band', 'fluency', 'vocabulary', 'structure', 'delivery'];
+        // Exams: the bands on one 0-9 scale. Calls: each talking measure on its own scale.
+        $keys = $summary['scored'] ? ['overall_band', 'fluency', 'vocabulary', 'structure', 'delivery'] : ['fillers_per_minute', 'speaking_minutes', 'average_wpm'];
         $groupWidth = 150;
         $height = 260;
         $top = 40;
-        $scale = fn (float $band) => $band / 9 * $height;
         $bars = '';
         foreach ($keys as $index => $key) {
             $metric = $summary['metrics'][$key];
+            $max = $summary['scored'] ? 9 : max(0.1, (float) $metric['before'], (float) $metric['after']) * 1.15;
+            $scale = fn (float $value) => $value / $max * $height;
             $x = 70 + $index * $groupWidth;
             foreach ([['before', '#94a3b8', 0], ['after', '#2563eb', 52]] as [$field, $color, $offset]) {
                 if ($metric[$field] === null) {
@@ -226,7 +281,9 @@ class StudyReport extends Command
         }
         $width = 70 + count($keys) * $groupWidth;
         $axis = sprintf('<line x1="60" y1="%d" x2="%d" y2="%d" stroke="#cbd5e1"/>', $top + $height, $width, $top + $height);
-        $title = e(sprintf('Skor rata-rata latihan ke-1 vs ke-%d (band 0-9, n = %d)', UserStudy::ATTEMPTS_FOR_SURVEY, $participants));
+        $title = e($summary['scored']
+            ? sprintf('Skor rata-rata latihan ke-1 vs ke-%d (band 0-9, n = %d)', UserStudy::ATTEMPTS_FOR_SURVEY, $participants)
+            : sprintf('Cara bicara, telepon ke-1 vs ke-%d (rata-rata, n = %d)', UserStudy::ATTEMPTS_FOR_SURVEY, $participants));
 
         return <<<HTML
             <!doctype html>

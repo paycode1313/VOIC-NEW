@@ -27,6 +27,7 @@ class ExamReportService
         protected ExamBlueprint $blueprint,
         protected SpeakingAnalyzer $analyzer,
         protected ExaminerService $examiner,
+        protected ReportRewriter $rewriter,
     ) {}
 
     /**
@@ -57,7 +58,7 @@ class ExamReportService
             ->whereNotNull('exam_part')
             ->orderBy('id')
             ->get()
-            ->reject(fn (SessionMessage $message) => ($message->meta['kind'] ?? null) === 'clarification')
+            ->reject(fn (SessionMessage $message) => in_array($message->meta['kind'] ?? null, ['clarification', 'help'], true))
             ->values();
 
         $items = $answers->map(fn (SessionMessage $message, int $index) => $this->assessAnswer($message, $mode, $language, $index))->values()->all();
@@ -185,7 +186,12 @@ class ExamReportService
 
         $userText = $userMessages->pluck('message')->implode(' ');
         $metrics = $this->analyzer->analyzeAnswer($userText, 0, '', $mode);
-        $speakingSeconds = (int) $userMessages->sum(fn (SessionMessage $message) => (int) ($message->meta['duration_seconds'] ?? 0));
+        // Typed answers come with no speaking time, so the pace is spoken words over spoken seconds only.
+        $spokenMessages = $userMessages->filter(fn (SessionMessage $message) => (int) ($message->meta['duration_seconds'] ?? 0) > 0);
+        $speakingSeconds = (int) $spokenMessages->sum(fn (SessionMessage $message) => (int) $message->meta['duration_seconds']);
+        $spokenWords = $spokenMessages->count() === $userMessages->count()
+            ? $metrics['word_count']
+            : $this->analyzer->analyzeAnswer($spokenMessages->pluck('message')->implode(' '), 0, '', $mode)['word_count'];
         $fillers = $metrics['fillers'];
         arsort($fillers);
 
@@ -196,15 +202,15 @@ class ExamReportService
         $strengths = $summary['strengths'] ?? [];
         if ($strengths === []) {
             if ($metrics['has_example']) {
-                $strengths[] = $isEn ? 'You back your points with real examples.' : 'Kamu sudah memberi contoh nyata untuk mendukung jawaban.';
+                $strengths[] = $isEn ? 'You tell real moments, so it is easy to picture.' : 'Kamu cerita pakai kejadian nyata, jadi gampang kebayang.';
             }
             if (count($metrics['connectors']) >= 2) {
-                $strengths[] = $isEn ? 'Your answers flow in a clear order.' : 'Alur jawabanmu runtut dan mudah diikuti.';
+                $strengths[] = $isEn ? 'Your stories flow in a clear order.' : 'Ceritamu runtut dan mudah diikuti.';
             }
             if (count($metrics['domain_terms']) >= 2) {
                 $strengths[] = ($isEn ? 'You use fitting terms: ' : 'Kamu memakai istilah yang pas: ').implode(', ', array_slice($metrics['domain_terms'], 0, 3)).'.';
             }
-            $strengths[] = $isEn ? 'You kept the conversation going and tried again after each tip.' : 'Kamu terus mencoba dan tidak berhenti bicara setelah diberi masukan.';
+            $strengths[] = $isEn ? 'You kept the conversation going, even when it got hard.' : 'Kamu terus ngobrol dan nggak berhenti walau ada yang susah.';
         }
 
         $practice = $summary['practice'] ?? [];
@@ -216,7 +222,7 @@ class ExamReportService
                 $practice[] = $isEn ? 'End stories with a measurable result.' : 'Tutup cerita dengan hasil yang terukur, kalau bisa dengan angka.';
             }
             if (! $metrics['has_example']) {
-                $practice[] = $isEn ? 'Add one concrete example to every answer.' : 'Tambahkan satu contoh konkret di setiap jawaban.';
+                $practice[] = $isEn ? 'Add one real moment when you tell a story, so it is easy to picture.' : 'Selipkan satu kejadian nyata waktu cerita, biar kebayang.';
             }
             $practice[] = $isEn ? 'Open with your main point in the first sentence.' : 'Sebutkan poin utama di kalimat pertama.';
         }
@@ -229,12 +235,17 @@ class ExamReportService
             'coach_title' => $this->blueprint->text($this->blueprint->mode($mode)['coach']['title'] ?? '', $language),
             'strengths' => array_slice(array_values(array_unique($strengths)), 0, 3),
             'practice' => array_slice(array_values(array_unique($practice)), 0, 3),
-            'phrases' => array_slice(array_values(array_unique([...($summary['phrases'] ?? []), ...$phrases])), 0, 5),
+            // Sentences to say are the caller's own: numbers and results they never mentioned are taken out.
+            'phrases' => array_slice(array_values(array_unique(array_map(
+                fn (string $phrase): string => $this->examiner->withoutInventedClaims($phrase, $userText, $language),
+                [...($summary['phrases'] ?? []), ...$phrases],
+            ))), 0, 5),
             'stats' => [
                 'turns' => $userMessages->count(),
                 'total_words' => $metrics['word_count'],
                 'speaking_seconds' => $speakingSeconds,
-                'average_wpm' => $speakingSeconds >= 10 ? (int) round($metrics['word_count'] / ($speakingSeconds / 60)) : null,
+                'spoken_words' => $spokenWords,
+                'average_wpm' => $speakingSeconds >= 10 ? (int) round($spokenWords / ($speakingSeconds / 60)) : null,
                 'fillers' => $fillers,
                 'filler_count' => $metrics['filler_count'],
             ],
@@ -252,6 +263,8 @@ class ExamReportService
             'ai_conclusion' => ($isEn ? 'Coaching session' : 'Sesi coaching').' · '.$report['stats']['turns'].($isEn ? ' turns. Next focus: ' : ' giliran. Fokus berikutnya: ').($report['practice'][0] ?? '-'),
             'feedback_notes' => $notes,
         ]);
+
+        app(UserStudy::class)->record($session, $report);
 
         return $report;
     }
@@ -273,10 +286,20 @@ class ExamReportService
             foreach ($matches as $match) {
                 [$phrase, $offset] = ($match[1][1] ?? -1) >= 0 ? $match[1] : $match[2];
                 $phrase = trim($phrase);
+                // The whole tip in quotes ("Btw, bisa juga bilang gini: 'Saya biasanya ...'."): the sentence inside.
+                if (preg_match('/:\s*[\'‘]([^\'‘’]{15,})[\'’]\W*$/u', $phrase, $inner)) {
+                    $phrase = trim($inner[1]);
+                } elseif (preg_match('/^(?:btw|by the way)\b[^:]{0,40}:\s*(.{15,})$/iu', $phrase, $inner)) {
+                    // ...or without inner quotes ("btw, bisa juga bilang gini: I discovered an odd sales dip ...").
+                    $phrase = trim($inner[1]);
+                }
                 // An example sentence, not a word to look at ("hindari kata “saya terlalu perfeksionis”").
                 $before = mb_strtolower(substr((string) $line, max(0, $offset - 40), min(40, $offset)));
                 // A template with gaps ("Kelemahan saya …, jadi …") is not a sentence to reuse as it is.
-                if (str_contains($phrase, '…') || str_contains($phrase, '...') || count(preg_split('/\s+/u', $phrase) ?: []) < 5 || preg_match('/(hindari|jangan|bukan|avoid|instead of|not)\b[^.!?]*$/u', $before)) {
+                // Advice in quotes ("Kalau kamu mau cerita pola aneh, coba mulai dengan konteks...") is not a sentence
+                // the caller says (seen in the booth rehearsal, 2026-12-10).
+                $advice = preg_match('/^(?:\.{2,}|…)?\s*(?:kalau kamu|jika kamu|coba|cobain|jangan|sebaiknya|usahakan|pastikan|highlight|try|make sure|if you|you (?:could|should|can|might))\b/iu', $phrase);
+                if ($advice || str_contains($phrase, '…') || str_contains($phrase, '...') || count(preg_split('/\s+/u', $phrase) ?: []) < 5 || preg_match('/(hindari|jangan|bukan|avoid|instead of|not)\b[^.!?]*$/u', $before)) {
                     continue;
                 }
                 $phrases[] = $phrase;
@@ -297,7 +320,7 @@ class ExamReportService
         // Without the local AI ("online" mode on a laptop without a GPU) the cloud writes the notes, so the
         // report is about this conversation and not only the generic fallback lines.
         $transcript = array_map(fn (SessionMessage $message) => ['role' => $message->sender === 'user' ? 'user' : 'coach', 'content' => $message->message], $messages);
-        $fromCloud = fn (): array => array_filter($this->examiner->coachSummaryWithCloud($transcript, $language));
+        $fromCloud = fn (): array => array_filter($this->rewriter->coachSummaryWithCloud($transcript, $language));
 
         if ($this->examiner->onlineFirst() && ($cloud = $fromCloud()) !== []) {
             return $cloud;
@@ -595,7 +618,7 @@ class ExamReportService
                 return;
             }
             // All of them in one request; any the model skipped are asked one by one below.
-            $batch = $this->examiner->improveManyWithCloud(
+            $batch = $this->rewriter->improveManyWithCloud(
                 array_combine($missing, array_map(fn ($key) => ['question' => (string) $items[$key]['question'], 'answer' => (string) $items[$key]['answer']], $missing)),
                 $roleType,
                 $language,
@@ -608,7 +631,7 @@ class ExamReportService
                 if (isset($improved[$key])) {
                     continue;
                 }
-                $text = $this->examiner->improveWithCloud((string) $items[$key]['question'], (string) $items[$key]['answer'], $roleType, $language);
+                $text = $this->rewriter->improveWithCloud((string) $items[$key]['question'], (string) $items[$key]['answer'], $roleType, $language);
                 if ($text === null) {
                     return; // No cloud (or it failed): do not wait for the other answers too.
                 }
@@ -640,7 +663,7 @@ class ExamReportService
             if ($response?->successful()) {
                 foreach ((array) $response->json('items', []) as $row) {
                     // Same clean-up as the cloud rewrite (no "Situasi:" labels, a sensible length).
-                    $text = $this->examiner->tidyImproved((string) ($row['improved'] ?? ''));
+                    $text = $this->rewriter->tidyImproved((string) ($row['improved'] ?? ''));
                     if (isset($row['key']) && $text !== null) {
                         $improved[(int) $row['key']] = $text;
                     }

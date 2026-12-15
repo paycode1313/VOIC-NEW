@@ -15,14 +15,14 @@
     $glow = ['amber' => '245 158 11', 'indigo' => '99 102 241', 'violet' => '139 92 246'][$mode['accent']] ?? '99 102 241';
 @endphp
 
-<x-exam-layout :title="$isEn ? 'Report' : 'Rapor'" :back="route('exam.index', $isEn ? ['lang' => 'en'] : [])">
+<x-exam-layout :lang="$language" :title="$isEn ? 'Report' : 'Rapor'" :back="route('exam.index', $isEn ? ['lang' => 'en'] : [])">
     <div class="mx-auto max-w-5xl px-4 pb-24 pt-8 sm:px-6 sm:pt-12">
 
         {{-- Hero: the end screen of the call --}}
         <section class="voic-rise relative isolate overflow-hidden rounded-[2rem] bg-white p-6 text-slate-900 shadow-sm sm:p-8" style="--glow: {{ $glow }}">
             <div class="pointer-events-none absolute inset-0 -z-10 opacity-50 [background-image:repeating-linear-gradient(-45deg,rgb(var(--glow)/0.07)_0_2px,transparent_2px_16px)] [mask-image:linear-gradient(to_left,black,transparent_60%)]"></div>
             <div class="pointer-events-none absolute inset-0 -z-10 [background:radial-gradient(50%_90%_at_15%_50%,rgb(var(--glow)/0.45),transparent_70%)]"></div>
-            <div @class(["grid gap-8 md:grid-cols-[auto_1fr] md:items-center", "lg:grid-cols-[auto_1fr_auto]" => ! $shared])>
+            <div @class(["grid gap-8 md:grid-cols-[auto_1fr] md:items-center", "lg:grid-cols-[auto_1fr_auto]" => $shareUrl && $phoneQr])>
                 <div class="flex items-center justify-center gap-4">
                     <div class="relative flex h-36 w-36 items-center justify-center">
                         <svg class="absolute inset-0 -rotate-90" viewBox="0 0 120 120" aria-hidden="true">
@@ -43,7 +43,7 @@
                             <svg class="h-3.5 w-3.5 text-rose-600" fill="currentColor" viewBox="0 0 24 24"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.956.956 0 010-1.36C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.72c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28a11.27 11.27 0 00-2.67-1.85.996.996 0 01-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></svg>
                             {{ $isEn ? 'Call ended' : 'Panggilan selesai' }} · {{ $minutes }}:{{ str_pad((string) $seconds, 2, '0', STR_PAD_LEFT) }}
                         </span>
-                        <span class="rounded-full bg-slate-900/[0.06] px-3 py-1">{{ $mode['examiner']['name'] }}</span>
+                        <span class="rounded-full bg-slate-900/[0.06] px-3 py-1">{{ $blueprint->text($mode['examiner']['role'] ?? $mode['examiner']['name'], $language) }}</span>
                         <span class="rounded-full bg-slate-900/[0.06] px-3 py-1 text-slate-600">{{ $session->scenario_type }}</span>
                         @if (($previousBand ?? null) !== null)
                             {{-- Progress against the previous report in this mode (accounts only). --}}
@@ -65,14 +65,14 @@
                     </div>
                     <h1 class="mt-4 text-3xl font-extrabold sm:text-5xl">{{ $report['level'] }}</h1>
                     <p class="mt-2 max-w-2xl text-slate-600">{{ $session->ai_conclusion }}</p>
-                    <p class="mt-3 text-sm text-slate-600">{{ $session->created_at->translatedFormat('d M Y, H:i') }} · {{ $stats['answers'] }} {{ $isEn ? 'answers' : 'jawaban' }}</p>
+                    <p class="mt-3 text-sm text-slate-600">{{ $session->created_at->locale($isEn ? 'en' : 'id')->translatedFormat('d M Y, H:i') }} · {{ $stats['answers'] }} {{ $isEn ? 'answers' : 'jawaban' }}</p>
                     <div class="mt-5 flex flex-wrap items-center gap-2.5" x-data="{ copied: false }">
                         <a href="{{ route('exam.setup', ['mode' => $modeKey] + ($isEn ? ['lang' => 'en'] : [])) }}" class="inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:brightness-110" style="background: rgb(var(--glow))">
                             <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 10.5l4.72-4.72a.75.75 0 011.28.53v11.38a.75.75 0 01-1.28.53l-4.72-4.72M4.5 18.75h9a2.25 2.25 0 002.25-2.25v-9a2.25 2.25 0 00-2.25-2.25h-9A2.25 2.25 0 002.25 7.5v9a2.25 2.25 0 002.25 2.25z"/></svg>
                             {{ $isEn ? 'Call again' : 'Telepon lagi' }}
                         </a>
                         <a href="{{ route('exam.index', $isEn ? ['lang' => 'en'] : []) }}" class="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-5 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-100">{{ $isEn ? 'Other examiners' : 'Penguji lain' }}</a>
-                        @unless ($shared)
+                        @if ($shareUrl)
                             <button type="button"
                                     @click="navigator.clipboard?.writeText(@js($shareUrl)); copied = true; setTimeout(() => copied = false, 2000)"
                                     class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
@@ -80,15 +80,15 @@
                                 <svg x-show="copied" x-cloak class="h-4 w-4 text-emerald-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/></svg>
                                 <span x-text="copied ? '{{ $isEn ? 'Link copied!' : 'Tautan disalin!' }}' : '{{ $isEn ? 'Copy report link' : 'Salin link rapor' }}'"></span>
                             </button>
-                        @endunless
+                        @endif
                         <button type="button" onclick="window.print()" class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 print:hidden">
                             <svg class="h-4 w-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0110.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0l.229 2.523a1.125 1.125 0 01-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0021 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 00-1.913-.247M6.34 18H5.25A2.25 2.25 0 013 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 011.913-.247m10.5 0a48.536 48.536 0 00-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659M18 10.5h.008v.008H18V10.5zm-3 0h.008v.008H15V10.5z"/></svg>
                             <span>{{ $isEn ? 'Print / PDF' : 'Cetak PDF' }}</span>
                         </button>
                     </div>
                 </div>
-                @unless ($shared)
-                    {{-- Take it home: QR to a signed, read-only copy of this report --}}
+                @if ($shareUrl && $phoneQr)
+                    {{-- Take it home: QR to a signed, read-only copy of this report (hidden while it would point at localhost) --}}
                     <div class="flex flex-col items-center gap-3 rounded-2xl bg-slate-900/[0.06] p-4 text-center ring-1 ring-slate-900/10 md:col-span-2 md:flex-row md:text-left lg:col-span-1 lg:flex-col lg:text-center">
                         <div id="report-qr" data-url="{{ $shareUrl }}" class="h-40 w-40 shrink-0 rounded-2xl bg-white p-2 [&_svg]:h-full [&_svg]:w-full" aria-label="{{ $isEn ? 'QR code to this report' : 'QR code rapor ini' }}"></div>
                         <div>
@@ -99,30 +99,11 @@
                             <p class="mt-1 max-w-[12rem] text-xs text-slate-600 md:max-w-none lg:max-w-[12rem]">{{ $isEn ? 'Scan with your phone camera. Works for 7 days, no account.' : 'Pindai pakai kamera HP. Berlaku 7 hari, tanpa akun.' }}</p>
                         </div>
                     </div>
-                @endunless
+                @endif
             </div>
         </section>
 
-        @unless ($shared)
-            @if (str_contains($shareUrl, '://localhost') || str_contains($shareUrl, '://127.0.0.1') || $canManage)
-            <section class="mt-4 flex flex-col items-center gap-2 rounded-3xl border border-black/5 bg-white px-5 py-3 text-center dark:border-white/10 dark:bg-white/[0.03] sm:flex-row sm:justify-between sm:text-left">
-                <div>
-                    @if (str_contains($shareUrl, '://localhost') || str_contains($shareUrl, '://127.0.0.1'))
-                        <p class="rounded-lg bg-amber-50 px-2 py-1 text-xs text-amber-800 dark:bg-amber-400/10 dark:text-amber-200">
-                            {{ $isEn ? 'Operator: set VOIC_PUBLIC_URL (LAN IP or tunnel) so phones can open this.' : 'Operator: isi VOIC_PUBLIC_URL di .env (IP LAN atau tunnel) agar QR bisa dibuka di HP.' }}
-                        </p>
-                    @endif
-                    @if ($canManage)
-                        <form method="POST" action="{{ route('exam.destroy', $session) }}" class="mt-1"
-                              onsubmit="return confirm('{{ $isEn ? 'Delete this session, transcript and recordings permanently?' : 'Hapus sesi, transkrip, dan rekaman ini secara permanen?' }}')">
-                            @csrf
-                            @method('DELETE')
-                            <button type="submit" class="text-xs font-semibold text-rose-600 hover:underline">{{ $isEn ? 'Delete my data' : 'Hapus data saya' }}</button>
-                        </form>
-                    @endif
-                </div>
-            </section>
-            @endif
+        @if ($shareUrl && $phoneQr)
             <script src="{{ asset('js/qrcode.min.js') }}"></script>
             <script>
                 (function () {
@@ -134,7 +115,7 @@
                     box.innerHTML = qr.createSvgTag(3, 2);
                 })();
             </script>
-        @endunless
+        @endif
 
         @if ($study)
             @include('exam.partials.study')
@@ -344,7 +325,7 @@
                 @foreach ($transcript as $line)
                     @php $rateable = $canRate && $line->sender === 'ai' && in_array($line->meta['kind'] ?? null, ['react', 'follow_up', 'next', 'clarify'], true); @endphp
                     <div class="flex gap-3" @if ($rateable) x-data="{ rating: @js($line->meta['rating'] ?? null), async rate(value) { this.rating = value; await fetch(@js(route('exam.rate', [$session, $line->id])), { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content }, body: JSON.stringify({ rating: value }) }) } }" @endif>
-                        <span class="w-24 shrink-0 font-semibold {{ $line->sender === 'user' ? '' : 'text-slate-500' }}">{{ $line->sender === 'user' ? ($isEn ? 'You' : 'Kamu') : $mode['examiner']['name'] }}</span>
+                        <span class="w-24 shrink-0 font-semibold {{ $line->sender === 'user' ? '' : 'text-slate-500' }}">{{ $line->sender === 'user' ? ($isEn ? 'You' : 'Kamu') : $blueprint->text($mode['examiner']['role'] ?? $mode['examiner']['name'], $language) }}</span>
                         <p class="flex-1 leading-relaxed">{{ $line->message }}</p>
                         @if ($rateable)
                             <div class="flex shrink-0 gap-1">
@@ -356,5 +337,15 @@
                 @endforeach
             </div>
         </details>
+
+        @if ($canManage && ! $shared)
+            {{-- Privacy: the candidate can remove the session, transcript and recordings at any time. --}}
+            <form method="POST" action="{{ route('exam.destroy', $session) }}" class="mt-6 text-center print:hidden"
+                  onsubmit="return confirm('{{ $isEn ? 'Delete this session, transcript and recordings permanently?' : 'Hapus sesi, transkrip, dan rekaman ini secara permanen?' }}')">
+                @csrf
+                @method('DELETE')
+                <button type="submit" class="text-xs font-semibold text-rose-600 hover:underline">{{ $isEn ? 'Delete my data (session, transcript and recordings)' : 'Hapus data saya (sesi, transkrip, dan rekaman)' }}</button>
+            </form>
+        @endif
     </div>
 </x-exam-layout>

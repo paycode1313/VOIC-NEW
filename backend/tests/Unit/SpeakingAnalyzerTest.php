@@ -36,6 +36,21 @@ class SpeakingAnalyzerTest extends TestCase
         $this->assertContains('proyek', $metrics['domain_terms']);
     }
 
+    public function test_a_moment_from_their_own_life_and_numbers_in_words_count(): void
+    {
+        // Live calls 2026-12-14: these callers were told to "add a concrete example" and "use a number".
+        foreach ([
+            'Jadi waktu magang di startup e-commerce saya bikin dashboard penjualan pakai Looker Studio buat tim marketing.',
+            'Aku dulu pegang akun TikTok UKM kampus, tiap minggu bikin tiga video.',
+            'During my internship I built a REST API with Laravel for the inventory system.',
+        ] as $story) {
+            $this->assertTrue($this->analyzer->analyzeAnswer($story, 0, '', 'wawancara')['has_example'], $story);
+        }
+        $this->assertTrue($this->analyzer->analyzeAnswer('tiap minggu bikin tiga video', 0, '', 'wawancara')['has_numbers']);
+        $this->assertFalse($this->analyzer->analyzeAnswer('Saya orangnya teliti dan suka belajar hal baru.', 0, '', 'wawancara')['has_example']);
+        $this->assertFalse($this->analyzer->analyzeAnswer('Saya suka bekerja dalam tim.', 0, '', 'wawancara')['has_numbers']);
+    }
+
     public function test_drawn_out_hesitations_count_as_fillers(): void
     {
         // Speech-to-text writes hesitations the way they sound: "eee", "emmm", "hmmm", "uhhh".

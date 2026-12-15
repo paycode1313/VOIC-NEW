@@ -8,6 +8,8 @@ use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 
@@ -24,13 +26,27 @@ class AuthController extends Controller
             'device_name' => ['nullable', 'string', 'max:100'],
         ]);
 
+        // Same rule as the web login (LoginRequest): five wrong passwords per email and address, then a wait.
+        $throttleKey = Str::transliterate(Str::lower($validated['email']).'|'.$request->ip());
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
+
+            throw ValidationException::withMessages([
+                'email' => [__('auth.throttle', ['seconds' => $seconds, 'minutes' => ceil($seconds / 60)])],
+            ])->status(429);
+        }
+
         $user = User::where('email', $validated['email'])->first();
 
         if (! $user || ! Hash::check($validated['password'], $user->password)) {
+            RateLimiter::hit($throttleKey);
+
             throw ValidationException::withMessages([
                 'email' => [__('auth.failed')],
             ]);
         }
+
+        RateLimiter::clear($throttleKey);
 
         $deviceName = $validated['device_name'] ?? 'VOIC-Mobile-Client';
         $token = $user->createToken($deviceName)->plainTextToken;
@@ -132,6 +148,8 @@ class AuthController extends Controller
                     'total_sessions' => $totalSessions,
                     'completed_sessions' => $completedSessions,
                     'avg_score' => $avgScore,
+                    // Minutes on the phone, what the app shows instead of a score.
+                    'total_minutes' => (int) round($user->practiceSessions()->sum('duration_seconds') / 60),
                 ],
             ],
         ]);

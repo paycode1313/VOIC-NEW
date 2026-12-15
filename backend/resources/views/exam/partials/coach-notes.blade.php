@@ -7,7 +7,7 @@
 @if ($pending)
     <p data-improved-spinner class="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-slate-600 print:hidden">
         <span class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-300 border-t-slate-700" aria-hidden="true"></span>
-        {{ $isEn ? 'Your coach is writing notes about this conversation…' : 'Coach lagi nulis catatan dari obrolan tadi…' }}
+        {{ $isEn ? 'Writing notes about this conversation…' : 'Lagi nulis catatan dari obrolan tadi…' }}
     </p>
 @endif
 <section class="mt-4 grid gap-4 md:grid-cols-2">
@@ -33,8 +33,13 @@
     <section class="mt-4 rounded-3xl border border-emerald-500/20 bg-emerald-50 p-6 dark:bg-emerald-500/10">
         <h2 class="font-bold text-emerald-900 dark:text-emerald-100">💬 {{ $isEn ? 'Sentences you can reuse' : 'Kalimat yang bisa kamu pakai' }}</h2>
         <ul class="mt-3 space-y-2">
-            @foreach ($report['phrases'] as $phrase)
-                <li class="rounded-2xl bg-white/70 px-4 py-3 text-[15px] leading-relaxed text-emerald-950 dark:bg-black/20 dark:text-emerald-100">“{{ $phrase }}”</li>
+            @foreach ($report['phrases'] as $i => $phrase)
+                <li class="flex items-start gap-3 rounded-2xl bg-white/70 px-4 py-3 text-[15px] leading-relaxed text-emerald-950 dark:bg-black/20 dark:text-emerald-100">
+                    <span class="flex-1">“{{ $phrase }}”</span>
+                    @if (($hearable ?? false) && isset($session))
+                        @include('exam.partials.hear-button', ['url' => route('exam.phrase', [$session, $i]), 'text' => $phrase, 'language' => \App\Services\Exam\ExaminerVoice::looksEnglish($phrase) ? 'en' : ($isEn ? 'en' : 'id')])
+                    @endif
+                </li>
             @endforeach
         </ul>
     </section>

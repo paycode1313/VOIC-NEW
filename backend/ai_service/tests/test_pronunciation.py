@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
-from pronunciation import LEXICON, speech_text  # noqa: E402
+from pronunciation import LEXICON, offline_speech_text, speech_text  # noqa: E402
 
 
 class IndonesianTest(unittest.TestCase):
@@ -61,9 +61,24 @@ class EnglishTest(unittest.TestCase):
         self.assertEqual(speech_text("Tell me about your coding project online.", "en"), "Tell me about your coding project online.")
 
 
+class OfflineSlangTest(unittest.TestCase):
+    def test_english_slang_is_respelled_for_the_offline_indonesian_voice(self):
+        # Checked by ear through Whisper: Piper said "fire and no good" for "fair enough" before.
+        self.assertEqual(
+            offline_speech_text("Oke, fair enough. Honestly, which is bagus banget.", "id"),
+            "Oke, fer inaf. Onestli, wic is bagus banget.",
+        )
+        self.assertEqual(offline_speech_text("Deadline-nya mepet, by the way.", "id"), "Dedlain-nya mepet, bai de wei.")
+
+    def test_the_online_voice_and_english_sessions_keep_the_real_words(self):
+        # speech_text() feeds the multilingual online voice, which says English words well already.
+        self.assertIn("fair enough", speech_text("Oke, fair enough.", "id"))
+        self.assertEqual(offline_speech_text("Honestly, fair enough.", "en"), "Honestly, fair enough.")
+
+
 class LexiconTest(unittest.TestCase):
     def test_every_language_has_entries_and_no_empty_spellings(self):
-        self.assertEqual(set(LEXICON), {"id", "en"})
+        self.assertEqual(set(LEXICON), {"id", "en", "id_slang"})
         for words in LEXICON.values():
             for key, spoken in words.items():
                 self.assertTrue(key.strip() and spoken.strip(), key)

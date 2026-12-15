@@ -27,29 +27,33 @@ Route::get('/verify/{practiceSession}', [PracticeSessionController::class, 'veri
 // Three-part mock exam (interview, thesis defense, startup pitch). Open to guests for the booth.
 Route::prefix('latihan')->name('exam.')->controller(ExamController::class)->group(function () {
     Route::get('/', 'index')->name('index');
-    Route::get('/status-ai', 'status')->middleware('throttle:30,1')->name('status');
+    Route::get('/status-ai', 'status')->middleware('throttle:voic-30')->name('status');
     Route::get('/sesi/{practiceSession}', 'room')->name('room');
-    Route::post('/sesi/{practiceSession}/jawab', 'answer')->middleware('throttle:40,1')->name('answer');
-    Route::post('/sesi/{practiceSession}/jawab-stream', 'answerStream')->middleware('throttle:40,1')->name('answer.stream');
-    Route::get('/audio/{file}', 'audio')->middleware('throttle:240,1')->name('audio');
-    Route::get('/sesi/{practiceSession}/reaksi', 'backchannels')->middleware('throttle:30,1')->name('backchannels');
+    Route::post('/sesi/{practiceSession}/jawab', 'answer')->middleware('throttle:voic-40')->name('answer');
+    Route::post('/sesi/{practiceSession}/jawab-stream', 'answerStream')->middleware('throttle:voic-40')->name('answer.stream');
+    Route::get('/audio/{file}', 'audio')->middleware('throttle:voic-240')->name('audio');
+    Route::post('/sesi/{practiceSession}/angkat', 'pickUp')->middleware('throttle:voic-30')->name('pickup');
+    Route::get('/sesi/{practiceSession}/keadaan', 'state')->middleware('throttle:voic-60')->name('state');
+    Route::get('/sesi/{practiceSession}/pembuka/{index}', 'opening')->whereNumber('index')->middleware('throttle:voic-60')->name('opening');
+    Route::get('/sesi/{practiceSession}/reaksi', 'backchannels')->middleware('throttle:voic-30')->name('backchannels');
     Route::post('/sesi/{practiceSession}/selesai', 'finish')->name('finish');
     Route::get('/sesi/{practiceSession}/hasil', 'result')->name('result');
-    Route::post('/sesi/{practiceSession}/versi-kuat', 'improvements')->middleware('throttle:20,1')->name('improvements');
-    Route::get('/hasil/{practiceSession}', 'shared')->middleware(['signed:relative', 'throttle:60,1'])->name('shared');
+    Route::post('/sesi/{practiceSession}/versi-kuat', 'improvements')->middleware('throttle:voic-20')->name('improvements');
+    Route::get('/sesi/{practiceSession}/kalimat/{index}', 'phrase')->whereNumber('index')->middleware('throttle:voic-30')->name('phrase');
+    Route::get('/hasil/{practiceSession}', 'shared')->middleware(['signed:relative', 'throttle:voic-60'])->name('shared');
     Route::delete('/sesi/{practiceSession}', 'destroy')->name('destroy');
     Route::get('/sesi/{practiceSession}/rekaman/{message}', 'recording')->scopeBindings()->name('recording');
-    Route::post('/sesi/{practiceSession}/pesan/{message}/nilai', 'rate')->scopeBindings()->middleware('throttle:60,1')->name('rate');
-    Route::post('/sesi/{practiceSession}/survei', 'survey')->middleware('throttle:60,1')->name('survey');
+    Route::post('/sesi/{practiceSession}/pesan/{message}/nilai', 'rate')->scopeBindings()->middleware('throttle:voic-60')->name('rate');
+    Route::post('/sesi/{practiceSession}/survei', 'survey')->middleware('throttle:voic-60')->name('survey');
     Route::get('/{mode}', 'setup')->whereIn('mode', array_keys(config('exam.modes')))->name('setup');
-    Route::post('/{mode}/mulai', 'start')->whereIn('mode', array_keys(config('exam.modes')))->middleware('throttle:10,1')->name('start');
+    Route::post('/{mode}/mulai', 'start')->whereIn('mode', array_keys(config('exam.modes')))->middleware('throttle:voic-10')->name('start');
 });
 
 // Booth operator (PIN from VOIC_BOOTH_PIN)
 // Booth welcome screen (public, full screen) and "pick up the call" for the next visitor.
 Route::get('/sambut', [BoothController::class, 'attract'])->name('attract');
-Route::get('/sambut/status', [BoothController::class, 'status'])->middleware('throttle:30,1')->name('attract.status');
-Route::post('/sambut/angkat', [BoothController::class, 'pickUp'])->middleware('throttle:30,1')->name('attract.pickup');
+Route::get('/sambut/status', [BoothController::class, 'status'])->middleware('throttle:voic-30')->name('attract.status');
+Route::post('/sambut/angkat', [BoothController::class, 'pickUp'])->middleware('throttle:voic-30')->name('attract.pickup');
 
 Route::prefix('booth')->name('booth.')->controller(BoothController::class)->group(function () {
     Route::get('/', 'index')->name('index');

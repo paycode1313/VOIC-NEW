@@ -143,8 +143,10 @@ class SpeakingAnalyzer
             'lexical_diversity' => $lexicalDiversity,
             'domain_terms' => $domainTerms,
             'structure_terms' => $structureTerms,
-            'has_numbers' => (bool) preg_match('/\d|persen|juta|miliar|ribu|percent|million|billion|thousand/u', $normalized),
-            'has_example' => (bool) preg_match('/\b(contoh|misal|misalnya|seperti saat|waktu itu|saat itu|pernah|for example|for instance|once|when i)\b/u', $normalized),
+            // Numbers said as words count too: "tiap minggu bikin tiga video" (speech recognition writes words).
+            'has_numbers' => (bool) preg_match('/\d|persen|juta|miliar|ribu|percent|million|billion|thousand|\b(dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh|sebelas|seratus|seribu|belas|puluh|ratus|two|three|four|five|six|seven|eight|nine|ten|twelve|twenty|thirty|fifty|hundred)\b|\bse(jam|hari|minggu|bulan|tahun)\b(?!-)/u', $normalized),
+            // A real moment from their own life: "waktu magang saya bikin dashboard ...", "dulu aku pegang akun TikTok ...".
+            'has_example' => (bool) preg_match('/\b(contoh|misal|misalnya|seperti saat|waktu itu|saat itu|pernah|dulu|(waktu|pas|saat|selama) (magang|kuliah|kerja|sma|smk|kkn|organisasi|di)|(saya|aku|gue|kami|kita) (bikin|buat|pegang|ngurus|ngelola|jualan|jual|pakai|pake|bangun|kembangin|ngembangin|pimpin|mimpin)|for example|for instance|once|when i|during my|i (built|made|handled|led|ran|created|worked|developed|managed))\b/u', $normalized),
             'relevance' => $this->relevance($question, $contentWords, $domainTerms),
             'sentences' => max(1, preg_match_all('/[.!?]+/u', $answer) ?: (int) ceil($wordCount / 18)),
         ];

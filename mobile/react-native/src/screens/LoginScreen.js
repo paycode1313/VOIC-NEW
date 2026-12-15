@@ -1,15 +1,20 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
+  AccessibilityInfo,
   ActivityIndicator,
   KeyboardAvoidingView,
+  LayoutAnimation,
   Platform,
+  Pressable,
   ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  UIManager,
+  View,
+  useWindowDimensions,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather } from '@expo/vector-icons';
 import { withAlpha } from '../constants/theme';
@@ -18,9 +23,362 @@ import { API_BASE_URL } from '../constants/api';
 import { apiService } from '../services/apiService';
 import VoicLogo from '../components/VoicLogo';
 
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
+
+const SPACE = {
+  1: 4,
+  2: 8,
+  3: 12,
+  4: 16,
+  5: 20,
+  6: 24,
+  8: 32,
+  10: 40,
+};
+
+const RADIUS = {
+  pill: 999,
+  chip: 10,
+  tab: 10,
+  tabTrack: 14,
+  input: 14,
+  button: 14,
+  card: 24,
+};
+
+const getLoginTokens = (colors) => {
+  const isLight = colors.mode === 'light';
+
+  return {
+    isLight,
+    bg: colors.background,
+    surface: isLight ? '#FFFFFF' : 'rgba(15, 28, 47, 0.9)',
+    surfaceElevated: isLight ? '#F8FAFC' : '#162742',
+    inset: isLight ? '#F1F5F9' : '#09111E',
+    insetFocus: isLight ? '#FFFFFF' : '#0C1729',
+    border: isLight ? 'rgba(15, 23, 42, 0.12)' : 'rgba(148, 163, 184, 0.16)',
+    borderSubtle: isLight ? 'rgba(15, 23, 42, 0.08)' : 'rgba(148, 163, 184, 0.1)',
+    borderFocus: isLight ? '#2563EB' : 'rgba(59, 130, 246, 0.72)',
+    hairline: isLight ? 'rgba(15, 23, 42, 0.08)' : 'rgba(148, 163, 184, 0.12)',
+    primary: colors.primary,
+    primaryHover: isLight ? '#1D4ED8' : '#3B82F6',
+    primaryEnd: '#1D4ED8',
+    onPrimary: colors.onPrimary,
+    accentCyan: colors.accentCyan,
+    text: isLight ? '#0F172A' : '#E2E8F0',
+    textStrong: isLight ? '#0F172A' : '#F8FAFC',
+    muted: isLight ? '#475569' : '#94A3B8',
+    placeholder: isLight ? 'rgba(71, 85, 105, 0.65)' : 'rgba(148, 163, 184, 0.56)',
+    icon: isLight ? '#64748B' : '#94A3B8',
+    iconFocus: isLight ? '#2563EB' : '#60A5FA',
+    tabActiveBg: isLight ? '#FFFFFF' : '#172B49',
+    tabActiveBorder: isLight ? 'rgba(37, 99, 235, 0.25)' : 'rgba(59, 130, 246, 0.42)',
+    tabHoverBg: isLight ? 'rgba(15, 23, 42, 0.04)' : 'rgba(148, 163, 184, 0.08)',
+    chipBg: isLight ? '#F8FAFC' : 'rgba(148, 163, 184, 0.06)',
+    chipBorder: isLight ? 'rgba(15, 23, 42, 0.09)' : 'rgba(148, 163, 184, 0.12)',
+    chipText: isLight ? '#334155' : '#CBD5E1',
+    focusOutline: isLight ? '#2563EB' : '#93C5FD',
+    tint: colors.tint,
+    tintBorder: colors.tintBorder,
+    textAccent: colors.textAccent,
+    success: colors.success,
+    dangerSoft: colors.dangerSoft,
+    dangerBorder: colors.dangerBorder,
+    dangerText: colors.dangerText,
+    shadowColor: colors.shadowColor,
+    auraTop: withAlpha('37, 99, 235', isLight ? 0.1 : 0.22),
+    auraBottom: withAlpha('56, 189, 248', isLight ? 0.07 : 0.12),
+    shadowCardCss: isLight
+      ? '0 16px 36px rgba(15, 23, 42, 0.08)'
+      : '0 20px 44px rgba(2, 6, 23, 0.55), 0 1px 0 rgba(255, 255, 255, 0.04) inset',
+    shadowCtaCss: isLight
+      ? '0 6px 16px rgba(37, 99, 235, 0.22)'
+      : '0 6px 18px rgba(37, 99, 235, 0.24)',
+    shadowCtaHoverCss: isLight
+      ? '0 10px 22px rgba(37, 99, 235, 0.3)'
+      : '0 10px 24px rgba(37, 99, 235, 0.34)',
+    shadowFocusCss: isLight
+      ? '0 0 0 3px rgba(37, 99, 235, 0.16)'
+      : '0 0 0 3px rgba(59, 130, 246, 0.2)',
+  };
+};
+
+const buildWebStylesheet = (tokens) => `
+  #voic-login-root {
+    --bg: ${tokens.bg};
+    --surface: ${tokens.surface};
+    --surface-elevated: ${tokens.surfaceElevated};
+    --inset: ${tokens.inset};
+    --inset-focus: ${tokens.insetFocus};
+    --border: ${tokens.border};
+    --border-subtle: ${tokens.borderSubtle};
+    --border-focus: ${tokens.borderFocus};
+    --primary: ${tokens.primary};
+    --primary-hover: ${tokens.primaryHover};
+    --primary-end: ${tokens.primaryEnd};
+    --text: ${tokens.text};
+    --text-strong: ${tokens.textStrong};
+    --muted: ${tokens.muted};
+    --placeholder: ${tokens.placeholder};
+    --icon: ${tokens.icon};
+    --icon-focus: ${tokens.iconFocus};
+    --tab-active-bg: ${tokens.tabActiveBg};
+    --tab-active-border: ${tokens.tabActiveBorder};
+    --focus-outline: ${tokens.focusOutline};
+    --radius-card: ${RADIUS.card}px;
+    --radius-input: ${RADIUS.input}px;
+    --radius-button: ${RADIUS.button}px;
+    --radius-tab-track: ${RADIUS.tabTrack}px;
+    --radius-tab: ${RADIUS.tab}px;
+    --radius-chip: ${RADIUS.chip}px;
+    --radius-pill: ${RADIUS.pill}px;
+    --space-1: ${SPACE[1]}px;
+    --space-2: ${SPACE[2]}px;
+    --space-3: ${SPACE[3]}px;
+    --space-4: ${SPACE[4]}px;
+    --space-5: ${SPACE[5]}px;
+    --space-6: ${SPACE[6]}px;
+    --space-8: ${SPACE[8]}px;
+    --space-10: ${SPACE[10]}px;
+    --shadow-card: ${tokens.shadowCardCss};
+    --shadow-cta: ${tokens.shadowCtaCss};
+    --shadow-cta-hover: ${tokens.shadowCtaHoverCss};
+    --shadow-focus: ${tokens.shadowFocusCss};
+    color-scheme: ${tokens.isLight ? 'light' : 'dark'};
+    background-color: var(--bg);
+    overflow-x: hidden;
+  }
+
+  #voic-login-scroll > div {
+    min-height: 100%;
+  }
+
+  #voic-login-root [data-voic-content-max="true"] {
+    margin-top: auto;
+    margin-bottom: auto;
+  }
+
+  #voic-login-root [data-voic-aura="top"] {
+    background: radial-gradient(circle, ${tokens.auraTop} 0%, rgba(37, 99, 235, 0) 70%);
+    filter: blur(48px);
+  }
+
+  #voic-login-root [data-voic-aura="bottom"] {
+    background: radial-gradient(circle, ${tokens.auraBottom} 0%, rgba(56, 189, 248, 0) 72%);
+    filter: blur(52px);
+  }
+
+  #voic-login-root [data-voic-card="true"] {
+    background-color: var(--surface);
+    border-color: var(--border);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+  }
+
+  #voic-login-root .voic-login-form {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+  }
+
+  #voic-login-root .voic-field-label {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 16px;
+    letter-spacing: 0.9px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: var(--space-2);
+    margin-left: 2px;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  #voic-login-root [data-voic-input-wrap="true"] {
+    background-color: var(--inset);
+    border-color: var(--border);
+    border-radius: var(--radius-input);
+    transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+  }
+
+  #voic-login-root [data-voic-input-wrap="true"][data-voic-focused="true"] {
+    background-color: var(--inset-focus);
+    border-color: var(--border-focus);
+    box-shadow: var(--shadow-focus);
+  }
+
+  #voic-login-root input {
+    color-scheme: ${tokens.isLight ? 'light' : 'dark'};
+    background-color: transparent !important;
+    border: 0 !important;
+    outline: none !important;
+    box-shadow: none !important;
+    color: var(--text);
+    caret-color: var(--text);
+    width: 100%;
+  }
+
+  #voic-login-root input::placeholder {
+    color: var(--placeholder);
+    opacity: 1;
+  }
+
+  #voic-login-root input:-webkit-autofill,
+  #voic-login-root input:-webkit-autofill:hover,
+  #voic-login-root input:-webkit-autofill:focus,
+  #voic-login-root input:-webkit-autofill:active {
+    -webkit-box-shadow: 0 0 0 1000px var(--inset) inset !important;
+    box-shadow: 0 0 0 1000px var(--inset) inset !important;
+    -webkit-text-fill-color: var(--text) !important;
+    caret-color: var(--text) !important;
+    border-radius: 0 !important;
+    transition: background-color 9999s ease-in-out 0s, color 9999s ease-in-out 0s !important;
+  }
+
+  #voic-login-root [data-voic-focused="true"] input:-webkit-autofill,
+  #voic-login-root [data-voic-focused="true"] input:-webkit-autofill:hover,
+  #voic-login-root [data-voic-focused="true"] input:-webkit-autofill:focus {
+    -webkit-box-shadow: 0 0 0 1000px var(--inset-focus) inset !important;
+    box-shadow: 0 0 0 1000px var(--inset-focus) inset !important;
+  }
+
+  #voic-login-root [data-voic-eye-btn="true"] {
+    cursor: pointer;
+    transition: background-color 160ms ease, color 160ms ease;
+  }
+
+  #voic-login-root [data-voic-eye-btn="true"]:focus-visible,
+  #voic-login-root [data-voic-tab="true"]:focus-visible {
+    outline: 2px solid var(--focus-outline);
+    outline-offset: 2px;
+  }
+
+  #voic-login-root [data-voic-tab="true"] {
+    cursor: pointer;
+    transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease, box-shadow 200ms ease;
+  }
+
+  #voic-login-root [data-voic-cta="true"] {
+    border-radius: var(--radius-button);
+    box-shadow: var(--shadow-cta);
+    cursor: pointer;
+    transition: transform 180ms ease, filter 180ms ease, box-shadow 180ms ease, opacity 180ms ease;
+  }
+
+  #voic-login-root [data-voic-cta="true"]:not([data-voic-cta-disabled="true"]):hover {
+    transform: translateY(-1px);
+    filter: brightness(1.07);
+    box-shadow: var(--shadow-cta-hover);
+  }
+
+  #voic-login-root [data-voic-cta="true"]:not([data-voic-cta-disabled="true"]):active {
+    transform: translateY(1px) scale(0.99);
+    filter: brightness(0.97);
+  }
+
+  #voic-login-root [data-voic-cta="true"]:focus-visible {
+    outline: 2px solid var(--focus-outline);
+    outline-offset: 2px;
+  }
+
+  #voic-login-root [data-voic-cta="true"][data-voic-cta-disabled="true"] {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  #voic-login-root [data-voic-cta-arrow="true"] {
+    transition: transform 180ms ease;
+  }
+
+  #voic-login-root [data-voic-cta="true"]:not([data-voic-cta-disabled="true"]):hover [data-voic-cta-arrow="true"] {
+    transform: translateX(3px);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #voic-login-root *,
+    #voic-login-root *::before,
+    #voic-login-root *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+      transform: none !important;
+    }
+  }
+`;
+
+function AuthField({
+  inputId,
+  labelId,
+  label,
+  icon,
+  isFocused,
+  tokens,
+  styles,
+  inputRef,
+  rightAccessory = null,
+  inputProps,
+}) {
+  return (
+    <View style={styles.fieldGroup}>
+      {Platform.OS === 'web' ? (
+        <label htmlFor={inputId} id={labelId} className="voic-field-label">
+          {label}
+        </label>
+      ) : (
+        <Text
+          nativeID={labelId}
+          style={styles.fieldLabel}
+          onPress={() => inputRef?.current?.focus()}
+        >
+          {label}
+        </Text>
+      )}
+
+      <View
+        dataSet={{
+          voicInputWrap: 'true',
+          voicFocused: isFocused ? 'true' : 'false',
+        }}
+        style={[
+          styles.inputWrapper,
+          rightAccessory && styles.inputWrapperWithAccessory,
+          isFocused && styles.inputWrapperFocused,
+        ]}
+      >
+        <View style={styles.inputIconWrap}>
+          <Feather
+            name={icon}
+            size={18}
+            color={isFocused ? tokens.iconFocus : tokens.icon}
+          />
+        </View>
+        <TextInput
+          ref={inputRef}
+          nativeID={inputId}
+          aria-labelledby={labelId}
+          accessibilityLabel={label}
+          placeholderTextColor={tokens.placeholder}
+          underlineColorAndroid="transparent"
+          style={styles.input}
+          {...inputProps}
+        />
+        {rightAccessory}
+      </View>
+    </View>
+  );
+}
+
 export default function LoginScreen({ onLoginSuccess }) {
   const { colors } = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
+  const insets = useSafeAreaInsets();
+  const { width: viewportWidth } = useWindowDimensions();
+  const tokens = useMemo(() => getLoginTokens(colors), [colors]);
+  const styles = useMemo(() => createStyles(tokens, viewportWidth), [tokens, viewportWidth]);
+
   const [isRegisterMode, setIsRegisterMode] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -30,14 +388,77 @@ export default function LoginScreen({ onLoginSuccess }) {
   const [focusedField, setFocusedField] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [reduceMotion, setReduceMotion] = useState(false);
+
+  const nameInputRef = useRef(null);
+  const emailInputRef = useRef(null);
+  const passwordInputRef = useRef(null);
+  const confirmInputRef = useRef(null);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((enabled) => {
+        if (isMounted) setReduceMotion(Boolean(enabled));
+      })
+      .catch(() => {});
+
+    const sub = AccessibilityInfo.addEventListener?.('reduceMotionChanged', (enabled) => {
+      setReduceMotion(Boolean(enabled));
+    });
+
+    let mediaQuery;
+    let handleMediaChange;
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.matchMedia) {
+      mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+      if (mediaQuery.matches) setReduceMotion(true);
+      handleMediaChange = (event) => setReduceMotion(event.matches);
+      mediaQuery.addEventListener?.('change', handleMediaChange);
+    }
+
+    return () => {
+      isMounted = false;
+      sub?.remove?.();
+      mediaQuery?.removeEventListener?.('change', handleMediaChange);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') {
+      return undefined;
+    }
+
+    const styleId = 'voic-login-web-styles';
+    let styleEl = document.getElementById(styleId);
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = styleId;
+      document.head.appendChild(styleEl);
+    }
+    styleEl.textContent = buildWebStylesheet(tokens);
+
+    return () => {
+      const existing = document.getElementById(styleId);
+      if (existing && existing.parentNode) {
+        existing.parentNode.removeChild(existing);
+      }
+    };
+  }, [tokens]);
 
   const switchMode = (registerMode) => {
+    if (registerMode === isRegisterMode) return;
+    if (!reduceMotion && Platform.OS !== 'web') {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    }
     setError(null);
     setIsRegisterMode(registerMode);
     setPasswordConfirmation('');
   };
 
   const handleSubmit = async () => {
+    if (isLoading) return;
+
     if (!email.trim() || !password) {
       setError('Email dan kata sandi wajib diisi.');
       return;
@@ -84,243 +505,333 @@ export default function LoginScreen({ onLoginSuccess }) {
     }
   };
 
+  const scrollPaddingStyle = {
+    paddingTop: Math.max(SPACE[8], insets.top + SPACE[4]),
+    paddingBottom: Math.max(SPACE[10], insets.bottom + SPACE[6]),
+  };
+
+  const formFieldsAndSubmit = (
+    <>
+      {isRegisterMode && (
+        <AuthField
+          inputId="login-name"
+          labelId="login-name-label"
+          label="NAMA LENGKAP"
+          icon="user"
+          isFocused={focusedField === 'name'}
+          tokens={tokens}
+          styles={styles}
+          inputRef={nameInputRef}
+          inputProps={{
+            placeholder: 'Nama lengkap sesuai sertifikat',
+            value: name,
+            onChangeText: setName,
+            onFocus: () => setFocusedField('name'),
+            onBlur: () => setFocusedField(null),
+            autoCapitalize: 'words',
+            autoComplete: 'name',
+            inputMode: 'text',
+            returnKeyType: 'next',
+            onSubmitEditing: () => emailInputRef.current?.focus(),
+          }}
+        />
+      )}
+
+      <AuthField
+        inputId="login-email"
+        labelId="login-email-label"
+        label="ALAMAT EMAIL"
+        icon="mail"
+        isFocused={focusedField === 'email'}
+        tokens={tokens}
+        styles={styles}
+        inputRef={emailInputRef}
+        inputProps={{
+          placeholder: 'nama@email.com',
+          value: email,
+          onChangeText: setEmail,
+          onFocus: () => setFocusedField('email'),
+          onBlur: () => setFocusedField(null),
+          keyboardType: 'email-address',
+          inputMode: 'email',
+          autoCapitalize: 'none',
+          autoCorrect: false,
+          autoComplete: 'email',
+          returnKeyType: 'next',
+          onSubmitEditing: () => passwordInputRef.current?.focus(),
+        }}
+      />
+
+      <AuthField
+        inputId="login-password"
+        labelId="login-password-label"
+        label="KATA SANDI"
+        icon="lock"
+        isFocused={focusedField === 'password'}
+        tokens={tokens}
+        styles={styles}
+        inputRef={passwordInputRef}
+        inputProps={{
+          placeholder: isRegisterMode ? 'Minimal 8 karakter' : 'Masukkan kata sandi',
+          value: password,
+          onChangeText: setPassword,
+          onFocus: () => setFocusedField('password'),
+          onBlur: () => setFocusedField(null),
+          secureTextEntry: !showPassword,
+          autoCapitalize: 'none',
+          autoCorrect: false,
+          autoComplete: isRegisterMode ? 'new-password' : 'current-password',
+          returnKeyType: isRegisterMode ? 'next' : 'go',
+          onSubmitEditing: () => {
+            if (isRegisterMode) {
+              confirmInputRef.current?.focus();
+            } else {
+              handleSubmit();
+            }
+          },
+        }}
+        rightAccessory={
+          <Pressable
+            dataSet={{ voicEyeBtn: 'true' }}
+            accessibilityRole="button"
+            accessibilityLabel={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+            onPress={() => setShowPassword((visible) => !visible)}
+            hitSlop={4}
+            style={({ hovered, pressed }) => [
+              styles.passwordToggle,
+              hovered && styles.passwordToggleHover,
+              pressed && styles.passwordTogglePressed,
+            ]}
+          >
+            {({ hovered }) => (
+              <Feather
+                name={showPassword ? 'eye-off' : 'eye'}
+                size={18}
+                color={
+                  hovered || focusedField === 'password' || showPassword
+                    ? tokens.text
+                    : tokens.icon
+                }
+              />
+            )}
+          </Pressable>
+        }
+      />
+
+      {isRegisterMode && (
+        <AuthField
+          inputId="login-password-confirm"
+          labelId="login-password-confirm-label"
+          label="KONFIRMASI KATA SANDI"
+          icon="shield"
+          isFocused={focusedField === 'confirm'}
+          tokens={tokens}
+          styles={styles}
+          inputRef={confirmInputRef}
+          inputProps={{
+            placeholder: 'Ketik ulang kata sandi',
+            value: passwordConfirmation,
+            onChangeText: setPasswordConfirmation,
+            onFocus: () => setFocusedField('confirm'),
+            onBlur: () => setFocusedField(null),
+            secureTextEntry: !showPassword,
+            autoCapitalize: 'none',
+            autoCorrect: false,
+            autoComplete: 'new-password',
+            returnKeyType: 'go',
+            onSubmitEditing: handleSubmit,
+          }}
+        />
+      )}
+
+      {/* Primary CTA Button */}
+      <Pressable
+        dataSet={{
+          voicCta: 'true',
+          voicCtaDisabled: isLoading ? 'true' : 'false',
+        }}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: isLoading, busy: isLoading }}
+        onPress={handleSubmit}
+        disabled={isLoading}
+        style={({ pressed }) => [
+          styles.loginButton,
+          isLoading && styles.loginButtonDisabled,
+          pressed && !isLoading && !reduceMotion && styles.loginButtonPressed,
+        ]}
+      >
+        {({ hovered }) => (
+          <LinearGradient
+            colors={[tokens.primary, tokens.primaryEnd]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.buttonGradient}
+          >
+            {isLoading ? (
+              <ActivityIndicator color={tokens.onPrimary} size="small" />
+            ) : (
+              <View style={styles.buttonInner}>
+                <Text style={styles.buttonText}>
+                  {isRegisterMode ? 'Buat Akun Gratis' : 'Masuk ke Akun VOIC'}
+                </Text>
+                <View
+                  dataSet={{ voicCtaArrow: 'true' }}
+                  style={
+                    hovered && !reduceMotion
+                      ? styles.buttonArrowHover
+                      : undefined
+                  }
+                >
+                  <Feather name="arrow-right" size={18} color={tokens.onPrimary} />
+                </View>
+              </View>
+            )}
+          </LinearGradient>
+        )}
+      </Pressable>
+    </>
+  );
+
   return (
     <KeyboardAvoidingView
+      nativeID="voic-login-root"
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={styles.container}
     >
       {/* Ambient Radial Aura */}
-      <View style={styles.ambientAuraTop} />
-      <View style={styles.ambientAuraBottom} />
+      <View
+        pointerEvents="none"
+        dataSet={{ voicAura: 'top' }}
+        style={styles.ambientAuraTop}
+      />
+      <View
+        pointerEvents="none"
+        dataSet={{ voicAura: 'bottom' }}
+        style={styles.ambientAuraBottom}
+      />
 
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        nativeID="voic-login-scroll"
+        contentContainerStyle={[styles.scrollContent, scrollPaddingStyle]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.contentMax}>
+        <View
+          dataSet={{ voicContentMax: 'true' }}
+          style={styles.contentMax}
+        >
           {/* Brand Header */}
           <View style={styles.headerSection}>
             <View style={styles.liveBadge}>
               <View style={styles.liveDot} />
-              <Text style={styles.liveBadgeText}>AI VOICE & OPTICS COACH</Text>
+              <Text style={styles.liveBadgeText}>TELEPON LATIHAN</Text>
             </View>
 
             <View style={styles.logoPedestal}>
-              <VoicLogo width={148} height={42} wordmarkColor={colors.textStrong} />
+              <VoicLogo width={148} height={42} wordmarkColor={tokens.textStrong} />
             </View>
 
             <Text style={styles.heroTitle}>
               {isRegisterMode ? 'Buat Akun VOIC Baru' : 'Selamat Datang Kembali'}
             </Text>
-            <Text style={styles.heroSubtitle}>
+            <Text style={styles.heroSubtitle} numberOfLines={2}>
               {isRegisterMode
-                ? 'Simpan riwayat rapor & pantau perkembangan band score Anda'
-                : 'Masuk untuk melanjutkan latihan wawancara, sidang, & pitching'}
+                ? 'Simpan catatan teleponmu dan lihat lagi kapan aja'
+                : 'Masuk buat lanjut ngobrol sama HR, dosen penguji, atau investor'}
             </Text>
           </View>
 
           {/* Elevated Glass Auth Card */}
-          <View style={styles.card}>
+          <View
+            dataSet={{ voicCard: 'true' }}
+            style={styles.card}
+          >
             {/* Segmented Mode Switcher */}
-            <View style={styles.segmentedControl}>
-              <TouchableOpacity
+            <View style={styles.segmentedControl} accessibilityRole="tablist">
+              <Pressable
+                dataSet={{
+                  voicTab: 'true',
+                  voicTabActive: !isRegisterMode ? 'true' : 'false',
+                }}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: !isRegisterMode }}
-                style={[styles.segmentTab, !isRegisterMode && styles.segmentTabActive]}
                 onPress={() => switchMode(false)}
-                activeOpacity={0.85}
+                style={({ hovered }) => [
+                  styles.segmentTab,
+                  !isRegisterMode && styles.segmentTabActive,
+                  hovered && isRegisterMode && styles.segmentTabHover,
+                ]}
               >
                 <Text style={[styles.segmentTabText, !isRegisterMode && styles.segmentTabTextActive]}>
                   Masuk Akun
                 </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
+              </Pressable>
+              <Pressable
+                dataSet={{
+                  voicTab: 'true',
+                  voicTabActive: isRegisterMode ? 'true' : 'false',
+                }}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: isRegisterMode }}
-                style={[styles.segmentTab, isRegisterMode && styles.segmentTabActive]}
                 onPress={() => switchMode(true)}
-                activeOpacity={0.85}
+                style={({ hovered }) => [
+                  styles.segmentTab,
+                  isRegisterMode && styles.segmentTabActive,
+                  hovered && !isRegisterMode && styles.segmentTabHover,
+                ]}
               >
                 <Text style={[styles.segmentTabText, isRegisterMode && styles.segmentTabTextActive]}>
                   Daftar Baru
                 </Text>
-              </TouchableOpacity>
+              </Pressable>
             </View>
 
             {error && (
-              <View style={styles.errorBox}>
-                <Feather name="alert-circle" size={16} color={colors.dangerText} style={{ marginRight: 8 }} />
+              <View style={styles.errorBox} accessibilityRole="alert">
+                <Feather
+                  name="alert-circle"
+                  size={16}
+                  color={tokens.dangerText}
+                  style={styles.errorIcon}
+                />
                 <Text style={styles.errorText}>{error}</Text>
               </View>
             )}
 
             {/* Form Fields */}
-            {isRegisterMode && (
-              <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>NAMA LENGKAP</Text>
-                <View
-                  style={[
-                    styles.inputWrapper,
-                    focusedField === 'name' && styles.inputWrapperFocused,
-                  ]}
-                >
-                  <Feather
-                    name="user"
-                    size={18}
-                    color={focusedField === 'name' ? colors.accentCyan : colors.textSecondary}
-                    style={styles.inputIcon}
-                  />
-                  <TextInput
-                    style={styles.input}
-                    placeholder="Nama lengkap sesuai sertifikat"
-                    placeholderTextColor={colors.textMuted}
-                    value={name}
-                    onChangeText={setName}
-                    onFocus={() => setFocusedField('name')}
-                    onBlur={() => setFocusedField(null)}
-                    autoCapitalize="words"
-                  />
-                </View>
-              </View>
+            {Platform.OS === 'web' ? (
+              <form
+                className="voic-login-form"
+                noValidate
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  handleSubmit();
+                }}
+              >
+                {formFieldsAndSubmit}
+                <button
+                  type="submit"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  style={{ display: 'none' }}
+                />
+              </form>
+            ) : (
+              formFieldsAndSubmit
             )}
-
-            <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>ALAMAT EMAIL</Text>
-              <View
-                style={[
-                  styles.inputWrapper,
-                  focusedField === 'email' && styles.inputWrapperFocused,
-                ]}
-              >
-                <Feather
-                  name="mail"
-                  size={18}
-                  color={focusedField === 'email' ? colors.accentCyan : colors.textSecondary}
-                  style={styles.inputIcon}
-                />
-                <TextInput
-                  style={styles.input}
-                  placeholder="nama@email.com"
-                  placeholderTextColor={colors.textMuted}
-                  value={email}
-                  onChangeText={setEmail}
-                  onFocus={() => setFocusedField('email')}
-                  onBlur={() => setFocusedField(null)}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                />
-              </View>
-            </View>
-
-            <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>KATA SANDI</Text>
-              <View
-                style={[
-                  styles.inputWrapper,
-                  focusedField === 'password' && styles.inputWrapperFocused,
-                ]}
-              >
-                <Feather
-                  name="lock"
-                  size={18}
-                  color={focusedField === 'password' ? colors.accentCyan : colors.textSecondary}
-                  style={styles.inputIcon}
-                />
-                <TextInput
-                  style={styles.input}
-                  placeholder={isRegisterMode ? 'Minimal 8 karakter' : 'Masukkan kata sandi'}
-                  placeholderTextColor={colors.textMuted}
-                  value={password}
-                  onChangeText={setPassword}
-                  onFocus={() => setFocusedField('password')}
-                  onBlur={() => setFocusedField(null)}
-                  secureTextEntry={!showPassword}
-                  autoCapitalize="none"
-                />
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
-                  onPress={() => setShowPassword((visible) => !visible)}
-                  style={styles.passwordToggle}
-                >
-                  <Feather
-                    name={showPassword ? 'eye-off' : 'eye'}
-                    size={18}
-                    color={colors.textSecondary}
-                  />
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            {isRegisterMode && (
-              <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>KONFIRMASI KATA SANDI</Text>
-                <View
-                  style={[
-                    styles.inputWrapper,
-                    focusedField === 'confirm' && styles.inputWrapperFocused,
-                  ]}
-                >
-                  <Feather
-                    name="shield"
-                    size={18}
-                    color={focusedField === 'confirm' ? colors.accentCyan : colors.textSecondary}
-                    style={styles.inputIcon}
-                  />
-                  <TextInput
-                    style={styles.input}
-                    placeholder="Ketik ulang kata sandi"
-                    placeholderTextColor={colors.textMuted}
-                    value={passwordConfirmation}
-                    onChangeText={setPasswordConfirmation}
-                    onFocus={() => setFocusedField('confirm')}
-                    onBlur={() => setFocusedField(null)}
-                    secureTextEntry={!showPassword}
-                    autoCapitalize="none"
-                  />
-                </View>
-              </View>
-            )}
-
-            {/* Primary CTA Button */}
-            <TouchableOpacity
-              style={styles.loginButton}
-              onPress={handleSubmit}
-              disabled={isLoading}
-              activeOpacity={0.88}
-            >
-              <LinearGradient
-                colors={colors.buttonGradient}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.buttonGradient}
-              >
-                {isLoading ? (
-                  <ActivityIndicator color={colors.onPrimary} />
-                ) : (
-                  <View style={styles.buttonInner}>
-                    <Text style={styles.buttonText}>
-                      {isRegisterMode ? 'Buat Akun Gratis' : 'Masuk ke Akun VOIC'}
-                    </Text>
-                    <Feather name="arrow-right" size={18} color={colors.onPrimary} />
-                  </View>
-                )}
-              </LinearGradient>
-            </TouchableOpacity>
 
             {/* Feature Pills */}
             <View style={styles.featurePillsRow}>
               <View style={styles.featurePill}>
-                <Feather name="mic" size={12} color={colors.accentCyan} />
+                <Feather name="mic" size={12} color={tokens.accentCyan} />
                 <Text style={styles.featurePillText}>Wawancara HRD</Text>
               </View>
               <View style={styles.featurePill}>
-                <Feather name="award" size={12} color={colors.accentCyan} />
+                <Feather name="award" size={12} color={tokens.accentCyan} />
                 <Text style={styles.featurePillText}>Sidang Skripsi</Text>
               </View>
               <View style={styles.featurePill}>
-                <Feather name="trending-up" size={12} color={colors.accentCyan} />
+                <Feather name="trending-up" size={12} color={tokens.accentCyan} />
                 <Text style={styles.featurePillText}>Pitching VC</Text>
               </View>
             </View>
@@ -328,7 +839,7 @@ export default function LoginScreen({ onLoginSuccess }) {
 
           {/* Trust & Footer */}
           <View style={styles.trustRow}>
-            <Feather name="shield" size={13} color={colors.success} />
+            <Feather name="shield" size={13} color={tokens.success} />
             <Text style={styles.trustText}>Enkripsi End-to-End · Privasi Suara & Kamera Terlindungi</Text>
           </View>
         </View>
@@ -337,37 +848,38 @@ export default function LoginScreen({ onLoginSuccess }) {
   );
 }
 
-const createStyles = (colors) => {
-  const isLight = colors.mode === 'light';
+const createStyles = (tokens, viewportWidth) => {
+  const isCompact = viewportWidth < 360;
+  const horizontalPad = isCompact ? SPACE[4] : SPACE[5];
+  const cardPadding = isCompact ? SPACE[4] : SPACE[6];
 
   return StyleSheet.create({
     container: {
       flex: 1,
-      backgroundColor: colors.background,
+      backgroundColor: tokens.bg,
     },
     ambientAuraTop: {
       position: 'absolute',
-      top: -100,
+      top: 12,
       alignSelf: 'center',
-      width: 340,
-      height: 340,
-      borderRadius: 170,
-      backgroundColor: withAlpha('37, 99, 235', isLight ? 0.08 : 0.16),
+      width: 320,
+      height: 220,
+      borderRadius: 160,
+      backgroundColor: Platform.OS === 'web' ? 'transparent' : tokens.auraTop,
     },
     ambientAuraBottom: {
       position: 'absolute',
-      bottom: -80,
+      bottom: -40,
       right: -40,
       width: 260,
       height: 260,
       borderRadius: 130,
-      backgroundColor: withAlpha('56, 189, 248', isLight ? 0.06 : 0.1),
+      backgroundColor: Platform.OS === 'web' ? 'transparent' : tokens.auraBottom,
     },
     scrollContent: {
       flexGrow: 1,
-      justifyContent: 'center',
-      paddingHorizontal: 22,
-      paddingVertical: 32,
+      justifyContent: Platform.OS === 'web' ? 'flex-start' : 'center',
+      paddingHorizontal: horizontalPad,
     },
     contentMax: {
       width: '100%',
@@ -376,203 +888,260 @@ const createStyles = (colors) => {
     },
     headerSection: {
       alignItems: 'center',
-      marginBottom: 24,
+      marginBottom: SPACE[6],
     },
     liveBadge: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: colors.tint,
+      backgroundColor: tokens.tint,
       borderWidth: 1,
-      borderColor: colors.tintBorder,
-      borderRadius: 999,
-      paddingHorizontal: 12,
-      paddingVertical: 5,
-      marginBottom: 16,
+      borderColor: tokens.tintBorder,
+      borderRadius: RADIUS.pill,
+      paddingHorizontal: SPACE[3],
+      paddingVertical: 6,
+      marginBottom: SPACE[4],
     },
     liveDot: {
       width: 7,
       height: 7,
-      borderRadius: 4,
-      backgroundColor: colors.success,
-      marginRight: 7,
+      borderRadius: RADIUS.pill,
+      backgroundColor: tokens.success,
+      marginRight: SPACE[2],
     },
     liveBadgeText: {
-      color: colors.textAccent,
+      color: tokens.textAccent,
       fontSize: 10.5,
       fontWeight: '700',
       letterSpacing: 1,
     },
     logoPedestal: {
-      marginBottom: 14,
+      marginBottom: SPACE[4],
     },
     heroTitle: {
-      fontSize: 24,
+      fontSize: isCompact ? 22 : 24,
+      lineHeight: isCompact ? 28 : 32,
       fontWeight: '800',
-      color: colors.textStrong,
+      color: tokens.textStrong,
       textAlign: 'center',
       letterSpacing: -0.4,
     },
     heroSubtitle: {
       fontSize: 13.5,
-      color: colors.textSecondary,
+      lineHeight: 20,
+      color: tokens.muted,
       textAlign: 'center',
-      marginTop: 6,
-      lineHeight: 19,
-      paddingHorizontal: 12,
+      marginTop: SPACE[2],
+      maxWidth: 328,
+      paddingHorizontal: SPACE[2],
     },
     card: {
-      backgroundColor: isLight ? colors.card : withAlpha('15, 28, 47', 0.88),
-      borderRadius: 24,
+      backgroundColor: tokens.surface,
+      borderRadius: RADIUS.card,
       borderWidth: 1,
-      borderColor: colors.border,
-      padding: 20,
-      shadowColor: colors.shadowColor,
-      shadowOffset: { width: 0, height: isLight ? 10 : 16 },
-      shadowOpacity: isLight ? 0.08 : 0.45,
-      shadowRadius: isLight ? 20 : 28,
-      elevation: isLight ? 4 : 10,
+      borderColor: tokens.border,
+      padding: cardPadding,
+      shadowColor: tokens.shadowColor,
+      shadowOffset: { width: 0, height: tokens.isLight ? 10 : 18 },
+      shadowOpacity: tokens.isLight ? 0.08 : 0.42,
+      shadowRadius: tokens.isLight ? 22 : 32,
+      elevation: tokens.isLight ? 4 : 10,
     },
     segmentedControl: {
       flexDirection: 'row',
-      backgroundColor: colors.inset,
-      borderRadius: 14,
-      padding: 4,
-      marginBottom: 20,
+      backgroundColor: tokens.inset,
+      borderRadius: RADIUS.tabTrack,
+      padding: SPACE[1],
+      marginBottom: SPACE[5],
       borderWidth: 1,
-      borderColor: colors.hairline,
+      borderColor: tokens.borderSubtle,
+      gap: SPACE[1],
     },
     segmentTab: {
       flex: 1,
+      minHeight: 40,
       paddingVertical: 10,
-      borderRadius: 10,
+      paddingHorizontal: SPACE[3],
+      borderRadius: RADIUS.tab,
+      borderWidth: 1,
+      borderColor: 'transparent',
       alignItems: 'center',
       justifyContent: 'center',
     },
     segmentTabActive: {
-      backgroundColor: isLight ? colors.card : colors.cardSubtle,
-      borderWidth: 1,
-      borderColor: isLight ? colors.border : colors.tintBorder,
+      backgroundColor: tokens.tabActiveBg,
+      borderColor: tokens.tabActiveBorder,
+    },
+    segmentTabHover: {
+      backgroundColor: tokens.tabHoverBg,
     },
     segmentTabText: {
       fontSize: 13,
       fontWeight: '700',
-      color: colors.textMuted,
+      color: tokens.muted,
     },
     segmentTabTextActive: {
-      color: colors.textStrong,
+      color: tokens.textStrong,
     },
     errorBox: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: colors.dangerSoft,
+      backgroundColor: tokens.dangerSoft,
       borderWidth: 1,
-      borderColor: colors.dangerBorder,
+      borderColor: tokens.dangerBorder,
       borderRadius: 12,
-      padding: 12,
-      marginBottom: 16,
+      padding: SPACE[3],
+      marginBottom: SPACE[4],
+    },
+    errorIcon: {
+      marginRight: SPACE[2],
     },
     errorText: {
-      color: colors.dangerText,
+      color: tokens.dangerText,
       fontSize: 13,
+      lineHeight: 18,
       flex: 1,
     },
     fieldGroup: {
-      marginBottom: 14,
+      marginBottom: SPACE[4],
     },
     fieldLabel: {
       fontSize: 11,
+      lineHeight: 16,
       fontWeight: '700',
-      color: colors.textSecondary,
-      letterSpacing: 0.8,
-      marginBottom: 6,
+      color: tokens.muted,
+      letterSpacing: 0.9,
+      marginBottom: SPACE[2],
       marginLeft: 2,
     },
     inputWrapper: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: colors.inset,
+      height: 54,
+      backgroundColor: tokens.inset,
       borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: 14,
-      paddingHorizontal: 14,
+      borderColor: tokens.border,
+      borderRadius: RADIUS.input,
+      paddingLeft: SPACE[4],
+      paddingRight: SPACE[4],
+      overflow: 'hidden',
+    },
+    inputWrapperWithAccessory: {
+      paddingRight: SPACE[2],
     },
     inputWrapperFocused: {
-      borderColor: colors.primaryLight,
-      backgroundColor: colors.surface,
+      borderColor: tokens.borderFocus,
+      backgroundColor: tokens.insetFocus,
     },
-    inputIcon: {
-      marginRight: 10,
+    inputIconWrap: {
+      width: 20,
+      height: 20,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: SPACE[3],
     },
     input: {
       flex: 1,
-      height: 50,
-      color: colors.textStrong,
+      height: '100%',
+      backgroundColor: 'transparent',
+      color: tokens.text,
       fontSize: 15,
+      paddingVertical: 0,
     },
     passwordToggle: {
-      padding: 10,
-      marginRight: -8,
+      width: 40,
+      height: 40,
+      minWidth: 40,
+      minHeight: 40,
+      borderRadius: 10,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginLeft: SPACE[1],
+    },
+    passwordToggleHover: {
+      backgroundColor: tokens.tabHoverBg,
+    },
+    passwordTogglePressed: {
+      opacity: 0.75,
     },
     loginButton: {
-      marginTop: 8,
-      borderRadius: 14,
+      marginTop: SPACE[2],
+      borderRadius: RADIUS.button,
       overflow: 'hidden',
-      shadowColor: colors.primary,
-      shadowOffset: { width: 0, height: 8 },
-      shadowOpacity: isLight ? 0.3 : 0.45,
-      shadowRadius: 16,
-      elevation: 8,
+      shadowColor: tokens.primary,
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: tokens.isLight ? 0.22 : 0.28,
+      shadowRadius: 14,
+      elevation: 6,
+    },
+    loginButtonDisabled: {
+      opacity: 0.6,
+    },
+    loginButtonPressed: {
+      transform: [{ scale: 0.99 }],
     },
     buttonGradient: {
-      height: 52,
+      height: 54,
+      paddingHorizontal: SPACE[5],
       justifyContent: 'center',
       alignItems: 'center',
+      borderRadius: RADIUS.button,
     },
     buttonInner: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 8,
+      justifyContent: 'center',
+      gap: SPACE[2],
     },
     buttonText: {
-      color: colors.onPrimary,
+      color: tokens.onPrimary,
       fontSize: 15,
       fontWeight: '700',
-      letterSpacing: 0.3,
-      marginRight: 6,
+      letterSpacing: 0.2,
+    },
+    buttonArrowHover: {
+      transform: [{ translateX: 3 }],
     },
     featurePillsRow: {
       flexDirection: 'row',
-      justifyContent: 'space-between',
-      marginTop: 18,
-      paddingTop: 16,
+      flexWrap: 'wrap',
+      justifyContent: 'center',
+      gap: SPACE[2],
+      marginTop: SPACE[6],
+      paddingTop: SPACE[5],
       borderTopWidth: 1,
-      borderTopColor: colors.hairline,
+      borderTopColor: tokens.hairline,
     },
     featurePill: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: colors.fill,
-      paddingHorizontal: 9,
-      paddingVertical: 6,
-      borderRadius: 8,
+      backgroundColor: tokens.chipBg,
+      borderWidth: 1,
+      borderColor: tokens.chipBorder,
+      paddingHorizontal: SPACE[3],
+      paddingVertical: SPACE[2],
+      borderRadius: RADIUS.chip,
+      gap: 6,
     },
     featurePillText: {
-      color: colors.textSecondary,
-      fontSize: 11,
+      color: tokens.chipText,
+      fontSize: 11.5,
       fontWeight: '600',
-      marginLeft: 5,
     },
     trustRow: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
-      marginTop: 18,
+      marginTop: SPACE[5],
+      paddingHorizontal: SPACE[3],
     },
     trustText: {
-      color: colors.textMuted,
+      color: tokens.muted,
       fontSize: 11.5,
+      lineHeight: 16,
       fontWeight: '500',
       marginLeft: 6,
+      textAlign: 'center',
+      flexShrink: 1,
     },
   });
 };

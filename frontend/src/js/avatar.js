@@ -19,54 +19,56 @@ function buildVisemeTimeline(text, rate = 1.0) {
     const clean = String(text || '').trim();
     if (!clean) return { frames: [], totalMs: 0 };
 
-    const speed = Math.max(0.75, Math.min(1.25, rate || 1.0));
+    const speed = Math.max(0.65, Math.min(1.5, rate || 1.0));
     const charScale = 1 / speed;
     const frames = [];
     let cursorMs = 0;
 
     for (let i = 0; i < clean.length; i += 1) {
         const ch = clean[i].toLowerCase();
-        let durationMs = 60 * charScale;
-        let open = 0.34;
-        let round = 0.25;
+        const prev = i > 0 ? clean[i - 1].toLowerCase() : ' ';
+        let durationMs = 74 * charScale;
+        let open = 0.28;
+        let round = 0.24;
         let closed = false;
 
         if (ch === 'a') {
-            durationMs = 94 * charScale;
-            open = 0.94;
+            durationMs = 102 * charScale;
+            open = 0.88;
             round = 0.14;
         } else if (ch === 'o' || ch === 'u') {
-            durationMs = 90 * charScale;
-            open = 0.74;
-            round = 0.88;
+            durationMs = 98 * charScale;
+            open = 0.68;
+            round = 0.86;
         } else if (ch === 'e' || ch === 'i') {
-            durationMs = 80 * charScale;
-            open = 0.6;
+            durationMs = 90 * charScale;
+            open = 0.56;
             round = 0.08;
         } else if (ch === 'b' || ch === 'p' || ch === 'm') {
-            durationMs = 56 * charScale;
-            open = 0.04;
+            durationMs = 68 * charScale;
+            open = 0.03;
             round = 0.2;
             closed = true;
         } else if (ch === ' ') {
-            durationMs = 48 * charScale;
-            open = 0.1;
+            durationMs = 62 * charScale;
+            open = 0.06;
             round = 0.2;
             closed = true;
         } else if (ch === ',' || ch === ';' || ch === ':') {
-            durationMs = 175 * charScale;
+            durationMs = 210 * charScale;
             open = 0.0;
             round = 0.2;
             closed = true;
         } else if (ch === '.' || ch === '?' || ch === '!') {
-            durationMs = 300 * charScale;
+            durationMs = 340 * charScale;
             open = 0.0;
             round = 0.2;
             closed = true;
         } else if (/[a-z0-9]/.test(ch)) {
-            durationMs = 56 * charScale;
-            open = 0.38;
-            round = 0.28;
+            const isSecondConsonant = !'aeiou'.includes(prev) && /[a-z0-9]/.test(prev);
+            durationMs = (isSecondConsonant ? 54 : 68) * charScale;
+            open = isSecondConsonant ? 0.2 : 0.3;
+            round = 0.26;
         } else {
             continue;
         }
@@ -111,6 +113,8 @@ export default class TalkingAvatar {
         this.userTalking = false;
         this.analyser = null;
         this.simulated = false;
+        this.routedAt = null;
+        this.heard = false;
 
         this.utteranceText = '';
         this.timeline = { frames: [], totalMs: 0 };
@@ -155,9 +159,61 @@ export default class TalkingAvatar {
         this.resize();
         // Eyelids take the colour of the skin just under the eye (above it there may be brows or a frame).
         this.lidShade = this.sampleColor(rig.eyes[0][0], rig.eyes[0][1] + rig.eyeH * 1.3, 0.005);
+        this.buildWarpCache();
         this.ready = true;
         this.loop = this.loop.bind(this);
         this.frame = requestAnimationFrame(this.loop);
+    }
+
+    buildWarpCache() {
+        try {
+            const { image, rig } = this;
+            const W = image.naturalWidth;
+            const H = image.naturalHeight;
+            const mouthSrcX = rig.mouth[0] * W;
+            const mouthSrcY = rig.mouth[1] * H;
+            const jawLenSrc = (rig.chin - rig.mouth[1]) * H;
+            const halfMouthSrcW = (rig.mouthW * W) / 2;
+            const srcLeft = mouthSrcX - halfMouthSrcW * 1.65;
+            const srcTop = mouthSrcY - jawLenSrc * 0.14;
+            const srcW = halfMouthSrcW * 3.3;
+            const srcH = jawLenSrc * 1.28;
+            // Higher resolution patch: sharper, so it matches the surrounding photo.
+            const PW = 280;
+            const PH = 200;
+
+            const sc = document.createElement('canvas');
+            sc.width = PW;
+            sc.height = PH;
+            const sctx = sc.getContext('2d', { willReadFrequently: true });
+            sctx.drawImage(image, srcLeft, srcTop, srcW, srcH, 0, 0, PW, PH);
+            const srcPixels = sctx.getImageData(0, 0, PW, PH).data;
+
+            const oc = document.createElement('canvas');
+            oc.width = PW;
+            oc.height = PH;
+            const octx = oc.getContext('2d');
+            const outImg = octx.createImageData(PW, PH);
+
+            this.warpCache = {
+                PW,
+                PH,
+                srcLeft,
+                srcTop,
+                srcW,
+                srcH,
+                srcPixels,
+                oc,
+                octx,
+                outImg,
+                mouthPatchY: (0.14 / 1.28) * PH,
+                chinPatchY: (1.14 / 1.28) * PH,
+                lipsBaseRx: (1.0 / 3.3) * PW,
+                smileLift: (rig.smileLift ?? 0.014) * PH,
+            };
+        } catch (e) {
+            this.warpCache = null;
+        }
     }
 
     resize() {
@@ -224,6 +280,16 @@ export default class TalkingAvatar {
     simulate(on) {
         this.simulated = on;
         if (!on) this.boundaryOffsetMs = null;
+        // A clip routed to the analyser: watch that it really carries sound (see updateMouth).
+        this.routedAt = on ? null : performance.now();
+        this.heard = false;
+    }
+
+    /** A clip ended: the mouth rests until the next one (also between streamed sentences). */
+    voiceEnded() {
+        this.simulated = false;
+        this.routedAt = null;
+        this.boundaryOffsetMs = null;
     }
 
     setMood(mood) {
@@ -274,6 +340,9 @@ export default class TalkingAvatar {
         let target = 0;
         let roundTarget = this.round;
         const viseme = this.mood === 'speaking' ? this.currentViseme(now) : null;
+        if (viseme?.closed && !this.blinkStartedAt && Math.random() < 0.02) {
+            this.nextBlinkAt = now;
+        }
 
         if (this.mood === 'speaking' && this.analyser && !this.simulated) {
             this.analyser.getByteTimeDomainData(this.levels);
@@ -283,13 +352,17 @@ export default class TalkingAvatar {
                 sum += v * v;
             }
             const rms = Math.sqrt(sum / this.levels.length);
-            const rmsTarget = Math.min(1, Math.max(0, (rms - 0.015) * 5.2));
+            const rmsTarget = Math.min(1, Math.max(0, (rms - 0.015) * 5.5));
+            if (rms > 0.01) this.heard = true;
+            // The clip plays but the analyser hears nothing (the audio context was suspended, as on many
+            // phones, or the sound went another way): move the lips on a speech rhythm instead of freezing.
+            if (!this.heard && this.routedAt !== null && now - this.routedAt > 800) this.simulated = true;
 
             // Hybrid RMS + text viseme: closes on bilabials (m/b/p) and pauses even when voiced.
             if (viseme) {
                 target = viseme.closed
                     ? rmsTarget * 0.22
-                    : Math.min(1, rmsTarget * 0.65 + viseme.open * 0.35);
+                    : Math.min(1, rmsTarget * 0.68 + viseme.open * 0.32);
             } else {
                 target = rmsTarget;
             }
@@ -322,9 +395,10 @@ export default class TalkingAvatar {
         }
 
         // Jaws open fast and close cleanly on consonants/pauses for crisp articulation.
-        const speed = target > this.open ? 0.68 : 0.42;
-        this.open += (target - this.open) * Math.min(1, speed * (dt / FRAME_MS));
-        this.round += (roundTarget - this.round) * 0.28;
+        const capped = Math.min(target, 0.72);
+        const speed = capped > this.open ? 0.5 : 0.3;
+        this.open += (capped - this.open) * Math.min(1, speed * (dt / FRAME_MS));
+        this.round += (roundTarget - this.round) * 0.2;
     }
 
     updateBlink(now) {
@@ -356,21 +430,23 @@ export default class TalkingAvatar {
     headPose(now) {
         if (this.reducedMotion) return { tilt: 0, dx: 0, dy: 0, zoom: 1 };
         const t = (now - this.startedAt) / 1000;
-        const breathe = Math.sin(t * 1.6) * 0.004;
-        let tilt = Math.sin(t * 0.45) * 0.6;
-        let dx = Math.sin(t * 0.3) * 0.003;
+        const breathe = Math.sin(t * 1.1) * 0.003;
+        let tilt = 0;
+        let dx = 0;
         let dy = breathe;
         let zoom = 1;
 
-        if (this.mood === 'speaking') {
-            tilt += Math.sin(t * 1.9) * 1.0 + this.open * 0.55;
-            dy += this.open * 0.0035;
-        } else if (this.mood === 'listening') {
-            zoom = 1.02; // leaning in
-            if (this.userTalking) dy += Math.max(0, Math.sin(t * 3.1)) ** 3 * 0.012; // small nods
+        if (this.mood === 'listening') {
+            zoom = 1.015; // leaning in
+            if (this.userTalking) dy += Math.max(0, Math.sin(t * 2.4)) ** 4 * 0.004; // calm nods
         } else if (this.mood === 'thinking') {
-            tilt += 4;
-            dx += 0.006;
+            tilt = 2;
+            dx = 0.003;
+        } else if (this.mood === 'speaking') {
+            tilt = Math.sin(t * 0.9) * 0.9 + Math.sin(t * 2.3) * 0.4;
+            dx = Math.sin(t * 0.7) * 0.003;
+            dy += this.open * 0.004;
+            zoom = 1 + this.open * 0.006;
         }
 
         return { tilt, dx, dy, zoom };
@@ -415,40 +491,120 @@ export default class TalkingAvatar {
      */
     drawMouth(px, py) {
         if (this.open < 0.02) return;
-        const { ctx, rig, image, crop, scale } = this;
+        const { ctx, rig, image, crop, scale, warpCache } = this;
+
+        if (warpCache) {
+            const { PW, PH, srcLeft, srcTop, srcW, srcH, srcPixels, oc, octx, outImg, mouthPatchY, chinPatchY, lipsBaseRx, smileLift } = warpCache;
+            const out = outImg.data;
+            const cx = PW * 0.5;
+            const maxDropPx = this.open * (chinPatchY - mouthPatchY) * 0.17;
+            const lipsRx = lipsBaseRx * (0.86 - this.round * 0.16);
+            const blendRx = PW * 0.44;
+            const vSpan = PH - mouthPatchY - 2;
+
+            for (let y = 0; y < PH; y += 1) {
+                const rowBase = y * PW * 4;
+
+                for (let x = 0; x < PW; x += 1) {
+                    const di = rowBase + x * 4;
+                    const dxAbs = Math.abs(x - cx);
+                    const lipT = Math.min(1, dxAbs / Math.max(1, lipsRx));
+                    const seamY = mouthPatchY - smileLift * (lipT * lipT);
+
+                    // Unchanged area: transparent, so the sharp original photo shows through.
+                    if (dxAbs >= blendRx || y <= seamY) {
+                        out[di + 3] = 0;
+                        continue;
+                    }
+
+                    const ny = Math.min(1, (y - seamY) / Math.max(1, vSpan));
+                    const wy = Math.pow(1 - ny, 1.45);
+                    const wx = 0.5 * (1 + Math.cos((Math.PI * dxAbs) / blendRx));
+                    const d = maxDropPx * wx * wy;
+                    const inLips = dxAbs < lipsRx;
+                    const gapH = inLips ? maxDropPx * (1 - lipT * lipT) : 0;
+                    const sy = y - d;
+
+                    if (inLips && sy < seamY && gapH >= 0.7) {
+                        // Inside of the mouth (dark + teeth)
+                        const gapT = Math.min(1, Math.max(0, (y - seamY) / gapH));
+                        let mr = 34 + gapT * 36;
+                        let mg = 12 + gapT * 14;
+                        let mb = 14 + gapT * 15;
+
+                        if (this.open > 0.24 && dxAbs < lipsRx * 0.62 && gapT > 0.1 && gapT < 0.44) {
+                            const shade = Math.min(1, (gapT - 0.1) / 0.12);
+                            const tx = 1 - Math.pow(dxAbs / (lipsRx * 0.62), 2);
+                            const teethAlpha = 0.7 * shade * tx;
+                            mr = mr * (1 - teethAlpha) + 226 * teethAlpha;
+                            mg = mg * (1 - teethAlpha) + 218 * teethAlpha;
+                            mb = mb * (1 - teethAlpha) + 208 * teethAlpha;
+                        }
+
+                        const edgeDist = Math.min(y - seamY, seamY + gapH - y);
+                        const edgeBlend = Math.min(1, Math.max(0, edgeDist / 1.2));
+                        const sY = Math.min(PH - 1, Math.max(0, Math.round(seamY)));
+                        const si = (sY * PW + x) * 4;
+                        out[di] = srcPixels[si] * (1 - edgeBlend) + mr * edgeBlend;
+                        out[di + 1] = srcPixels[si + 1] * (1 - edgeBlend) + mg * edgeBlend;
+                        out[di + 2] = srcPixels[si + 2] * (1 - edgeBlend) + mb * edgeBlend;
+                        out[di + 3] = 255;
+                    } else {
+                        // Skin/chin shifts smoothly. No clamp to seamY, so no flat band.
+                        const clampedSy = Math.max(0, Math.min(PH - 1, sy));
+                        const y0 = Math.floor(clampedSy);
+                        const y1 = Math.min(PH - 1, y0 + 1);
+                        const f = clampedSy - y0;
+                        const i0 = (y0 * PW + x) * 4;
+                        const i1 = (y1 * PW + x) * 4;
+                        out[di] = srcPixels[i0] + (srcPixels[i1] - srcPixels[i0]) * f;
+                        out[di + 1] = srcPixels[i0 + 1] + (srcPixels[i1 + 1] - srcPixels[i0 + 1]) * f;
+                        out[di + 2] = srcPixels[i0 + 2] + (srcPixels[i1 + 2] - srcPixels[i0 + 2]) * f;
+                        // Feather: the smaller the shift, the more transparent, blending into the original photo.
+                        out[di + 3] = Math.min(1, d * 1.5) * 255;
+                    }
+                }
+            }
+
+            octx.putImageData(outImg, 0, 0);
+            ctx.drawImage(oc, 0, 0, PW, PH, (srcLeft - crop.x) * scale, (srcTop - crop.y) * scale, srcW * scale, srcH * scale);
+            return;
+        }
+
         const W = image.naturalWidth;
         const H = image.naturalHeight;
-
         const mouthX = px(rig.mouth[0]);
         const mouthY = py(rig.mouth[1]);
         const jawLength = (rig.chin - rig.mouth[1]) * H * scale;
-        const drop = this.open * jawLength * 0.21;
+        const drop = this.open * jawLength * 0.14;
         const halfWidth = (rig.mouthW * W * scale) / 2;
-        const lipsHalf = halfWidth * (0.82 - this.round * 0.22);
+        const lipsHalf = halfWidth * (0.86 - this.round * 0.18);
 
-        // Inside of the mouth + subtle upper-lip shadow.
         ctx.save();
         ctx.beginPath();
-        ctx.ellipse(mouthX, mouthY + drop * 0.48, lipsHalf, drop * 0.64 + 0.6, 0, 0, Math.PI * 2);
+        ctx.moveTo(mouthX - lipsHalf, mouthY);
+        ctx.quadraticCurveTo(mouthX, mouthY + drop * 0.05, mouthX + lipsHalf, mouthY);
+        ctx.quadraticCurveTo(mouthX, mouthY + drop * 1.15, mouthX - lipsHalf, mouthY);
+        ctx.closePath();
         ctx.clip();
-        const inside = ctx.createLinearGradient(0, mouthY - 2, 0, mouthY + drop * 1.1);
-        inside.addColorStop(0, '#1c090b');
-        inside.addColorStop(0.35, '#2d1013');
+        const inside = ctx.createLinearGradient(0, mouthY, 0, mouthY + drop);
+        inside.addColorStop(0, '#180709');
+        inside.addColorStop(0.45, '#2d1013');
         inside.addColorStop(1, '#4a1c20');
         ctx.fillStyle = inside;
-        ctx.fillRect(mouthX - lipsHalf, mouthY - drop, lipsHalf * 2, drop * 3);
-        if (this.open > 0.26) {
-            // Upper teeth, softly shaded at the top edge.
-            ctx.fillStyle = 'rgba(236, 230, 222, 0.86)';
-            ctx.fillRect(mouthX - lipsHalf * 0.6, mouthY - 0.5, lipsHalf * 1.2, Math.max(1.5, drop * 0.24));
+        ctx.fillRect(mouthX - lipsHalf, mouthY, lipsHalf * 2, drop * 1.2 + 2);
+        if (this.open > 0.28) {
+            ctx.fillStyle = 'rgba(226, 218, 208, 0.72)';
+            ctx.beginPath();
+            ctx.ellipse(mouthX, mouthY + drop * 0.2, lipsHalf * 0.56, Math.max(1.2, drop * 0.16), 0, 0, Math.PI * 2);
+            ctx.fill();
         }
         ctx.restore();
 
-        // Lower face (lower lip down to chin), shifted down with curved elliptical feathering.
         if (!this.jawLayer) this.jawLayer = document.createElement('canvas');
         const layer = this.jawLayer;
-        const regionW = halfWidth * 2 * 2.05;
-        const regionH = jawLength * 1.32;
+        const regionW = halfWidth * 2 * 1.85;
+        const regionH = jawLength * 1.25;
         layer.width = Math.max(1, Math.round(regionW));
         layer.height = Math.max(1, Math.round(regionH));
         const lctx = layer.getContext('2d');
@@ -457,29 +613,21 @@ export default class TalkingAvatar {
         const srcY = rig.mouth[1] * H;
         lctx.drawImage(image, srcX, srcY, regionW / scale, regionH / scale, 0, 0, layer.width, layer.height);
 
-        // Curved mask: keeps mouth corners anchored while softly blending jaw & cheeks.
         lctx.globalCompositeOperation = 'destination-in';
         const radial = lctx.createRadialGradient(
             layer.width / 2,
-            layer.height * 0.32,
-            layer.width * 0.14,
+            layer.height * 0.28,
+            layer.width * 0.16,
             layer.width / 2,
-            layer.height * 0.42,
-            Math.max(layer.width, layer.height) * 0.56,
+            layer.height * 0.4,
+            Math.max(layer.width, layer.height) * 0.54,
         );
         radial.addColorStop(0, 'rgba(0,0,0,1)');
-        radial.addColorStop(0.58, 'rgba(0,0,0,0.95)');
-        radial.addColorStop(0.84, 'rgba(0,0,0,0.35)');
+        radial.addColorStop(0.7, 'rgba(0,0,0,1)');
+        radial.addColorStop(0.88, 'rgba(0,0,0,0.35)');
         radial.addColorStop(1, 'rgba(0,0,0,0)');
         lctx.fillStyle = radial;
         lctx.fillRect(0, 0, layer.width, layer.height);
-
-        // Soft top-edge feather near the corners so a smile never splits harshly.
-        const topEdge = lctx.createLinearGradient(0, 0, 0, layer.height * 0.14);
-        topEdge.addColorStop(0, 'rgba(0,0,0,0.65)');
-        topEdge.addColorStop(1, 'rgba(0,0,0,1)');
-        lctx.fillStyle = topEdge;
-        lctx.fillRect(0, 0, layer.width, layer.height * 0.14);
         lctx.globalCompositeOperation = 'source-over';
 
         ctx.drawImage(layer, mouthX - regionW / 2, mouthY + drop);

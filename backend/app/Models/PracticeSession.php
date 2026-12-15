@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\PublicUrl;
 use Database\Factories\PracticeSessionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -125,7 +126,7 @@ class PracticeSession extends Model
     {
         $signed = URL::temporarySignedRoute('exam.shared', now()->addDays($days), ['practiceSession' => $this], absolute: false);
 
-        return rtrim((string) (config('exam.public_url') ?: url('/')), '/').$signed;
+        return PublicUrl::base().$signed;
     }
 
     /**
@@ -154,12 +155,12 @@ class PracticeSession extends Model
     }
 
     /**
-     * Delete the session, its messages and any recorded answer audio.
+     * However a session is deleted (report, history, API, prune), its recorded answers go with it.
+     * Messages go through the database cascade; an account deletion is handled in User::booted().
      */
-    public function deleteWithRecordings(): void
+    protected static function booted(): void
     {
-        Storage::disk('local')->deleteDirectory($this->recordingsDirectory());
-        $this->delete();
+        static::deleted(fn (PracticeSession $session) => Storage::disk('local')->deleteDirectory($session->recordingsDirectory()));
     }
 
     /**
@@ -200,13 +201,5 @@ class PracticeSession extends Model
         $notes = $this->feedback_notes ?? [];
 
         return $notes['guest_institution'] ?? null;
-    }
-
-    /**
-     * Get unique cryptographic certificate serial number for this session.
-     */
-    public function getCertificateSerial(): string
-    {
-        return 'VOIC-CERT-'.strtoupper(substr(md5($this->id.$this->created_at), 0, 10));
     }
 }

@@ -8,7 +8,7 @@ use App\Models\StudySurvey;
 
 /**
  * User trial ("uji coba pengguna"): participants practise with a code such as P01, every finished
- * exam is logged anonymously, and after the third exam they answer a short questionnaire.
+ * call (or exam, through the API) is logged anonymously, and after the third they answer a short questionnaire.
  */
 class UserStudy
 {
@@ -21,11 +21,11 @@ class UserStudy
      * @var array<string, array{id: string, en: string}>
      */
     public const QUESTIONS = [
-        'confidence' => ['id' => 'Saya merasa lebih percaya diri menghadapi ujian lisan setelah latihan ini.', 'en' => 'I feel more confident about oral exams after practising.'],
-        'coherent' => ['id' => 'Pertanyaan dan tanggapan penguji AI nyambung dengan jawaban saya.', 'en' => "The AI examiner's questions and replies matched my answers."],
-        'realistic' => ['id' => 'Latihannya terasa seperti menghadapi penguji sungguhan.', 'en' => 'It felt like facing a real examiner.'],
-        'feedback' => ['id' => 'Rapor dan saran perbaikannya jelas dan berguna.', 'en' => 'The report and suggestions were clear and useful.'],
-        'speed' => ['id' => 'Penguji AI menjawab cukup cepat, tidak membuat saya menunggu lama.', 'en' => 'The AI examiner answered quickly enough.'],
+        'confidence' => ['id' => 'Saya merasa lebih percaya diri ngomong di wawancara, sidang, atau pitching setelah latihan ini.', 'en' => 'I feel more confident talking in an interview, a defense or a pitch after practising.'],
+        'coherent' => ['id' => 'Tanggapan lawan bicara nyambung dengan omongan saya.', 'en' => 'The replies matched what I said.'],
+        'realistic' => ['id' => 'Rasanya seperti ngobrol dengan HR, dosen, atau investor sungguhan.', 'en' => 'It felt like talking with a real recruiter, examiner or investor.'],
+        'feedback' => ['id' => 'Catatan setelah telepon jelas dan berguna.', 'en' => 'The notes after the call were clear and useful.'],
+        'speed' => ['id' => 'Lawan bicara menjawab cukup cepat, tidak membuat saya menunggu lama.', 'en' => 'The replies came quickly enough.'],
         'recommend' => ['id' => 'Saya akan memakai VOIC lagi atau merekomendasikannya ke teman.', 'en' => 'I would use VOIC again or recommend it to a friend.'],
     ];
 
@@ -45,18 +45,23 @@ class UserStudy
     }
 
     /**
-     * Log a finished exam of a participant. Idempotent per session (a re-finalized report updates the row).
+     * Log a finished exam or call of a participant. Idempotent per session (a re-finalized report updates the row).
+     * A call has no score: only its talking measures are kept.
      *
      * @param  array<string, mixed>  $report
      */
     public function record(PracticeSession $session, array $report): ?StudyAttempt
     {
         $code = self::codeOf($session);
-        if ($code === null || ($report['stats']['answers'] ?? 0) === 0) {
+        $stats = $report['stats'] ?? [];
+        if (($report['type'] ?? null) === 'coach') {
+            $stats += ['answers' => $stats['turns'] ?? 0, 'eye_contact' => null];
+            $report += ['overall_band' => null, 'criteria' => null];
+        }
+        if ($code === null || ($stats['answers'] ?? 0) === 0) {
             return null;
         }
 
-        $stats = $report['stats'];
         $minutes = ($stats['speaking_seconds'] ?? 0) / 60;
 
         return StudyAttempt::updateOrCreate(['practice_session_id' => $session->id], [
@@ -64,7 +69,7 @@ class UserStudy
             'mode' => $report['mode'],
             'language' => $report['language'],
             'overall_band' => $report['overall_band'],
-            'criteria' => array_map(fn ($criterion) => $criterion['band'], $report['criteria']),
+            'criteria' => $report['criteria'] === null ? null : array_map(fn ($criterion) => $criterion['band'], $report['criteria']),
             'answers' => $stats['answers'],
             'speaking_seconds' => (int) round($stats['speaking_seconds'] ?? 0),
             'fillers_per_minute' => $minutes >= 0.5 ? round(($stats['filler_count'] ?? 0) / $minutes, 2) : null,

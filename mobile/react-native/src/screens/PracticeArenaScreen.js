@@ -30,7 +30,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../constants/theme';
 import { apiService } from '../services/apiService';
 import ConfirmModal from '../components/ConfirmModal';
-import TalkingExaminerAvatar from '../components/TalkingExaminerAvatar';
+import AiExaminerTile from '../components/AiExaminerTile';
 import { showAlert } from '../utils/dialog';
 
 export default function PracticeArenaScreen({ sessionData, onFinishSession, onBack }) {
@@ -47,7 +47,15 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
   const isCoach = sessionType === 'coach' || initialPayload?.session_type === 'coach';
 
   const [secondsElapsed, setSecondsElapsed] = useState(0);
+  // A call lasts at most limit_seconds (10 minutes, set by the server). The server's remaining_seconds
+  // is the truth; it is re-read from every reply and counted down locally in between.
+  const limitSeconds = isCoach ? initialPayload?.limit_seconds ?? null : null;
+  const [remainingMark, setRemainingMark] = useState({
+    remaining: initialPayload?.remaining_seconds ?? limitSeconds,
+    at: 0,
+  });
   const [isTtsSpeaking, setIsTtsSpeaking] = useState(false);
+  const [speechSync, setSpeechSync] = useState(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isFinishing, setIsFinishing] = useState(false);
   const [currentAiDialogue, setCurrentAiDialogue] = useState(initialGreeting);
@@ -65,6 +73,8 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
 
   const answerStartRef = useRef(Date.now());
   const recordStartedAtRef = useRef(0);
+  const speechTokenRef = useRef(0);
+  const speechRateScaleRef = useRef(1);
   const [isMuted, setIsMuted] = useState(false);
   const [cameraOn, setCameraOn] = useState(true);
   const [showCaptions, setShowCaptions] = useState(true);
@@ -80,7 +90,7 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
   // Native Audio Recorder & Player (expo-audio)
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recorderState = useAudioRecorderState(audioRecorder);
-  const audioPlayer = useAudioPlayer(null, { updateInterval: 80 });
+  const audioPlayer = useAudioPlayer(null, { updateInterval: 50, crossOrigin: 'anonymous' });
   const playerStatus = useAudioPlayerStatus(audioPlayer);
 
   const isRecording = Boolean(recorderState?.isRecording);
@@ -132,6 +142,14 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
     }
   }, [playerStatus?.didJustFinish]);
 
+  useEffect(() => {
+    if (playerStatus?.error && currentAudioUrl && currentAiDialogue && !isMuted) {
+      const text = currentAiDialogue;
+      setCurrentAudioUrl(null);
+      playExaminerVoice(text, null);
+    }
+  }, [playerStatus?.error]);
+
   const speakingBorderColor = speakingBorderAnim.interpolate({
     inputRange: [0, 1],
     outputRange: ['rgba(59, 130, 246, 0.45)', 'rgba(56, 189, 248, 1)'],
@@ -147,36 +165,89 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
     return 'Dosen Penguji';
   };
 
-  const promptSuggestions =
-    roleType === 'hrd'
-      ? [
-          'Saya berpengalaman membangun fitur end-to-end dan terbiasa berkolaborasi lintas tim.',
-          'Saat menghadapi tenggat ketat, saya membagi prioritas masalah lalu menyelesaikannya bertahap.',
-          'Kekuatan utama saya adalah komunikasi yang jelas dan cepat beradaptasi dengan target baru.',
-        ]
-      : roleType === 'investor'
-        ? [
-            'Kami menyelesaikan masalah pencatatan UMKM yang masih manual dengan sistem kasir otomatis.',
-            'Saat ini kami memiliki 350 pengguna aktif dengan pertumbuhan transaksi 25% per bulan.',
-            'Model bisnis kami berbasis langganan bulanan dengan margin kotor 72% dan retensi tinggi.',
-          ]
-        : [
-            'Penelitian saya berfokus pada integrasi AI untuk melatih komunikasi mahasiswa secara objektif.',
-            'Metodologi yang saya gunakan divalidasi dengan pengujian empiris dan metrik terukur.',
-            'Kontribusi utama penelitian ini adalah meningkatkan akurasi evaluasi dibanding metode konvensional.',
-          ];
-
   const stopAllAiAudio = () => {
+    speechTokenRef.current += 1;
     Speech.stop();
     setIsTtsSpeaking(false);
+    setSpeechSync(null);
     try {
       audioPlayer.pause();
     } catch (e) {}
   };
 
+  const splitSpokenSentences = (raw) => {
+    const clean = String(raw || '').trim();
+    if (!clean) return [];
+    const parts = clean.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
+    return parts.length ? parts : [clean];
+  };
+
+  const speakOneSentence = (sentence, opts, token) =>
+    new Promise((resolve) => {
+      if (token !== speechTokenRef.current) {
+        resolve(false);
+        return;
+      }
+
+      let startedAt = 0;
+      let finished = false;
+      const done = (ok) => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(guard);
+        if (ok && startedAt > 0 && sentence.length >= 12) {
+          const actualMs = Date.now() - startedAt;
+          const expectedMs = sentence.length * (78 / Math.max(0.75, Math.min(1.25, opts.rate || 0.96)));
+          if (actualMs > 400 && expectedMs > 400) {
+            const observedScale = Math.max(0.65, Math.min(1.55, expectedMs / actualMs));
+            speechRateScaleRef.current = speechRateScaleRef.current * 0.4 + observedScale * 0.6;
+          }
+        }
+        resolve(ok && token === speechTokenRef.current);
+      };
+
+      const guard = setTimeout(() => done(true), Math.max(3500, sentence.length * 110));
+
+      Speech.speak(sentence, {
+        language: opts.language,
+        ...(opts.voice ? { voice: opts.voice } : {}),
+        rate: opts.rate,
+        pitch: opts.pitch,
+        onStart: () => {
+          if (token !== speechTokenRef.current) return;
+          startedAt = Date.now();
+          setIsTtsSpeaking(true);
+          setSpeechSync({
+            text: sentence,
+            startedAt,
+            charIndex: 0,
+            charAt: startedAt,
+            rate: opts.rate * speechRateScaleRef.current,
+          });
+        },
+        onBoundary: (ev) => {
+          if (token !== speechTokenRef.current) return;
+          if (typeof ev?.charIndex === 'number') {
+            const now = Date.now();
+            setSpeechSync((prev) => ({
+              text: sentence,
+              startedAt: prev?.startedAt || startedAt || now,
+              charIndex: ev.charIndex,
+              charAt: now,
+              rate: opts.rate * speechRateScaleRef.current,
+            }));
+          }
+        },
+        onDone: () => done(true),
+        onStopped: () => done(false),
+        onError: () => done(false),
+      });
+    });
+
   const playExaminerVoice = async (text, audioUrl) => {
     if (isMuted) return;
     stopAllAiAudio();
+    const myToken = speechTokenRef.current;
 
     try {
       await setAudioModeAsync({
@@ -184,6 +255,8 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
         playsInSilentMode: true,
       });
     } catch (e) {}
+
+    if (myToken !== speechTokenRef.current) return;
 
     if (audioUrl) {
       try {
@@ -218,20 +291,32 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
       chosenVoiceId = preferred?.identifier;
     } catch (e) {}
 
-    setIsTtsSpeaking(true);
-    Speech.speak(text, {
+    if (myToken !== speechTokenRef.current) return;
+
+    const sentences = splitSpokenSentences(text);
+    const speakOpts = {
       language: isEn ? 'en-US' : 'id-ID',
-      ...(chosenVoiceId ? { voice: chosenVoiceId } : {}),
+      voice: chosenVoiceId,
       rate: fallbackPersona.rate,
       pitch: fallbackPersona.pitch,
-      onStart: () => setIsTtsSpeaking(true),
-      onDone: () => {
+    };
+
+    for (let i = 0; i < sentences.length; i += 1) {
+      if (myToken !== speechTokenRef.current) break;
+      const ok = await speakOneSentence(sentences[i], speakOpts, myToken);
+      if (!ok || myToken !== speechTokenRef.current) break;
+      if (i < sentences.length - 1) {
         setIsTtsSpeaking(false);
-        answerStartRef.current = Date.now();
-      },
-      onStopped: () => setIsTtsSpeaking(false),
-      onError: () => setIsTtsSpeaking(false),
-    });
+        setSpeechSync(null);
+        await new Promise((r) => setTimeout(r, 120));
+      }
+    }
+
+    if (myToken === speechTokenRef.current) {
+      setIsTtsSpeaking(false);
+      setSpeechSync(null);
+      answerStartRef.current = Date.now();
+    }
   };
 
   useEffect(() => {
@@ -255,7 +340,22 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
     return `${m}:${s}`;
   };
 
+  const remainingSeconds =
+    limitSeconds === null || remainingMark.remaining === null || remainingMark.remaining === undefined
+      ? null
+      : Math.max(0, remainingMark.remaining - (secondsElapsed - remainingMark.at));
+
+  // Time is up: the call ends by itself, also in the middle of a recording.
+  useEffect(() => {
+    if (remainingSeconds === 0 && !isFinishing) {
+      finishSession();
+    }
+  }, [remainingSeconds, isFinishing]);
+
   const applyExaminerResponse = (res, userTextShown) => {
+    if (isCoach && typeof res.remaining_seconds === 'number') {
+      setRemainingMark({ remaining: res.remaining_seconds, at: secondsElapsed });
+    }
     if (userTextShown) {
       setLastUserTranscript(userTextShown);
       setMessages((prev) => [...prev, { id: `u-${Date.now()}`, sender: 'user', text: userTextShown }]);
@@ -276,7 +376,10 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
     playExaminerVoice(reply, nextAudioUrl);
 
     if (res.completed) {
-      finishSession();
+      // The server closed the call (time up, or the caller said goodbye): let the goodbye be heard before the notes
+      // open, since finishing stops the voice. About 70 ms per character of speech.
+      const goodbyeMs = Math.min(12000, Math.max(2500, String(reply || '').length * 70));
+      setTimeout(() => finishSession(), goodbyeMs);
     }
   };
 
@@ -289,7 +392,7 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
       if (!permission.granted) {
         showAlert(
           'Izin Mikrofon Diperlukan',
-          'Aktifkan izin mikrofon agar Anda dapat menjawab langsung dengan suara, atau gunakan tombol Ketik.'
+          'Aktifkan izin mikrofon biar kamu bisa langsung ngomong, atau pakai tombol Ketik.'
         );
         return;
       }
@@ -305,7 +408,7 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
     } catch (err) {
       showAlert(
         'Mikrofon Tidak Tersedia',
-        'Gagal memulai perekaman suara. Anda tetap dapat menjawab menggunakan tombol Ketik.'
+        'Rekaman suara belum bisa jalan. Kamu tetap bisa jawab pakai tombol Ketik.'
       );
     }
   };
@@ -375,10 +478,9 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
     setIsAnswerModalOpen(false);
     setSpeechInput('');
     setIsProcessing(true);
-    const answerSeconds = Math.max(1, Math.round((Date.now() - answerStartRef.current) / 1000));
-
     try {
-      const res = await apiService.answerExam(sessionId, trimmed, answerSeconds, secondsElapsed);
+      // Typed, so no speaking time: the talking pace in the notes counts spoken answers only.
+      const res = await apiService.answerExam(sessionId, trimmed, 0, secondsElapsed);
       setIsProcessing(false);
 
       if (!res.success) {
@@ -405,11 +507,11 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
         onFinishSession(res.evaluation);
       } else {
         setIsFinishing(false);
-        showAlert('Gagal Membuat Rapor', res.message || 'Coba lagi beberapa saat.');
+        showAlert('Catatannya belum jadi', res.message || 'Coba lagi beberapa saat.');
       }
     } catch (err) {
       setIsFinishing(false);
-      showAlert('Gagal Membuat Rapor', err?.message || 'Periksa koneksi ke server Laravel.');
+      showAlert('Catatannya belum jadi', err?.message || 'Periksa koneksi ke server Laravel.');
     }
   };
 
@@ -454,7 +556,9 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
 
         <View style={styles.timerBadge}>
           <Animated.View style={[styles.timerDot, { transform: [{ scale: pulseAnim }] }]} />
-          <Text style={styles.timerText}>{formatTimer(secondsElapsed)}</Text>
+          <Text style={[styles.timerText, remainingSeconds !== null && remainingSeconds <= 60 && { color: colors.warning }]}>
+            {remainingSeconds !== null ? `Sisa ${formatTimer(remainingSeconds)}` : formatTimer(secondsElapsed)}
+          </Text>
         </View>
       </View>
 
@@ -493,95 +597,23 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
       {/* 3. ZOOM 2-WAY SPLIT VIDEO STAGE (Top: Examiner AI, Bottom: YOU!) */}
       <View style={styles.zoomGrid}>
         {/* TOP TILE: AI Examiner Video */}
-        <Animated.View
-          style={[
-            styles.zoomTile,
-            isAiSpeaking && { borderColor: speakingBorderColor, borderWidth: 2 },
-          ]}
-        >
-          <TalkingExaminerAvatar
-            roleType={roleType}
-            isSpeaking={isAiSpeaking}
-            isThinking={isProcessing}
-            isListening={isRecording}
-            dialogue={currentAiDialogue}
-            audioUrl={currentAudioUrl}
-            audioCurrentTime={playerStatus?.currentTime || 0}
-            speakingRate={speakingRate}
-          />
-
-          <LinearGradient
-            colors={['rgba(7,11,20,0.45)', 'transparent', 'rgba(7,11,20,0.88)']}
-            locations={[0, 0.45, 1]}
-            style={StyleSheet.absoluteFillObject}
-            pointerEvents="none"
-          />
-
-          {/* Top Left: Examiner Status + Replay Button */}
-          <View style={styles.tileTopRow}>
-            <View style={styles.statusChip}>
-              <Animated.View
-                style={[
-                  styles.statusDot,
-                  {
-                    backgroundColor: isAiSpeaking
-                      ? colors.accentCyan
-                      : isProcessing
-                        ? '#FBBF24'
-                        : '#34D399',
-                    transform: [{ scale: pulseAnim }],
-                  },
-                ]}
-              />
-              <Text style={styles.statusChipText}>
-                {isAiSpeaking
-                  ? 'Berbicara...'
-                  : isProcessing
-                    ? 'Memproses suara...'
-                    : 'Mendengarkan'}
-              </Text>
-            </View>
-
-            <TouchableOpacity
-              onPress={() => playExaminerVoice(currentAiDialogue, currentAudioUrl)}
-              style={styles.replayMiniBtn}
-              activeOpacity={0.8}
-            >
-              <Feather name="volume-2" size={12} color="#FFFFFF" />
-              <Text style={styles.replayMiniText}>Ulangi</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Compact Live Subtitle Overlay at bottom of AI tile (Zoom CC style) */}
-          {showCaptions && (
-            <View style={styles.captionOverlayWrap}>
-              {isProcessing ? (
-                <View style={styles.captionPill}>
-                  <ActivityIndicator size="small" color={colors.accentCyan} />
-                  <Text style={styles.captionText}>Menyiapkan tanggapan penguji...</Text>
-                </View>
-              ) : currentAiDialogue ? (
-                <View style={styles.captionPill}>
-                  <Text style={styles.captionText} numberOfLines={3}>
-                    {currentAiDialogue}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-          )}
-
-          {/* Zoom Nameplate: Bottom Left */}
-          <View style={styles.zoomNameplate}>
-            {isAiSpeaking ? (
-              <Feather name="mic" size={11} color={colors.accentCyan} />
-            ) : (
-              <Feather name="user-check" size={11} color="#94A3B8" />
-            )}
-            <Text style={styles.zoomNameText}>
-              {role?.name || 'Penguji AI'} · {getExaminerSubtitle()}
-            </Text>
-          </View>
-        </Animated.View>
+        <AiExaminerTile
+          roleType={roleType}
+          roleName={role?.name}
+          isSpeaking={isAiSpeaking}
+          isThinking={isProcessing}
+          isListening={isRecording}
+          dialogue={currentAiDialogue}
+          audioUrl={currentAudioUrl}
+          audioPlayer={audioPlayer}
+          audioPlaying={Boolean(playerStatus?.playing)}
+          audioCurrentTime={playerStatus?.currentTime || 0}
+          audioDuration={playerStatus?.duration || 0}
+          speechSync={speechSync}
+          speakingRate={speakingRate}
+          showCaptions={showCaptions}
+          onReplay={() => playExaminerVoice(currentAiDialogue, currentAudioUrl)}
+        />
 
         {/* Optional Floating Part 2 Cue Card Pill (between tiles when active) */}
         {cueCard && showCueCard && (
@@ -617,7 +649,7 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
               <View style={styles.selfAvatarFallback}>
                 <Feather name="user" size={32} color="#94A3B8" />
               </View>
-              <Text style={styles.cameraOffLabel}>Kamera Anda Dimatikan</Text>
+              <Text style={styles.cameraOffLabel}>Kameramu mati</Text>
               <TouchableOpacity
                 onPress={() => setCameraOn(true)}
                 style={styles.enableCamBtn}
@@ -695,7 +727,7 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
             <View style={styles.captionOverlayWrap}>
               <View style={[styles.captionPill, { backgroundColor: 'rgba(15, 23, 42, 0.82)' }]}>
                 <Text style={styles.userCaptionText} numberOfLines={2}>
-                  Anda: "{lastUserTranscript}"
+                  Kamu: "{lastUserTranscript}"
                 </Text>
               </View>
             </View>
@@ -708,7 +740,7 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
               size={11}
               color={isRecording ? '#34D399' : '#94A3B8'}
             />
-            <Text style={styles.zoomNameText}>Anda (Peserta)</Text>
+            <Text style={styles.zoomNameText}>Kamu</Text>
           </View>
         </View>
       </View>
@@ -850,7 +882,7 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
             <View style={styles.modalHeaderRow}>
               <View style={styles.modalTitleGroup}>
                 <Feather name="edit-3" size={18} color={colors.accentCyan} />
-                <Text style={styles.modalTitle}>Ketik Jawaban (Alternatif)</Text>
+                <Text style={styles.modalTitle}>Ketik aja</Text>
               </View>
               <TouchableOpacity onPress={() => setIsAnswerModalOpen(false)}>
                 <Feather name="x" size={20} color={colors.textSecondary} />
@@ -858,7 +890,7 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
             </View>
 
             <View style={styles.pinnedQuestionBox}>
-              <Text style={styles.pinnedQuestionLabel}>PERTANYAAN PENGUJI:</Text>
+              <Text style={styles.pinnedQuestionLabel}>TERAKHIR DIA BILANG:</Text>
               <Text style={styles.pinnedQuestionText} numberOfLines={3}>
                 {currentAiDialogue}
               </Text>
@@ -873,26 +905,6 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
               onChangeText={setSpeechInput}
               autoFocus
             />
-
-            <Text style={styles.suggestionHeading}>Contoh awalan jawaban (ketuk untuk isi cepat):</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={styles.suggestionScroll}
-            >
-              {promptSuggestions.map((sugg, idx) => (
-                <TouchableOpacity
-                  key={idx}
-                  onPress={() => setSpeechInput(sugg)}
-                  style={styles.suggestionChip}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.suggestionChipText} numberOfLines={2}>
-                    {sugg}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
 
             <View style={styles.modalButtonRow}>
               <TouchableOpacity
@@ -943,7 +955,7 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
                   ]}
                 >
                   <Text style={styles.transcriptSender}>
-                    {msg.sender === 'user' ? 'Anda' : role?.name || 'Penguji AI'}
+                    {msg.sender === 'user' ? 'Kamu' : role?.name || 'Teman ngobrol'}
                   </Text>
                   <Text style={styles.transcriptText}>{msg.text}</Text>
                 </View>

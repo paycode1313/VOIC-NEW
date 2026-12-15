@@ -1,14 +1,10 @@
-@php
-    $bandColor = fn (?float $band) => $band === null ? 'text-slate-400' : ($band >= 7 ? 'text-emerald-600' : ($band >= 5.5 ? 'text-amber-600' : 'text-rose-600'));
-@endphp
-
 <x-exam-layout :title="$classroom->name" :back="route('classrooms.index')" back-label="Kelas">
     <div class="mx-auto max-w-6xl px-4 pb-24 pt-8 sm:px-6 sm:pt-12">
         <div class="grid gap-6 lg:grid-cols-[1fr_auto] lg:items-start">
             <div>
                 <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Kelas</p>
                 <h1 class="mt-1 text-3xl font-extrabold sm:text-4xl">{{ $classroom->name }}</h1>
-                <p class="mt-2 max-w-2xl text-slate-600">Rapor setiap mahasiswa yang bergabung muncul di sini. Kamu hanya bisa melihat; rekaman suara dan penghapusan data tetap milik mahasiswa.</p>
+                <p class="mt-2 max-w-2xl text-slate-600">Telepon latihan setiap mahasiswa yang bergabung muncul di sini, dengan catatan setelah tiap telepon. Kamu hanya bisa melihat; rekaman suara dan penghapusan data tetap milik mahasiswa.</p>
             </div>
 
             {{-- Join code, link and QR to show on a slide or share in the class group --}}
@@ -28,8 +24,8 @@
             @foreach ([
                 ['Mahasiswa', $overview['members'], null],
                 ['Aktif 7 hari terakhir', $overview['active_week'], null],
-                ['Rata-rata band terakhir', $overview['average'] !== null ? number_format($overview['average'], 1) : '–', null],
-                ['Membaik di sesi terakhir', $overview['improving'], 'dari '.$members->filter(fn ($row) => $row['delta'] !== null)->count().' yang sudah 2+ sesi'],
+                ['Telepon selesai', $overview['sessions'], null],
+                ['Menit ngobrol', $overview['minutes'], null],
             ] as [$label, $value, $hint])
                 <div class="rounded-3xl border border-black/5 bg-white p-5">
                     <p class="text-sm font-semibold text-slate-500">{{ $label }}</p>
@@ -51,11 +47,11 @@
                         <thead class="bg-slate-50 text-xs uppercase tracking-wider text-slate-500">
                             <tr>
                                 <th class="px-5 py-3 font-semibold">Mahasiswa</th>
-                                <th class="px-3 py-3 font-semibold">Sesi</th>
-                                <th class="px-3 py-3 font-semibold">Band terakhir</th>
-                                <th class="px-3 py-3 font-semibold">Perubahan</th>
-                                <th class="px-3 py-3 font-semibold">Perlu dilatih</th>
-                                <th class="px-3 py-3 font-semibold">Latihan terakhir</th>
+                                <th class="px-3 py-3 font-semibold">Telepon</th>
+                                <th class="px-3 py-3 font-semibold">Menit</th>
+                                <th class="px-3 py-3 font-semibold">Kata diucapkan</th>
+                                <th class="px-3 py-3 font-semibold">Fokus berikutnya</th>
+                                <th class="px-3 py-3 font-semibold">Terakhir nelpon</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
@@ -66,22 +62,14 @@
                                         <p class="text-xs text-slate-500">{{ $row['student']->email }}</p>
                                     </td>
                                     <td class="px-3 py-3 font-mono">{{ $row['sessions'] }}</td>
-                                    <td class="px-3 py-3 font-display text-lg font-extrabold {{ $bandColor($row['latest']) }}">{{ $row['latest'] !== null ? number_format($row['latest'], 1) : '–' }}</td>
-                                    <td class="px-3 py-3">
-                                        @if ($row['delta'] === null)
-                                            <span class="text-slate-400">–</span>
-                                        @else
-                                            <span @class(['rounded-full px-2.5 py-0.5 text-xs font-bold', 'bg-emerald-100 text-emerald-800' => $row['delta'] > 0, 'bg-amber-100 text-amber-800' => $row['delta'] < 0, 'bg-slate-100 text-slate-600' => $row['delta'] == 0])>
-                                                {{ $row['delta'] > 0 ? '▲ +' : ($row['delta'] < 0 ? '▼ ' : '') }}{{ number_format($row['delta'], 1) }}
-                                            </span>
-                                        @endif
-                                    </td>
-                                    <td class="px-3 py-3 text-slate-600">{{ $row['weakest'] ? ($labels[$row['weakest']] ?? $row['weakest']) : '–' }}</td>
+                                    <td class="px-3 py-3 font-mono">{{ $row['minutes'] }}</td>
+                                    <td class="px-3 py-3 font-mono">{{ number_format($row['words'], 0, ',', '.') }}</td>
+                                    <td class="max-w-[16rem] px-3 py-3 text-slate-600"><span class="line-clamp-2">{{ $row['focus'] ?? '–' }}</span></td>
                                     <td class="px-3 py-3 text-slate-600">
                                         @if ($row['last_at'])
                                             <a href="{{ $row['last_url'] }}" class="hover:text-indigo-600 hover:underline">{{ $row['last_at']->locale('id')->diffForHumans() }}</a>
                                         @else
-                                            <span class="text-slate-400">Belum latihan</span>
+                                            <span class="text-slate-400">Belum nelpon</span>
                                         @endif
                                     </td>
                                 </tr>
@@ -92,7 +80,7 @@
             @endif
         </section>
 
-        <form method="POST" action="{{ route('classrooms.destroy', $classroom) }}" class="mt-10 text-center" onsubmit="return confirm('Hapus kelas ini? Mahasiswa keluar dari kelas, rapor mereka tetap tersimpan di akun masing-masing.')">
+        <form method="POST" action="{{ route('classrooms.destroy', $classroom) }}" class="mt-10 text-center" onsubmit="return confirm('Hapus kelas ini? Mahasiswa keluar dari kelas, catatan telepon mereka tetap tersimpan di akun masing-masing.')">
             @csrf
             @method('DELETE')
             <button type="submit" class="text-xs font-semibold text-rose-600 hover:underline">Hapus kelas</button>

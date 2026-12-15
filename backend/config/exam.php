@@ -20,16 +20,29 @@ return [
     'prep_seconds' => 60,
 
     /*
-    | Coaching sessions: a free, friendly 10-minute conversation where the coach
-    | teaches how to answer (wording, structure, delivery) instead of testing.
+    | The call (a coaching session): a free conversation with the examiner in its role, at most this many
+    | minutes per call. The room shows the time left and hangs up by itself at 0:00 (the examiner starts
+    | saying goodbye 90 seconds before), and the server closes the call on the first turn after it.
     */
     'coach_minutes' => (int) env('VOIC_COACH_MINUTES', 10),
+
+    /*
+    | Call minutes per person per day (per account, or per IP address for guests; 0 = no limit). The booth
+    | laptop itself is not limited. When less than a full call is left, the next call is that much shorter.
+    */
+    'daily_call_minutes' => (int) env('VOIC_DAILY_CALL_MINUTES', 30),
 
     /*
     | Public base URL for QR codes (LAN IP or tunnel), because "localhost" cannot be
     | opened from a visitor's phone. Example: http://192.168.1.50:8000
     */
     'public_url' => env('VOIC_PUBLIC_URL'),
+
+    /*
+    | Log of the Cloudflare quick tunnel that jalankan_voic.bat starts in online mode: without
+    | VOIC_PUBLIC_URL, the QR codes use the https://....trycloudflare.com address found in it.
+    */
+    'tunnel_log' => env('VOIC_TUNNEL_LOG', storage_path('logs/tunnel.log')),
 
     /*
     | Guest sessions and recorded answers are deleted after this many days (voic:prune).
@@ -90,6 +103,17 @@ return [
     ],
 
     /*
+    | VoiceStudio voice profile ids per examiner (services.voicestudio); `php artisan voic:voicestudio` lists
+    | them. Make them in the VoiceStudio app (Voice cloning, or Voice design: male, middle-aged, low pitch
+    | for the thesis examiner; male, young for the investor; female, young for HR). Speaks before ElevenLabs.
+    */
+    'voicestudio_voices' => [
+        'hrd' => env('VOIC_VOICESTUDIO_HRD'),
+        'dosen_penguji' => env('VOIC_VOICESTUDIO_DOSEN'),
+        'investor' => env('VOIC_VOICESTUDIO_INVESTOR'),
+    ],
+
+    /*
     | Teacher model for `php artisan voic:teacher-generate` (distillation data), and the
     | local model that plays the candidate in those simulated sessions.
     */
@@ -106,10 +130,10 @@ return [
             'accent' => 'amber',
             'title' => ['id' => 'Wawancara Kerja', 'en' => 'Job Interview'],
             'tagline' => [
-                'id' => 'Latihan interview dengan HR recruiter: dari perkenalan sampai pertanyaan situasional.',
-                'en' => 'Practise with an HR recruiter, from introductions to situational questions.',
+                'id' => 'Video call santai sama HR recruiter: ngobrolin karier, pengalaman, dan posisi incaranmu sambil latihan ngomong.',
+                'en' => 'A relaxed video call with an HR recruiter: chat about your career, experience and dream role while you practise speaking.',
             ],
-            'examiner' => ['name' => 'VOIC-INTERVIEW', 'title' => ['id' => 'Interview dengan HRD', 'en' => 'Interview with HR'], 'avatar' => 'images/avatars/hrd-portrait.webp',
+            'examiner' => ['name' => 'HR Recruiter', 'role' => ['id' => 'HR Recruiter', 'en' => 'HR Recruiter'], 'title' => ['id' => 'Ngobrol dengan HR', 'en' => 'Chat with HR'], 'avatar' => 'images/avatars/hrd-portrait.webp',
                 // Personality on the cards, matching how this examiner talks (ExaminerService::SPEAKING_STYLE).
                 'catchphrase' => ['id' => 'Wah, seru banget! Ceritain dong.', 'en' => 'Oh wow, I love that. Tell me more!'],
                 'traits' => ['id' => ['Ceria', 'Ekspresif', 'Hangat'], 'en' => ['Bubbly', 'Expressive', 'Warm']],
@@ -132,10 +156,10 @@ return [
             ],
             'context_label' => ['id' => 'Ringkasan CV / pengalaman (opsional)', 'en' => 'CV summary / experience (optional)'],
             'coach' => [
-                'title' => ['id' => 'Coach Wawancara', 'en' => 'Interview Coach'],
+                'title' => ['id' => 'Ngobrol dengan HR', 'en' => 'Chat with HR'],
                 'opening' => [
-                    'id' => 'Halo, aku VOIC Interview! Sepuluh menit ke depan kita ngobrol santai ya, ini bukan tes kok. Aku bantu kamu latihan cara ngomong dan milih kata yang pas waktu wawancara. Cerita dulu dong, kamu lagi siap-siap wawancara buat posisi apa, dan bagian mana yang paling bikin deg-degan?',
-                    'en' => "Hi, I'm VOIC Interview! For the next ten minutes we'll just chat, this isn't a test. I'll help you practise how to speak and which words to use in interviews. Tell me first, what role are you preparing for, and which part makes you most nervous?",
+                    'id' => 'Halo, aku HR yang bakal ngobrol sama kamu hari ini, santai aja ya. So, kamu lagi ngincer posisi apa nih, dan kenapa?',
+                    'en' => "Hi, I'm the HR recruiter you'll be chatting with today, just relax. So, what kind of role are you going for, and why?",
                 ],
                 'skills' => [
                     'id' => 'memperkenalkan diri dengan menarik, menjawab dengan pola STAR (situasi, tugas, aksi, hasil), memilih kata yang profesional tapi tetap natural, mengurangi kata pengisi seperti eh dan ehm, serta menjawab pertanyaan sulit seperti kelemahan, alasan resign, dan gaji',
@@ -245,10 +269,10 @@ return [
             'accent' => 'indigo',
             'title' => ['id' => 'Sidang Skripsi', 'en' => 'Thesis Defense'],
             'tagline' => [
-                'id' => 'Simulasi sidang dengan dosen penguji: presentasi inti lalu tanya jawab metodologi.',
-                'en' => 'Defend your thesis: core presentation, then methodology Q&A.',
+                'id' => 'Video call santai sama dosen penguji: ngobrolin penelitianmu sebelum sidang, sambil latihan jelasin dengan tenang.',
+                'en' => 'A relaxed video call with a thesis examiner: talk through your research before the defense while you practise explaining it calmly.',
             ],
-            'examiner' => ['name' => 'VOIC-SIDANG', 'title' => ['id' => 'Sidang dengan Dosen Penguji', 'en' => 'Thesis defense with an examiner'], 'avatar' => 'images/avatars/dosen-portrait.webp',
+            'examiner' => ['name' => 'Dosen Penguji', 'role' => ['id' => 'Dosen Penguji', 'en' => 'Thesis Examiner'], 'title' => ['id' => 'Ngobrol dengan Dosen Penguji', 'en' => 'Chat with a thesis examiner'], 'avatar' => 'images/avatars/dosen-portrait.webp',
                 'catchphrase' => ['id' => 'Datanya. Datanya dulu yang saya tanya.', 'en' => 'The data. Show me the data first.'],
                 'traits' => ['id' => ['Berwibawa', 'Tegas', 'Adil'], 'en' => ['Authoritative', 'Firm', 'Fair']],
                 // Face landmarks as fractions of the portrait, used by the live avatar (resources/js/avatar.js).
@@ -270,10 +294,10 @@ return [
             ],
             'context_label' => ['id' => 'Abstrak (opsional, membuat pertanyaan lebih spesifik)', 'en' => 'Abstract (optional, makes questions more specific)'],
             'coach' => [
-                'title' => ['id' => 'Dosen Pembimbing', 'en' => 'Thesis Mentor'],
+                'title' => ['id' => 'Ngobrol dengan Dosen Penguji', 'en' => 'Chat with a thesis examiner'],
                 'opening' => [
-                    'id' => 'Halo, aku VOIC Sidang. Sepuluh menit ini anggap aja kita lagi bimbingan, bukan ujian, jadi santai ya. Kita latihan cara kamu jelasin penelitianmu biar runtut dan meyakinkan. Coba ceritain dulu, penelitianmu tentang apa, terus pertanyaan penguji yang paling bikin kamu deg-degan yang kayak gimana?',
-                    'en' => 'Hello, I am VOIC Sidang. Think of these ten minutes as a supervision session before your defense, not an exam. We will practise explaining your research clearly and convincingly. First, what is your research about, and which examiner questions worry you most?',
+                    'id' => 'Halo, saya dosen penguji yang bakal ngobrol sama kamu, santai aja, ini bukan sidang. Penelitianmu basically tentang apa, dan kenapa pilih topik itu?',
+                    'en' => "Hi, I'm the thesis examiner you'll be chatting with, relax, this isn't the defense. So, what's your research about, and why that topic?",
                 ],
                 'skills' => [
                     'id' => 'menjelaskan latar belakang, rumusan masalah, dan metode secara runtut, memakai istilah ilmiah yang tepat tanpa bertele-tele, menjawab kritik penguji dengan tenang, serta mengakui keterbatasan penelitian dengan elegan',
@@ -368,10 +392,10 @@ return [
             'accent' => 'violet',
             'title' => ['id' => 'Pitching Startup', 'en' => 'Startup Pitch'],
             'tagline' => [
-                'id' => 'Pitch di depan investor: problem, solusi, lalu dibedah habis di sesi due diligence.',
-                'en' => 'Pitch to an investor: problem, solution, then a due-diligence grilling.',
+                'id' => 'Video call santai sama investor: ngobrolin startup-mu, masalah yang kamu selesaikan, dan cuannya, sambil latihan pitching.',
+                'en' => 'A relaxed video call with an investor: chat about your startup, the problem you solve and the money, while you practise your pitch.',
             ],
-            'examiner' => ['name' => 'VOIC-BISNIS', 'title' => ['id' => 'Pitching Bisnis dengan Investor', 'en' => 'Business pitch with an investor'], 'avatar' => 'images/avatars/investor-portrait.webp',
+            'examiner' => ['name' => 'Investor', 'role' => ['id' => 'Investor', 'en' => 'Investor'], 'title' => ['id' => 'Ngobrol dengan Investor', 'en' => 'Chat with an investor'], 'avatar' => 'images/avatars/investor-portrait.webp',
                 'catchphrase' => ['id' => 'Oke, oke. Tapi cuannya mana?', 'en' => 'Okay, okay. But where is the money?'],
                 'traits' => ['id' => ['Energik', 'Blak-blakan', 'Gercep'], 'en' => ['Energetic', 'Blunt', 'Fast']],
                 // Face landmarks as fractions of the portrait, used by the live avatar (resources/js/avatar.js).
@@ -393,10 +417,10 @@ return [
             ],
             'context_label' => ['id' => 'Ringkasan pitch deck (opsional)', 'en' => 'Pitch deck summary (optional)'],
             'coach' => [
-                'title' => ['id' => 'Mentor Startup', 'en' => 'Startup Mentor'],
+                'title' => ['id' => 'Ngobrol dengan Investor', 'en' => 'Chat with an investor'],
                 'opening' => [
-                    'id' => 'Halo, aku VOIC Bisnis. Sepuluh menit ini kita ngobrol santai aja, anggap mentoring sebelum demo day, bukan penilaian. Aku bantu kamu cerita soal startup-mu dengan cara yang bikin investor melek. Coba ceritain dulu startup-mu dalam satu-dua kalimat, terus bagian pitch mana yang paling susah buat kamu?',
-                    'en' => 'Hi, I am VOIC Bisnis. These ten minutes are a relaxed mentoring chat before demo day, not an evaluation. I will help you tell your startup story in a way investors care about. Describe your startup in one or two sentences, and tell me which part of the pitch is hardest for you.',
+                    'id' => 'Halo, saya investor yang bakal ngobrol sama kamu, anggap aja kita lagi ngopi, no pressure. Jadi, startup kamu ngapain sih, dan masalah apa yang mau kamu beresin?',
+                    'en' => "Hi, I'm the investor you'll be chatting with, think of it as a coffee, no pressure. So, what does your startup do, and what problem are you solving?",
                 ],
                 'skills' => [
                     'id' => 'membuka pitch dengan masalah yang kuat, menjelaskan solusi dengan bahasa sederhana, menyebut angka traksi dan unit economics, menjawab pertanyaan investor dengan lugas, serta menutup dengan permintaan pendanaan yang jelas',

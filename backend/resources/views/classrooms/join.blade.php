@@ -14,7 +14,7 @@
 
             @if ($alreadyMember)
                 <p class="mt-5 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800">Kamu sudah bergabung ke kelas ini.</p>
-                <a href="{{ route('exam.index') }}" class="mt-5 inline-flex rounded-full bg-slate-900 px-5 py-2.5 text-sm font-bold text-white">Mulai latihan</a>
+                <a href="{{ route('exam.index') }}" class="mt-5 inline-flex rounded-full bg-slate-900 px-5 py-2.5 text-sm font-bold text-white">Mulai nelpon</a>
             @else
                 <label for="code" class="mt-5 block text-xs font-bold uppercase tracking-wider text-slate-600">Kode kelas</label>
                 <input id="code" name="code" type="text" maxlength="20" required autocomplete="off" autocapitalize="characters"
@@ -24,7 +24,7 @@
 
                 <label class="mt-5 flex gap-3 rounded-2xl bg-slate-900/[0.04] p-4 text-sm text-slate-700">
                     <input type="checkbox" name="consent" value="1" required class="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" @checked(old('consent'))>
-                    <span>Saya setuju pembuat kelas bisa melihat <strong>rapor latihan</strong> saya: band score, transkrip, dan masukan. Rekaman suara tetap pribadi. Saya bisa keluar dari kelas kapan saja.</span>
+                    <span>Saya setuju pembuat kelas bisa melihat <strong>catatan telepon latihan</strong> saya: lama ngobrol, transkrip, dan masukan. Rekaman suara tetap pribadi. Saya bisa keluar dari kelas kapan saja.</span>
                 </label>
                 <x-input-error :messages="$errors->get('consent')" class="mt-1.5" />
 

@@ -49,7 +49,7 @@ export default function CameraPip({ cameraEnabled = true }) {
       <View style={styles.header}>
         <View style={styles.liveDotBadge}>
           <View style={[styles.dot, { backgroundColor: permission?.granted ? colors.success : colors.warning }]} />
-          <Text style={styles.headerText}>Anda</Text>
+          <Text style={styles.headerText}>Kamu</Text>
         </View>
         <TouchableOpacity
           onPress={() => setIsExpanded((prev) => !prev)}

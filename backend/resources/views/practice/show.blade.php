@@ -59,7 +59,7 @@
                     @if ($session->ai_conclusion)
                         <p class="mt-2 max-w-2xl text-slate-600">{{ $session->ai_conclusion }}</p>
                     @endif
-                    <p class="mt-3 text-sm text-slate-500">{{ $session->getParticipantName() }} · {{ $session->created_at?->translatedFormat('d M Y, H:i') }}</p>
+                    <p class="mt-3 text-sm text-slate-500">{{ $session->getParticipantName() }} · {{ $session->created_at?->locale('id')->translatedFormat('d M Y, H:i') }}</p>
                 </div>
             </div>
 

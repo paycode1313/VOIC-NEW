@@ -63,16 +63,13 @@ class UserStudyTest extends TestCase
         $this->assertNull(StudyAttempt::sole()->practice_session_id);
     }
 
-    public function test_invitation_link_remembers_the_code_and_opens_the_scored_exam(): void
+    public function test_invitation_link_remembers_the_code(): void
     {
-        $this->get(route('exam.setup', 'sidang'))->assertViewHas('sessionType', ExamFlowService::TYPE_COACH);
-
         $this->get(route('exam.index', ['kode' => 'p07']))->assertOk();
         $this->assertSame('P07', session('study_code'));
 
-        $this->get(route('exam.setup', 'sidang'))->assertViewHas('sessionType', ExamFlowService::TYPE_EXAM)->assertSee('value="P07"', false);
-        // Coaching stays reachable on purpose.
-        $this->get(route('exam.setup', ['sidang', 'type' => 'coach']))->assertViewHas('sessionType', ExamFlowService::TYPE_COACH);
+        // Participants get the same call as everyone (the web app has no mock exam any more), with their code filled in.
+        $this->get(route('exam.setup', 'sidang'))->assertSee('value="P07"', false)->assertSee('name="session_type" value="coach"', false);
     }
 
     public function test_study_links_list_one_invitation_per_code_with_progress(): void
@@ -143,6 +140,67 @@ class UserStudyTest extends TestCase
         $dir = 'storage/framework/testing/study_'.uniqid();
         $this->artisan('voic:study-report', ['--output' => $dir])
             ->expectsOutputToContain('Skor rata-rata belum naik')
+            ->doesntExpectOutputToContain('Kalimat untuk pitch deck')
+            ->assertSuccessful();
+        File::deleteDirectory(base_path($dir));
+    }
+
+    /**
+     * One call (the only thing the web app offers now) as a guest with a participant code.
+     */
+    private function phoneCall(string $code, string $answer): PracticeSession
+    {
+        $this->post(route('exam.start', 'wawancara'), [
+            'topic' => 'Data Analyst', 'language' => 'id', 'session_type' => 'coach', 'consent' => '1', 'study_code' => $code,
+        ])->assertRedirect();
+        $session = PracticeSession::latest('id')->firstOrFail();
+        foreach ([0, 1] as $i) {
+            $this->postJson(route('exam.answer', $session), ['answer' => $answer, 'duration_seconds' => 30, 'timestamp_seconds' => 30 + $i * 40])->assertOk();
+        }
+        $this->postJson(route('exam.finish', $session), ['duration_seconds' => 120])->assertOk();
+
+        return $session->refresh();
+    }
+
+    public function test_calls_count_in_the_trial_and_the_report_compares_fillers(): void
+    {
+        // Before: participants typed their code, called three times, and nothing was logged (only scored exams were).
+        $this->phoneCall('P05', 'Eh, jadi, anu, saya, eh, pernah bikin, ehm, laporan, eh, penjualan gitu.');
+        $this->phoneCall('P05', 'Eh, saya, anu, bikin dashboard, eh, penjualan buat tim.');
+        $third = $this->phoneCall('P05', 'Waktu magang saya bikin dashboard penjualan mingguan buat tim marketing di Looker Studio.');
+
+        $attempts = StudyAttempt::orderBy('id')->get();
+        $this->assertCount(3, $attempts);
+        $this->assertNull($attempts->first()->overall_band);
+        $this->assertNull($attempts->first()->criteria);
+        $this->assertSame(2, $attempts->first()->answers);
+        $this->assertGreaterThan($attempts->last()->fillers_per_minute, $attempts->first()->fillers_per_minute);
+
+        // The questionnaire comes on the call notes, in call words.
+        $this->get(route('exam.result', $third))->assertOk()->assertSee('Langkah terakhir: 6 pertanyaan singkat')->assertSee('Catatan setelah telepon jelas dan berguna.');
+        $answers = array_fill_keys(array_keys(UserStudy::QUESTIONS), 5);
+        $this->post(route('exam.survey', $third), ['answers' => $answers])->assertRedirect(route('exam.result', $third));
+        $this->get(route('exam.result', $third))->assertSee('Jawabanmu sudah tersimpan');
+
+        $dir = 'storage/framework/testing/study_'.uniqid();
+        $this->artisan('voic:study-report', ['--output' => $dir])
+            ->expectsOutputToContain('Kata pengisi per menit turun pada')
+            ->expectsOutputToContain('Dari 1 peserta yang menelpon 3 kali, kata pengisi ("eh", "anu") turun dari 10,0 ke 0,0 per menit (-100%), dan turun pada 1 dari 1 peserta. 100% peserta setuju mereka lebih percaya diri setelah latihan.')
+            ->doesntExpectOutputToContain('Skor keseluruhan')
+            ->assertSuccessful();
+        $this->assertStringContainsString('telepon ke-1 vs ke-3', File::get(base_path($dir.'/grafik.html')));
+        File::deleteDirectory(base_path($dir));
+    }
+
+    public function test_the_call_report_never_claims_fewer_fillers_the_data_does_not_show(): void
+    {
+        $this->phoneCall('P06', 'Waktu magang saya bikin dashboard penjualan mingguan buat tim marketing di Looker Studio.');
+        $this->phoneCall('P06', 'Waktu magang saya bikin dashboard penjualan mingguan buat tim marketing di Looker Studio.');
+        $this->phoneCall('P06', 'Eh, jadi, anu, saya, eh, pernah bikin, ehm, laporan, eh, penjualan gitu.');
+
+        $dir = 'storage/framework/testing/study_'.uniqid();
+        $this->artisan('voic:study-report', ['--output' => $dir])
+            ->expectsOutputToContain('Kata pengisi per menit belum turun')
             ->doesntExpectOutputToContain('Kalimat untuk pitch deck')
             ->assertSuccessful();
         File::deleteDirectory(base_path($dir));

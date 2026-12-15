@@ -65,17 +65,58 @@ class ClassroomTest extends TestCase
         $classroom = Classroom::create(['owner_id' => $mentor->id, 'name' => 'Kelas A', 'join_code' => Classroom::newJoinCode()]);
         $classroom->members()->attach($student->id);
 
+        // A mock exam from before the web app became a call still shows its band on the student's page.
         $band = number_format((float) $session->feedback_notes['exam_report']['overall_band'], 1);
-        $this->actingAs($mentor)->get(route('classrooms.show', $classroom))->assertOk()->assertSee('Rina Mahasiswa')->assertSee($band);
-        $this->get(route('classrooms.member', [$classroom, $student]))->assertOk()->assertSee('Perkembangan band')->assertSee(route('exam.result', $session), false);
+        $this->actingAs($mentor)->get(route('classrooms.show', $classroom))->assertOk()->assertSee('Rina Mahasiswa');
+        $this->get(route('classrooms.member', [$classroom, $student]))->assertOk()->assertSee('Perkembangan band (ujian lama)')->assertSee($band)->assertSee(route('exam.result', $session), false);
 
-        $this->actingAs($student)->get(route('exam.result', $session))->assertOk()->assertSee('Hapus data saya');
+        $this->actingAs($student)->get(route('exam.result', $session))->assertOk()->assertSee('Hapus data saya')->assertSee('Salin link rapor');
 
         // The mentor reads the report, but cannot delete it.
         $this->actingAs($mentor);
-        $this->get(route('exam.result', $session))->assertOk()->assertDontSee('Hapus data saya');
+        $this->get(route('exam.result', $session))->assertOk()->assertDontSee('Hapus data saya')
+            // Only the student decides to share the report outside VOIC.
+            ->assertDontSee('Salin link rapor')->assertDontSee('hasil\/'.$session->id, false);
         $this->delete(route('exam.destroy', $session))->assertForbidden();
         $this->assertNotNull($session->fresh());
+    }
+
+    public function test_mentor_follows_a_students_calls_and_the_notes_after_them(): void
+    {
+        Http::fake(['*' => Http::response([], 503)]);
+        $mentor = User::factory()->create();
+        $student = User::factory()->create(['name' => 'Rina Mahasiswa']);
+        $classroom = Classroom::create(['owner_id' => $mentor->id, 'name' => 'Kelas A', 'join_code' => Classroom::newJoinCode()]);
+        $classroom->members()->attach($student->id);
+
+        // Before any call.
+        $this->actingAs($mentor)->get(route('classrooms.member', [$classroom, $student]))->assertOk()->assertSee('Belum ada telepon');
+        $this->get(route('classrooms.show', $classroom))->assertOk()->assertSee('Belum nelpon');
+
+        // The student makes a call on the website, the way every web session is now.
+        $this->actingAs($student)->post(route('exam.start', 'wawancara'), ['session_type' => 'coach', 'language' => 'id', 'consent' => '1'])->assertRedirect();
+        $session = PracticeSession::latest('id')->firstOrFail();
+        foreach (['Aku baru lulus statistik dan lagi cari kerja jadi data analyst di startup.', 'Waktu magang aku bikin dashboard penjualan pakai Looker Studio buat tim sales.'] as $answer) {
+            $this->postJson(route('exam.answer', $session), ['answer' => $answer, 'duration_seconds' => 12, 'timestamp_seconds' => 30])->assertOk();
+        }
+        $this->postJson(route('exam.finish', $session), ['duration_seconds' => 185])->assertOk();
+        $session->refresh()->forceFill(['duration_seconds' => 185])->save();
+        $notes = $session->feedback_notes['coach_report'];
+        $this->assertNotEmpty($notes['practice']);
+
+        // The class table counts calls and minutes and shows what to practise next, without band scores.
+        $this->actingAs($mentor)->get(route('classrooms.show', $classroom))->assertOk()
+            ->assertSee('Telepon selesai')->assertSee('Menit ngobrol')
+            ->assertSee(e($notes['practice'][0]), false)
+            ->assertDontSee('Rata-rata band');
+        // The student's page shows the notes of the latest call and the call itself.
+        $this->get(route('classrooms.member', [$classroom, $student]))->assertOk()
+            ->assertSee('1 telepon selesai · 3 menit ngobrol')
+            ->assertSee('Catatan telepon terakhir')
+            ->assertSee('Yang perlu dilatih')
+            ->assertSee(route('exam.result', $session), false)
+            ->assertSee('3 mnt')
+            ->assertDontSee('Perkembangan band');
     }
 
     public function test_reports_stay_private_without_membership_and_after_leaving(): void

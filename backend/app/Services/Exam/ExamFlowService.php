@@ -24,6 +24,20 @@ class ExamFlowService
 
     public const TYPE_EXAM = 'exam';
 
+    /** How often the examiner hands over a sentence to say before the same question moves on anyway. */
+    public const HELP_LIMIT = 2;
+
+    /** The candidate asking for words: "bingung mau ngomong apa", "inggrisnya apa ya", "how do I say ...". */
+    public const HELP_PATTERN = '/(?<![\p{L}])(bingung( (mau|harus|gimana))? (ngomong|bilang|jawab|cerita|mulai|jelasin|ngejelasin)|(nggak|ngga|gak|ga|tidak|enggak) (tau|tahu) (mau|harus|cara|gimana) (ngomong|bilang|jawab|cerita|mulai|jelasin|ngejelasin)|apa( ya)?,? (bahasa )?inggris(nya)?|(bahasa )?inggris(nya)? (apa|gimana)|gimana (ngomong|bilang|nyebut)nya|(gimana|bagaimana) (ya )?cara (ngomong|bilang|jawab|cerita|jelasin|ngejelasin|nyampein|menjelaskan)|(bantu|bantuin|tolong bantu) (aku|saya|dong|ya)|kasih (aku |saya )?contoh|contoh jawabannya|how (do|can|should|would) i (say|answer|put)|how to say|what(\'s| is) the english|help me|i\'?m stuck|i don\'?t know (what|how) to (say|answer|start|put)|give me an example|what should i say)(?![\p{L}])/u';
+
+    /**
+     * Common Indonesian words: when they make up a good part of an answer in an English session, the candidate is
+     * saying it in Indonesian and gets the English version back.
+     *
+     * @var list<string>
+     */
+    public const INDONESIAN_WORDS = ['yang', 'dan', 'saya', 'aku', 'itu', 'ini', 'untuk', 'dengan', 'karena', 'karna', 'tidak', 'nggak', 'gak', 'kami', 'kita', 'di', 'ke', 'dari', 'sih', 'aja', 'juga', 'jadi', 'tapi', 'ada', 'bisa', 'mau', 'sudah', 'udah', 'belum', 'kalau', 'kalo', 'buat', 'sama', 'lagi', 'banget', 'gimana', 'apa', 'terus', 'dulu', 'pernah', 'kerja', 'soalnya', 'gitu', 'dia', 'mereka', 'punya', 'pakai', 'pake', 'harus', 'lebih', 'paling', 'sangat', 'menurut', 'tentang', 'cuma', 'hanya', 'atau', 'seperti', 'kayak', 'nih', 'dong', 'kok'];
+
     /** Free, time-boxed coaching conversation (no parts, no scripted questions). */
     public const TYPE_COACH = 'coach';
 
@@ -52,12 +66,13 @@ class ExamFlowService
         protected ExamBlueprint $blueprint,
         protected ExaminerService $examiner,
         protected SpeakingAnalyzer $analyzer,
+        protected ExaminerVoice $voice,
     ) {}
 
     /**
      * Where the time of the last examiner reply went (see ExaminerService::lastTimings()).
      *
-     * @return array<string, int>
+     * @return array<string, int|string>
      */
     public function lastTimings(): array
     {
@@ -92,33 +107,33 @@ class ExamFlowService
 
         $definition = $this->blueprint->mode($mode);
         $isEn = $language === 'en';
-        // Spoken form: "VOIC-INTERVIEW" is read aloud as "VOIC Interview".
-        $examinerName = ExaminerService::spokenName($definition['examiner']['name']);
-        // "Halo Rifai dari Universitas Brawijaya, aku ...": the call starts with the candidate's own name.
+        // "Halo Rifai dari Universitas Brawijaya, ...": the call starts with the candidate's own name.
         $candidate = $this->candidate($session);
         $who = $candidate ? ' '.$candidate['name'].($candidate['campus'] ? ($isEn ? ' from ' : ' dari ').$candidate['campus'] : '') : '';
-        $partCount = count($parts);
-        $minutes = max(3, $partCount * 4);
+        $minutes = max(3, count($parts) * 4);
 
-        // Spoken, in each examiner's own register (see ExaminerService::SPEAKING_STYLE).
+        // Spoken, in each examiner's own register (see ExaminerService::SPEAKING_STYLE). The examiner introduces
+        // itself by its role (the HR recruiter, the thesis examiner), never by the app's name: it is a conversation
+        // with that person, not with "VOIC".
         $greeting = $isEn
             ? match ($definition['role_type']) {
-                'hrd' => "Hi{$who}, I'm {$examinerName}, your HR interviewer today. We'll chat for about {$minutes} minutes in {$partCount} ".($partCount === 1 ? 'part' : 'parts').'. Just relax and answer as naturally as you can.',
-                'investor' => "Hi{$who}, I'm {$examinerName}, the investor hearing your pitch today. We have about {$minutes} minutes in {$partCount} ".($partCount === 1 ? 'part' : 'parts').'. Relax, just tell me about your startup.',
-                default => "Welcome{$who}, I'm {$examinerName}, your thesis examiner today. This mock defense has {$partCount} ".($partCount === 1 ? 'part' : 'parts')." and takes about {$minutes} minutes. Take your time and answer in your own words.",
+                'hrd' => "Hi{$who}, I'm the HR recruiter you'll be talking to today. We've got about {$minutes} minutes, so let's just chat, no need to be formal.",
+                'investor' => "Hey{$who}, I'm the investor hearing your pitch today. We've got about {$minutes} minutes, think of it as a coffee chat.",
+                default => "Welcome{$who}, I'm your thesis examiner today. We've got about {$minutes} minutes. Relax, just talk me through it in your own words.",
             }
         : match ($definition['role_type']) {
-            'hrd' => "Halo{$who}, aku {$examinerName}, HRD yang bakal ngobrol sama kamu hari ini. Sekitar {$minutes} menit, {$partCount} bagian, santai aja ya, anggap lagi ngobrol biasa.",
-            'investor' => "Halo{$who}, saya {$examinerName}, investor yang bakal dengerin pitch kamu hari ini. Kita punya {$minutes} menit, {$partCount} bagian, anggap aja lagi ngopi bareng.",
-            default => "Halo{$who}, selamat datang. Saya {$examinerName}, dosen penguji kamu hari ini. Sidang simulasinya ada {$partCount} bagian, kira-kira {$minutes} menit. Tenang aja, jawab pakai bahasamu sendiri.",
+            'hrd' => "Halo{$who}, aku HR yang bakal ngobrol sama kamu hari ini. Kita punya sekitar {$minutes} menit, santai aja ya, anggap lagi ngobrol biasa.",
+            'investor' => "Halo{$who}, saya investor yang bakal dengerin pitch kamu hari ini. Kita punya sekitar {$minutes} menit, anggap aja lagi ngopi bareng.",
+            default => "Halo{$who}, selamat datang. Saya dosen penguji kamu hari ini. Kita punya sekitar {$minutes} menit, tenang saja, ceritakan dengan bahasamu sendiri.",
         };
 
         $opening = trim($greeting.' '.$this->partIntro($state));
 
         $session->forceFill(['exam_state' => $state])->save();
 
-        $audioUrl = $this->examiner->speak($opening, $definition['role_type'], $language);
-        $message = $this->recordExaminerMessage($session, $opening, $audioUrl, $state, 'opening');
+        // Not voiced here: the whole greeting took 2-10 s (sometimes timing out silent) before the room
+        // even opened. The room fetches it one sentence at a time while the visitor is still on the start screen.
+        $message = $this->recordExaminerMessage($session, $opening, null, $state, 'opening');
         $this->primeModel($session);
 
         return $this->payload($session->refresh(), $message);
@@ -129,7 +144,7 @@ class ExamFlowService
      *
      * @return array<string, mixed>
      */
-    public function startCoach(PracticeSession $session, string $mode, string $language, ?string $topic): array
+    public function startCoach(PracticeSession $session, string $mode, string $language, ?string $topic, ?int $limitSeconds = null): array
     {
         $state = [
             'session_type' => self::TYPE_COACH,
@@ -145,7 +160,8 @@ class ExamFlowService
             'turn' => 0,
             'focus' => null,
             'started_at' => now()->timestamp,
-            'limit_seconds' => max(60, (int) config('exam.coach_minutes', 10) * 60),
+            // Usually exam.coach_minutes; shorter when less is left of today's minutes (CallAllowance).
+            'limit_seconds' => $limitSeconds ?? max(60, (int) config('exam.coach_minutes', 10) * 60),
         ];
 
         $definition = $this->blueprint->mode($mode);
@@ -165,11 +181,31 @@ class ExamFlowService
 
         $session->forceFill(['exam_state' => $state])->save();
 
-        $audioUrl = $this->examiner->speak($opening, $definition['role_type'], $language);
-        $message = $this->recordExaminerMessage($session, $opening, $audioUrl, $state, 'opening');
+        // Voiced by the room, sentence by sentence (see start()).
+        $message = $this->recordExaminerMessage($session, $opening, null, $state, 'opening');
         $this->primeModel($session);
 
         return $this->payload($session->refresh(), $message);
+    }
+
+    /**
+     * The visitor picked up ("Mulai ngobrol"): the call clock starts now instead of when the session was made,
+     * so time on the waiting screen (mic test, camera permission) is not taken off the call or today's
+     * minutes. Only once, and only before the first answer, so it cannot be used to reset the clock.
+     *
+     * @return int seconds left in the call
+     */
+    public function pickUp(PracticeSession $session): int
+    {
+        $state = $session->exam_state ?? [];
+        if (self::isCoach($state) && ($state['phase'] ?? null) === self::PHASE_ANSWERING
+            && (int) ($state['turn'] ?? 0) === 0 && empty($state['picked_up'])) {
+            $state['started_at'] = now()->timestamp;
+            $state['picked_up'] = true;
+            $session->forceFill(['exam_state' => $state])->save();
+        }
+
+        return self::remainingSeconds($state);
     }
 
     /**
@@ -201,7 +237,7 @@ class ExamFlowService
      * @param  array<string, mixed>|null  $facial
      * @return array<string, mixed>
      */
-    protected function answerCoach(PracticeSession $session, string $answer, int $durationSeconds, ?array $facial, int $timestampSeconds, ?callable $onSentence, bool $timeUp): array
+    protected function answerCoach(PracticeSession $session, string $answer, int $durationSeconds, ?array $facial, int $timestampSeconds, ?callable $onSentence, bool $timeUp, bool $help = false): array
     {
         $state = $session->exam_state;
         $mode = $state['mode'];
@@ -219,7 +255,11 @@ class ExamFlowService
         }
 
         $remaining = self::remainingSeconds($state);
-        $closing = $timeUp || $remaining <= 0;
+        // The caller can hang up by saying so: "dadah kak" at once, or "udahan aja" after a "makasih" made the
+        // examiner ask whether to keep going.
+        $hangsUp = ExaminerService::endsTheCall($answer) || (! empty($state['offered_goodbye']) && ExaminerService::confirmsEnd($answer));
+        $closing = $timeUp || $remaining <= 0 || $hangsUp;
+        $state['offered_goodbye'] = ! $closing && ExaminerService::offersGoodbye($answer, $question);
         $state['turn'] = (int) $state['turn'] + 1;
         if ($closing) {
             $state['phase'] = self::PHASE_COMPLETED;
@@ -250,6 +290,8 @@ class ExamFlowService
             'transition' => null,
             'remaining_seconds' => $remaining,
             'wrap_up' => ! $closing && $remaining <= self::COACH_WRAP_UP_SECONDS,
+            // The coach teaches anyway; when they are stuck, the tip is a sentence they can say right away.
+            'help' => ! $closing && ($help || $this->needsHelp($answer, (string) $state['language'])),
             'turn' => (int) $state['turn'],
             'session_id' => $session->id,
             'focus' => null,
@@ -260,7 +302,9 @@ class ExamFlowService
 
         $session->forceFill(['exam_state' => $state])->save();
 
-        $message = $this->recordExaminerMessage($session, $reply['text'], $reply['audio_url'], $state, $directive, $timestampSeconds + 1, $reply['engine'], $reply['reply'], 1);
+        // Which cloud model wrote it: a smaller fallback one answers when the main one is out of quota.
+        $message = $this->recordExaminerMessage($session, $reply['text'], $reply['audio_url'], $state, $directive, $timestampSeconds + 1, $reply['engine'], $reply['reply'], 1,
+            array_filter(['model' => $this->examiner->lastTimings()['cloud_model'] ?? null]));
 
         return $this->payload($session->refresh(), $message);
     }
@@ -289,13 +333,19 @@ class ExamFlowService
      *
      * @param  array<string, mixed>|null  $facial
      * @param  (callable(string, ?string): void)|null  $onSentence  Called with each examiner sentence as soon as it is ready.
+     * @param  bool  $help  The candidate pressed "Help me say it": they get a sentence they can say, the exam does not move on.
      * @return array<string, mixed>
      */
-    public function answer(PracticeSession $session, string $answer, int $durationSeconds, ?array $facial, int $timestampSeconds, ?callable $onSentence = null, bool $timeUp = false): array
+    public function answer(PracticeSession $session, string $answer, int $durationSeconds, ?array $facial, int $timestampSeconds, ?callable $onSentence = null, bool $timeUp = false, bool $help = false): array
     {
         $state = $session->exam_state;
+        // Silence is not a turn: when the candidate says nothing, the examiner says nothing either and keeps
+        // listening (no "(tidak menjawab)" nudge). Only the end of a coaching session speaks without an answer.
+        if (trim($answer) === '' && ! $timeUp && ! $help) {
+            return $this->payload($session);
+        }
         if (self::isCoach($state)) {
-            return $this->answerCoach($session, $answer, $durationSeconds, $facial, $timestampSeconds, $onSentence, $timeUp);
+            return $this->answerCoach($session, $answer, $durationSeconds, $facial, $timestampSeconds, $onSentence, $timeUp, $help);
         }
 
         $mode = $state['mode'];
@@ -303,7 +353,11 @@ class ExamFlowService
         $question = $this->lastExaminerQuestion($session);
         $isLongTurn = $state['phase'] === self::PHASE_CUE_CARD;
 
-        $isClarification = ! $isLongTurn && $this->asksForClarification($answer);
+        // Stuck ("bingung mau ngomong apa", "bahasa Inggrisnya apa ya", an English session answered in Indonesian):
+        // the examiner hands over a sentence to say, like a speaking tutor, at most HELP_LIMIT times per question.
+        $wantsHelp = ! $isLongTurn && (int) ($state['helps_used'] ?? 0) < self::HELP_LIMIT
+            && ($help || $this->needsHelp($answer, (string) $state['language']));
+        $isClarification = ! $isLongTurn && ! $wantsHelp && $this->asksForClarification($answer);
 
         $session->messages()->create([
             'sender' => 'user',
@@ -315,7 +369,7 @@ class ExamFlowService
                 'question' => $question,
                 'duration_seconds' => $durationSeconds,
                 // Clarification requests are conversation, not answers, so they are not scored.
-                'kind' => $isLongTurn ? 'long_turn' : ($isClarification ? 'clarification' : 'answer'),
+                'kind' => $isLongTurn ? 'long_turn' : ($wantsHelp ? 'help' : ($isClarification ? 'clarification' : 'answer')),
             ],
         ]);
 
@@ -324,7 +378,11 @@ class ExamFlowService
         $maxFollowups = (int) ($partDefinition['followups'] ?? 1);
         $step = ['scripted' => '', 'planned_question' => null, 'transition' => null];
 
-        if ($isClarification) {
+        if ($wantsHelp) {
+            // A sentence to say, then the same question is still open.
+            $state['helps_used'] = (int) ($state['helps_used'] ?? 0) + 1;
+            $directive = ExaminerService::DIRECTIVE_HELP;
+        } elseif ($isClarification) {
             // Explain and re-ask; the exam does not move on.
             $directive = ExaminerService::DIRECTIVE_CLARIFY;
         } elseif ($isLongTurn) {
@@ -405,12 +463,7 @@ class ExamFlowService
                 'limit_seconds' => $limit,
                 'remaining_seconds' => $remaining,
                 'progress' => ['answered' => (int) $state['turn'], 'total' => 0, 'percent' => (int) round(($limit - $remaining) / max(1, $limit) * 100)],
-                'examiner_message' => $message ? [
-                    'id' => $message->id,
-                    'text' => $message->message,
-                    'audio_url' => $message->audio_url,
-                    'engine' => $message->meta['engine'] ?? null,
-                ] : null,
+                'examiner_message' => $this->examinerMessage($message),
             ];
         }
 
@@ -441,12 +494,7 @@ class ExamFlowService
             'parts' => $parts,
             'cue_card' => $cueCard,
             'progress' => $this->progress($session),
-            'examiner_message' => $message ? [
-                'id' => $message->id,
-                'text' => $message->message,
-                'audio_url' => $message->audio_url,
-                'engine' => $message->meta['engine'] ?? null,
-            ] : null,
+            'examiner_message' => $this->examinerMessage($message),
         ];
     }
 
@@ -490,6 +538,7 @@ class ExamFlowService
     {
         $part = (int) $state['part'];
         $state['followups_used'] = 0;
+        $state['helps_used'] = 0;
 
         if ($part !== 2) {
             $planned = $state['plan'][$part] ?? [];
@@ -542,6 +591,39 @@ class ExamFlowService
     }
 
     /**
+     * Whether the candidate is stuck on how to say it and wants a sentence to say: "bingung mau ngomong apa",
+     * "bahasa Inggrisnya apa ya", "how do I say", a bare "nggak tahu", or Indonesian in an English session.
+     */
+    public function needsHelp(string $answer, string $language): bool
+    {
+        $text = trim(mb_strtolower($answer));
+        $words = preg_split('/\s+/u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        if ($words === []) {
+            return false;
+        }
+
+        if (preg_match(self::HELP_PATTERN, $text)) {
+            return count($words) <= 30;
+        }
+
+        // "Nggak tahu", "I don't know": too short to be an answer, so it is a cue to help, not a reply to score.
+        if (count($words) <= 6 && $this->analyzer->soundsUnsure($text)) {
+            return true;
+        }
+
+        // An English session answered in Indonesian: they know what to say, not how to say it in English.
+        if ($language === 'en' && count($words) >= 3) {
+            $indonesian = count(array_filter($words, fn ($word) => in_array(trim($word, '.,!?"\''), self::INDONESIAN_WORDS, true)));
+
+            // Mixing is how people talk here ("I handle the frontend, which is pakai React"): only a mostly
+            // Indonesian answer means the English did not come.
+            return $indonesian / count($words) >= 0.6;
+        }
+
+        return false;
+    }
+
+    /**
      * Detect the candidate asking back ("maksudnya gimana?", "bisa diulang?").
      */
     protected function asksForClarification(string $answer): bool
@@ -580,7 +662,7 @@ class ExamFlowService
                     : "Oke, sekarang kita masuk Bagian 2, {$title}. Saya kasih satu topik. Kamu punya semenit buat siap-siap, boleh sambil nyatat, terus ngomong sampai dua menit, saya nggak bakal motong. Topiknya: {$card['prompt']}");
         }
 
-        $prefix = $isEn ? "Let's start Part {$part}, {$title}." : "Kita mulai Bagian {$part}, {$title}.";
+        $prefix = $isEn ? "Let's start with {$title}." : "Kita mulai dari {$title} dulu ya.";
         if ($part === 3) {
             $prefix = $isEn
                 ? "Let's move on to Part 3, {$title}, where we will go a bit deeper."
@@ -756,7 +838,34 @@ class ExamFlowService
             'name' => Str::limit(Str::of($name)->explode(' ')->first(), 30, ''),
             'campus' => $campus !== '' && $status === null ? Str::limit($campus, 80, '') : null,
             'status' => $status,
+            // How used they are to talking to someone like the examiner (onboarding): pemula, menengah or mahir.
+            'comfort' => $session->user?->onboarding_experience,
         ];
+    }
+
+    /**
+     * The examiner's latest line for the room. An unvoiced opening greeting lists its sentences:
+     * the room fetches their voice one by one (exam.opening) and starts speaking after the first.
+     *
+     * @return array<string, mixed>|null
+     */
+    protected function examinerMessage(?SessionMessage $message): ?array
+    {
+        if ($message === null) {
+            return null;
+        }
+
+        $data = [
+            'id' => $message->id,
+            'text' => $message->message,
+            'audio_url' => $message->audio_url,
+            'engine' => $message->meta['engine'] ?? null,
+        ];
+        if ($message->audio_url === null && ($message->meta['kind'] ?? null) === 'opening') {
+            $data['sentences'] = ExaminerService::splitSentences($message->message);
+        }
+
+        return $data;
     }
 
     protected function recordExaminerMessage(PracticeSession $session, string $text, ?string $audioUrl, array $state, string $kind, int $timestampSeconds = 0, ?string $engine = null, ?string $reply = null, ?int $answeredPart = null, array $extra = []): SessionMessage

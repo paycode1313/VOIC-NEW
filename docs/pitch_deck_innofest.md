@@ -1,112 +1,133 @@
 # Pitch Deck VOIC — Innofest 2026
 
 > **Produk:** VOIC (Voice & Optics Intelligent Coach)
-> **Satu kalimat:** Penguji AI yang bisa diajak bicara, untuk latihan wawancara kerja, sidang skripsi, dan pitching. Berjalan 100% di laptop, tanpa internet.
+> **Satu kalimat:** Teman ngobrol AI untuk latihan ngomong: video call santai dengan HR, dosen penguji, atau investor, sebelum
+> menghadapi yang sungguhan. Bukan tes, tanpa nilai.
 > **Kategori:** ICT / Teknologi Pendidikan
 
 Bagian bertanda **[ISI]** wajib diisi tim dengan data asli sebelum lomba. Jangan presentasikan angka yang belum ada sumbernya.
+Diperbarui 14 Des 2026 mengikuti aplikasi sekarang (sejak 2 Des VOIC adalah **telepon**, bukan simulasi ujian dengan skor).
 
 ---
 
 ## Slide 1 — Judul
 
-**VOIC: Latihan bicara di depan penguji, sebelum bertemu penguji sungguhan.**
+**VOIC: Latihan ngomong sambil nelpon, sebelum ketemu yang sungguhan.**
 Logo, nama tim, kampus, kategori lomba.
 
 ---
 
 ## Slide 2 — Masalah
 
-- Wawancara kerja, sidang skripsi, dan pitching dinilai dari **cara bicara**, bukan hanya isi.
-- Latihan yang tersedia biasanya **membaca sendiri** atau **minta tolong teman**. Teman jarang bertanya lanjutan yang sulit, dan masukannya tidak terukur.
-- Coaching profesional mahal dan tidak bisa diulang kapan saja.
-- **[ISI]** Satu data pendukung yang bersumber jelas, misalnya hasil survei tim ke N mahasiswa ("X% merasa paling cemas saat sidang/wawancara, Y% belum pernah latihan dengan simulasi"). Tulis sumbernya di slide.
+- Wawancara kerja, sidang skripsi, dan pitching ditentukan oleh **cara ngomong**, bukan hanya isi. Yang bikin gagal sering
+  bukan kurang materi, tapi grogi, "eh… anu…", dan bingung merangkai kalimat saat ditanya balik.
+- Latihan yang tersedia: **ngomong sendiri di depan cermin** atau **minta tolong teman**. Teman jarang bertanya balik seperti
+  HR atau dosen, dan malu kalau harus mengulang berkali-kali.
+- Coaching profesional mahal dan tidak bisa dipakai jam 11 malam sebelum wawancara.
+- Simulasi yang memberi **nilai** malah menambah tekanan: latihannya terasa seperti ujian lagi.
+- **[ISI]** Satu data pendukung yang bersumber jelas, misalnya hasil survei tim ke N mahasiswa ("X% paling cemas saat
+  sidang/wawancara, Y% belum pernah latihan ngomong dengan orang lain"). Tulis sumbernya di slide.
 
 ---
 
 ## Slide 3 — Solusi: VOIC
 
-Peserta **berbicara langsung** dengan penguji AI yang menanggapi jawabannya seperti orang sungguhan.
+Pengguna **menelpon** salah satu dari tiga lawan bicara AI, dengan suara dan video, maksimal 10 menit:
 
-| Mode | Penguji AI | Yang dilatih |
+| Lawan bicara | Gaya | Yang dilatih |
 |---|---|---|
-| Wawancara kerja | Kak Nadia, Senior HR Recruiter | Perkenalan, cerita pengalaman (STAR), pertanyaan sulit |
-| Sidang skripsi | Prof. Hendra, Dosen Penguji Utama | Pemaparan penelitian, tanya jawab metodologi |
-| Pitching startup | Pak William, Partner Venture Capital | Masalah dan solusi, elevator pitch, due diligence |
+| HR Recruiter | Hangat, ceria, penasaran sama ceritamu | Perkenalan diri, cerita pengalaman, pertanyaan sulit (kelemahan, gaji) |
+| Dosen Penguji | Tenang, berwibawa, tidak menjatuhkan | Menjelaskan penelitian, metode, sampel, keterbatasan |
+| Investor | Muda, cepat, blak-blakan soal angka | Masalah & solusi, traksi, unit economics, permintaan dana |
 
-Dua jenis sesi:
-- **Ujian (3 bagian, ±12 menit):** pembuka → bicara panjang 2 menit setelah 1 menit persiapan → pendalaman. Diakhiri rapor skor.
-- **Coaching (10 menit):** ngobrol santai tanpa nilai. Penguji memberi saran kata dan cara menjawab.
-
-Tersedia dalam **bahasa Indonesia dan Inggris**. Bisa dicoba tanpa membuat akun.
+- **Bukan tes, tanpa nilai.** Rasanya seperti ngobrol, latihannya terjadi sambil jalan.
+- **Bahasa campur ala anak Jakarta** ("Honestly, impact-nya ke user kelihatan nggak sih?"), atau sepenuhnya bahasa Inggris.
+- Bisa dicoba **tanpa akun**, langsung dari HP lewat QR.
 
 ---
 
-## Slide 4 — Kenapa terasa seperti penguji sungguhan
+## Slide 4 — Kenapa terasa seperti ngobrol dengan orang sungguhan
 
-- **Bertanya lanjutan dari jawabanmu.** Penguji menyebut detail yang kamu ucapkan (angka, nama alat, contoh), lalu menggali lebih dalam, bukan membaca daftar pertanyaan.
-- **Menjelaskan ulang kalau kamu bingung** atau bilang "tidak tahu", seperti penguji yang baik.
-- **Suara dua arah:** jawab dengan mikrofon, penguji menjawab dengan suara. Jawaban AI di-*stream*, jadi suara mulai terdengar sebelum seluruh kalimat selesai dibuat.
-- **Avatar hidup:** mulut penguji mengikuti suara, berkedip, mengangguk saat kamu bicara, dan memiringkan kepala saat berpikir.
-- **Membaca bahasa tubuh (kamera opsional):** kontak mata dan ketegangan wajah. Kalau kamu terlihat tegang atau tidak menatap kamera, penguji menegur dengan ramah.
+- **Menanggapi omonganmu, bukan membaca daftar pertanyaan.** Menyebut detail yang kamu ucapkan (alat, angka, nama tempat), lalu
+  bertanya satu hal yang bikin penasaran.
+- **Tetap dalam peran.** Ditanya "kakak udah berapa lama jadi HR?" atau "gaji fresh graduate berapa sih?", dia menjawab sebagai HR,
+  tidak pernah mengaku AI.
+- **Membantu saat buntu.** Bilang "bingung jelasinnya" atau "bahasa Inggrisnya apa ya", dan dia memberi satu kalimat siap ucap
+  dari ceritamu sendiri, lalu mengajakmu mencoba versimu.
+- **Menenangkan saat grogi.** Kamera membaca wajah di perangkat (kontak mata, ketegangan). Kalau kamu tampak tegang, atau bilang
+  "saya gugup", dia menenangkan dulu sebelum bertanya.
+- **Bisa pamit seperti telepon biasa.** "Makasih kak" dibalas "mau lanjut atau udahan?", dan "udahan" menutup telepon.
+- **Suara dua arah yang cepat** dan avatar yang bibirnya mengikuti suara, berkedip, dan mengangguk saat kamu bicara.
 
 ---
 
-## Slide 5 — Rapor yang terukur
+## Slide 5 — Catatan setelah telepon (bukan rapor)
 
-Setiap jawaban dianalisis, lalu digabung menjadi **4 kriteria dengan skala band 0–9**:
+Setelah menutup telepon, pengguna mendapat **catatan telepon**:
 
-| Kriteria | Yang diukur |
+| Bagian | Isinya |
 |---|---|
-| Kelancaran & Alur | Tempo bicara, kata pengisi ("eh", "anu", "apa ya"), keterhubungan ide |
-| Kosakata & Istilah | Variasi kata dan istilah sesuai bidang |
-| Isi & Struktur | Relevansi, kerangka jawaban, contoh, dan bukti |
-| Delivery & Kepercayaan Diri | Kontak mata, ketenangan wajah, tempo stabil |
+| Yang udah oke | Hal spesifik yang sudah bagus dari obrolan tadi |
+| Yang perlu dilatih | Satu–tiga hal berikutnya, dibilang santai |
+| Kalimat yang sempat kamu pelajari | Kalimat siap ucap dari obrolan, bisa **didengar** ulang dengan suara lawan bicara |
+| Cara bicaramu | Kata pengisi ("eh", "anu") yang muncul dan tempo bicara (kata per menit), dihitung dari ucapan saja |
 
-- Jawaban panjang di Bagian 2 **dihitung dua kali**, karena paling mencerminkan kemampuan bicara.
-- Tanpa kamera, Delivery hanya diperkirakan dari tempo dan **tidak pernah diklaim sebagai kekuatan**. Rapornya jujur.
-- Rapor berisi kekuatan, saran perbaikan konkret, rekaman jawaban, **QR untuk dibawa pulang**, dan **sertifikat dengan link yang tidak bisa ditebak**.
+- **Jujur:** kalimat siap ucap tidak boleh berisi angka atau hasil yang tidak pernah kamu sebut. Aplikasi menyaringnya otomatis
+  (contoh: "…dan omzet naik 20%" dibuang kalau kamu tidak pernah bilang omzet naik).
+- **Kemajuan dari telepon ke telepon** di dasbor: grafik tempo dan kata pengisi per 100 kata, tanpa skor.
+- **Dibawa pulang lewat QR**, rekaman obrolan bisa diputar ulang, dan dosen pembimbing bisa melihat catatan mahasiswanya lewat
+  fitur **Kelas** (mahasiswa bergabung dengan kode kelas).
 
 ---
 
-## Slide 6 — Inovasi teknis: AI lokal yang dilatih sendiri
+## Slide 6 — Inovasi teknis
 
 ```
-Mikrofon ─► faster-whisper (suara → teks) ─► Qwen via Ollama (penguji AI) ─► Piper (teks → suara) ─► Speaker
-Kamera ──► MediaPipe Face Landmarker di browser (kontak mata, ketegangan wajah)
+Mikrofon ─► pengenal suara browser / Whisper ─► LLM dalam peran (Groq) ─► penjaga kalimat ─► suara neural ─► Speaker
+Kamera ──► MediaPipe Face Landmarker di browser (kontak mata, ketegangan) ─► tag "tegang" ke lawan bicara
 ```
 
-- **Semua berjalan di laptop.** Tidak ada suara atau video yang dikirim ke internet. Analisis kamera bahkan tidak meninggalkan browser.
-- **Metode guru–murid (distilasi):** model besar (Kimi) menulis contoh percakapan ujian yang ideal, lalu model kecil Qwen dilatih meniru di Google Colab dan dipasang ke Ollama sebagai `voic-coach`. Hasilnya penguji yang nyambung, tetapi cukup ringan untuk laptop biasa.
-- **[ISI]** Hasil perbandingan dari `php artisan voic:compare-models --score`: model sebelum vs sesudah dilatih, dinilai pada set percakapan uji yang sama (misalnya "% balasan yang menanggapi detail jawaban peserta: X% → Y%").
-- **[ISI]** Dari `php artisan voic:latency`: jeda rata-rata dari peserta selesai bicara sampai penguji mulai menjawab, diukur di laptop demo (target < 3 detik).
+- **Dua mode.** *Online* (dipakai di booth): LLM di Groq menjawab ±1 detik, suara neural Microsoft ±0,7 detik per kalimat
+  (diukur 14 Des 2026). *Offline*: semuanya di laptop (faster-whisper, Qwen lewat Ollama, Piper), untuk tempat tanpa internet
+  atau yang mewajibkan data tidak keluar.
+- **Tahan gangguan.** Kalau kuota satu model habis, giliran pindah ke model lain; kalau semua cloud mati, ada lawan bicara
+  cadangan offline; kalau suara online macet, suara browser mengambil alih. Telepon tidak pernah berhenti di tengah jalan.
+- **Penjaga kalimat** di atas model: membuang angka/hasil karangan dari kalimat siap ucap, menahan tips yang tidak diminta,
+  meminta ulang balasan yang tiba-tiba berbahasa Inggris penuh di telepon berbahasa Indonesia, memastikan satu pertanyaan per giliran.
+- **Wajah tidak pernah dikirim.** Analisis kamera berjalan di browser; yang dikirim hanya label seperti "tegang".
+- Diuji dengan **[ISI: jumlah, saat ini 312]** tes otomatis, ditambah telepon sungguhan ke model cloud untuk setiap perubahan gaya bicara.
+- **[ISI]** Dari `php artisan voic:latency`: jeda rata-rata dari pengguna selesai bicara sampai suara lawan bicara terdengar,
+  diukur di laptop dan jaringan booth.
 
 ---
 
 ## Slide 7 — Bukti dari pengguna
 
-**[ISI] Wajib ada, ini yang paling dicari juri.** Cara mengumpulkan datanya: [uji_coba_pengguna.md](uji_coba_pengguna.md). Angka di bawah keluar dari `php artisan voic:study-report`. Format yang disarankan:
+**[ISI] Wajib ada, ini yang paling dicari juri.** Cara mengumpulkannya: [uji_coba_pengguna.md](uji_coba_pengguna.md)
+(peserta menelpon 3 kali dengan kode P01, P02, …, lalu mengisi kuesioner). Angka di bawah keluar dari `php artisan voic:study-report`,
+yang hanya memberi kalimat untuk slide kalau datanya memang menunjukkan perbaikan.
 
 | Data | Hasil |
 |---|---|
 | Jumlah peserta uji | [ISI] orang (mahasiswa tingkat akhir / pencari kerja / tim startup) |
-| Skor rata-rata latihan ke-1 → ke-3 | [ISI] → [ISI] (band 0–9) |
-| Kata pengisi per menit, latihan ke-1 → ke-3 | [ISI] → [ISI] |
-| "Lebih percaya diri setelah latihan" (skala 1–5) | [ISI] |
+| Kata pengisi per menit, telepon ke-1 → ke-3 | [ISI] → [ISI] |
+| "Lebih percaya diri setelah latihan" (setuju, 4–5) | [ISI]% |
+| "Rasanya seperti ngobrol dengan orang sungguhan" (setuju) | [ISI]% |
 | Kutipan pengguna | "[ISI]" — nama, jurusan |
 
 ---
 
 ## Slide 8 — Dibandingkan alternatif
 
-| | Latihan sendiri / dengan teman | Chatbot AI umum | Coaching profesional | **VOIC** |
+| | Latihan sendiri / teman | Chatbot AI umum (mode suara) | Coaching profesional | **VOIC** |
 |---|---|---|---|---|
-| Bertanya lanjutan sesuai jawaban | Jarang | Ya, lewat teks | Ya | **Ya, dengan suara** |
-| Format ujian sungguhan (3 bagian, waktu) | Tidak | Tidak | Kadang | **Ya** |
-| Skor terukur + saran konkret | Tidak | Tidak terstruktur | Subjektif | **Ya, 4 kriteria** |
-| Membaca kontak mata & ketegangan | Tidak | Tidak | Ya | **Ya (opsional)** |
-| Privasi: data tetap di perangkat | Ya | Tidak | Ya | **Ya** |
-| Biaya per latihan | Gratis | Gratis / berlangganan | Mahal | **Gratis setelah terpasang** |
+| Lawan bicara dalam peran (HR, dosen, investor) | Kadang | Harus diatur sendiri | Ya | **Ya, siap pakai** |
+| Bertanya balik dari omonganmu | Jarang | Ya | Ya | **Ya** |
+| Bahasa campur Indonesia–Inggris yang natural | Ya | Kaku | Tergantung | **Ya** |
+| Membaca grogi dari wajah dan ucapan | Ya | Tidak | Ya | **Ya** |
+| Catatan + kalimat siap ucap yang jujur | Tidak | Tidak terstruktur | Ya | **Ya** |
+| Tanpa tekanan nilai | Ya | Ya | Tidak selalu | **Ya** |
+| Biaya per latihan | Gratis | Gratis / berlangganan | Mahal | **Gratis untuk pengguna** |
 
 ---
 
@@ -115,10 +136,12 @@ Kamera ──► MediaPipe Face Landmarker di browser (kontak mata, ketegangan w
 Versi lengkap (harga, biaya, rencana 12 bulan, risiko): [model_bisnis.md](model_bisnis.md).
 
 **[ISI / sesuaikan dengan rencana tim.]** Usulan awal:
-- **Kampus & career center (B2B):** lisensi per kampus untuk latihan sidang dan persiapan kerja, dipasang di lab atau server kampus (cocok karena bisa offline).
-- **Inkubator & program startup:** latihan pitching sebelum demo day.
-- **Pengguna umum (freemium):** mode latihan gratis via web dan aplikasi mobile, fitur lanjutan berbayar.
-- **Biaya operasional rendah:** AI berjalan lokal, jadi tidak ada biaya API per percakapan.
+- **Kampus & career center (B2B):** latihan sidang dan persiapan kerja; dosen memantau lewat fitur Kelas. Mode offline cocok untuk
+  lab kampus yang mewajibkan data tetap di dalam.
+- **Inkubator & program startup:** latihan pitching dengan investor AI sebelum demo day.
+- **Pengguna umum (freemium):** web dan aplikasi mobile gratis, fitur lanjutan berbayar.
+- **Biaya per telepon kecil:** ±2.000 token LLM per giliran; kuota gratis cukup untuk demo, skala besar butuh paket berbayar
+  **[ISI: hitung biaya per telepon 10 menit dengan harga Groq saat ini]**.
 
 ---
 
@@ -126,73 +149,93 @@ Versi lengkap (harga, biaya, rencana 12 bulan, risiko): [model_bisnis.md](model_
 
 | Status | Rencana |
 |---|---|
-| ✅ Selesai | 3 mode ujian + coaching, bahasa Indonesia & Inggris, suara dua arah, avatar hidup, analisis kamera, rapor, QR & sertifikat, mode booth, API mobile |
-| 🔄 Berjalan | Pengumpulan data guru–murid dan pelatihan `voic-coach`; aplikasi mobile (React Native / Flutter) |
-| ⏭️ Berikutnya | **[ISI]** Uji coba di kampus mitra, dashboard dosen pembimbing untuk memantau latihan mahasiswa |
+| ✅ Selesai | Telepon video dengan 3 lawan bicara, bahasa Indonesia & Inggris, suara dua arah, avatar hidup, baca wajah, catatan telepon dengan kalimat yang bisa didengar, grafik kemajuan, QR, fitur Kelas untuk dosen, mode booth, aplikasi mobile (Expo) |
+| 🔄 Berjalan | Uji coba pengguna (3 telepon + kuesioner); model lokal hasil pelatihan sendiri untuk mode offline |
+| ⏭️ Berikutnya | **[ISI]** Uji coba di kampus mitra, lebih banyak lawan bicara (mis. HR bank, penguji beasiswa), baca wajah di aplikasi mobile |
 
 ---
 
 ## Slide 11 — Penutup
 
-**"VOIC membuat latihan bicara bisa diulang kapan saja, dinilai dengan jelas, dan tetap privat."**
-Ajak juri mencoba langsung di booth.
+**"Latihan ngomong yang rasanya seperti nelpon teman, bukan ujian, dan bisa diulang kapan saja."**
+Ajak juri mencoba langsung: pindai QR di layar booth.
 
 ---
 
 # Naskah elevator pitch (60 detik)
 
-> "Bapak/Ibu juri, wawancara kerja, sidang skripsi, dan pitching sering ditentukan bukan oleh isi materi, tetapi oleh cara kita menjawab saat ditanya. Sayangnya, kebanyakan dari kita hanya bisa latihan sendiri atau dengan teman, yang jarang bertanya lanjutan dan tidak bisa memberi nilai yang terukur.
+> "Bapak/Ibu juri, wawancara kerja, sidang skripsi, dan pitching sering ditentukan bukan oleh isi materi, tetapi oleh cara kita
+> ngomong saat ditanya balik. Sayangnya, latihannya cuma bisa sendiri di depan cermin, atau minta tolong teman yang jarang
+> bertanya seperti HR atau dosen.
 >
-> Kami membuat **VOIC**: penguji AI yang bisa diajak bicara. Pilih wawancara, sidang, atau pitching, lalu jawab dengan suara. Penguji AI menanggapi isi jawabanmu, bertanya lanjutan, dan menegur kalau kamu terlihat tegang. Di akhir, kamu mendapat rapor dengan empat kriteria dan saran konkret.
+> Kami membuat **VOIC**: kamu tinggal menelpon HR, dosen penguji, atau investor AI lewat video call. Dia menanggapi omonganmu,
+> bertanya balik, ngobrol campur Indonesia–Inggris seperti orang Jakarta, menenangkan kalau kamu grogi, dan memberi kalimat siap ucap
+> kalau kamu buntu. Tanpa nilai, jadi rasanya ngobrol, bukan ujian. Setelah telepon, kamu dapat catatan: yang sudah oke, yang perlu
+> dilatih, dan kalimat yang bisa kamu dengar ulang.
 >
-> Semuanya berjalan di laptop tanpa internet, dengan AI yang kami latih sendiri, jadi suara dan wajah pengguna tidak pernah keluar dari perangkat. **[ISI: satu kalimat hasil uji pengguna, misal "Dari 25 mahasiswa yang mencoba, skor rata-rata naik dari 5,2 ke 6,4 setelah tiga kali latihan."]** Silakan coba langsung di booth kami."
+> **[ISI: satu kalimat hasil uji pengguna dari voic:study-report, misal "Dari 25 mahasiswa yang menelpon tiga kali, kata pengisi
+> turun dari 6 ke 3 per menit."]** Silakan coba sekarang, cukup pindai QR ini dengan HP Bapak/Ibu."
 
 ---
 
 # Skenario demo booth (3 menit)
 
-**Persiapan sebelum juri datang:** jalankan `jalankan_voic.bat`, cek `php artisan voic:doctor`, buka `/booth` (masukkan PIN) di laptop operator dan `/booth/papan` di layar kedua. Pakai headset bermikrofon supaya suara pameran tidak ikut terdengar.
+**Persiapan sebelum juri datang:** jalankan `jalankan_voic.bat` → **[2] Online**, cek `php artisan voic:doctor`, buka `/sambut` di
+layar booth (QR untuk HP) dan `/booth` (PIN) di laptop operator. Pakai headset bermikrofon kalau ruangan bising. Lihat juga
+[kesiapan_demo.md](kesiapan_demo.md).
 
-**Menit 1: Pilih mode (30 detik)**
-1. Buka `/latihan`, minta juri memilih: wawancara, sidang, atau pitching.
-2. Isi topik singkat (misalnya posisi yang dilamar), nyalakan kamera, mulai.
+**Menit 0–0,5: Mulai (30 detik)**
+1. Juri memindai QR di `/sambut` dengan HP-nya (atau pakai laptop), mengisi nama panggilan, memilih lawan bicara.
+2. Izinkan mikrofon dan kamera. Lawan bicara langsung menyapa dengan suara dan menyebut nama juri.
 
-**Menit 1–2,5: Juri menjawab langsung (90 detik)**
-1. Penguji AI menyapa dengan suara. Juri menjawab 2–3 pertanyaan.
-2. Tunjukkan bahwa pertanyaan berikutnya **menyebut detail dari jawaban juri**. Ini momen "wow"-nya.
-3. Kalau juri diam atau bilang "tidak tahu", tunjukkan penguji menjelaskan ulang pertanyaannya.
-4. Sambil berjalan, tunjuk avatar yang mengangguk dan berkedip, serta indikator kamera.
+**Menit 0,5–2,5: Juri ngobrol langsung (2 menit)**
+1. Juri bercerita 2–3 kali. Tunjukkan bahwa tanggapannya **menyebut detail dari omongan juri**: ini momen "wow"-nya.
+2. Minta juri bilang **"bingung jelasinnya"**: lawan bicara memberi satu kalimat siap ucap dari cerita juri sendiri.
+3. Kalau sempat, juri bilang **"saya gugup"** atau menunduk: lawan bicara menenangkan dulu.
+4. Juri bilang **"makasih kak"** → "mau lanjut atau udahan?" → **"udahan"**: telepon tertutup sendiri.
 
-**Menit 2,5–3: Rapor (30 detik)**
-1. Klik selesai, lalu tunjukkan rapor 4 kriteria dan saran konkret.
-2. Juri memindai **QR** untuk membawa pulang rapornya. Tunjukkan peringkatnya di **papan skor** booth (`/booth/papan`), yang juga punya QR agar pengunjung lain bisa mencoba dari HP.
-3. Tutup dengan: "Semua ini tadi berjalan di laptop ini, tanpa internet."
+**Menit 2,5–3: Catatan (30 detik)**
+1. Tunjukkan catatan telepon: yang udah oke, yang perlu dilatih, dan tekan **Dengar** di kalimat yang dipelajari.
+2. Juri menyimpan catatannya lewat **QR**. Tutup dengan: "Tadi itu bukan tes, cuma ngobrol, dan latihannya terjadi sambil jalan."
 
 **Rencana cadangan**
-- AI lambat atau mati: `php artisan voic:doctor` menunjukkan bagian yang bermasalah; aplikasi tetap menjawab dengan penguji cadangan offline.
-- Ruangan terlalu bising: pakai headset, atau tunjukkan video demo cadangan **[ISI: siapkan video 2 menit]**.
+- Internet booth lambat atau mati: aplikasi tetap menjawab dengan lawan bicara cadangan offline dan suara browser; `voic:doctor`
+  menunjukkan bagian yang bermasalah.
+- Ruangan terlalu bising: pakai headset, atau ketik jawabannya (tombol ketik di layar telepon).
+- **[ISI: siapkan video demo cadangan 2 menit.]**
 
 ---
 
 # Antisipasi pertanyaan juri
 
 **Q: Apa bedanya dengan ChatGPT mode suara?**
-> ChatGPT adalah asisten umum. VOIC meniru format ujian sungguhan: 3 bagian dengan waktu persiapan dan bicara, persona penguji sesuai konteks, analisis kamera, dan rapor dengan kriteria tetap. Selain itu, VOIC berjalan offline, jadi suara dan wajah pengguna tidak dikirim ke server mana pun.
+> ChatGPT asisten umum: kamu harus mengatur sendiri perannya, dan dia tetap terdengar seperti asisten. VOIC langsung menjadi HR,
+> dosen penguji, atau investor dengan gaya bicara masing-masing, tidak pernah mengaku AI, membaca grogi dari wajah dan ucapan,
+> memberi kalimat siap ucap yang dijaga tidak mengarang angka, dan menutup dengan catatan telepon serta grafik kemajuan.
 
-**Q: Bagaimana skor dihitung? Apakah objektif?**
-> Setiap jawaban diukur dari transkrip dan kamera: tempo bicara, kata pengisi, variasi kosakata dan istilah bidang, kerangka jawaban dan contoh, serta kontak mata dan ketegangan wajah. Hasilnya dirata-rata menjadi 4 kriteria dengan skala band 0–9. Jawaban panjang di Bagian 2 dihitung dua kali. Tanpa kamera, aspek penyampaian hanya diperkirakan dan tidak diklaim sebagai kekuatan.
+**Q: Kenapa tidak ada nilai? Bagaimana tahu pengguna membaik?**
+> Nilai membuat latihan terasa seperti ujian lagi, padahal masalah utamanya grogi. Kemajuan tetap terukur tanpa skor: kata pengisi
+> per menit dan tempo bicara dari telepon ke telepon, plus kuesioner. **[ISI: hasil uji pengguna.]**
+
+**Q: Bagaimana kalau AI-nya mengarang atau melantur?**
+> Di atas model ada penjaga kalimat: angka dan hasil yang tidak pernah diucapkan pengguna dibuang dari kalimat siap ucap, tips hanya
+> muncul saat ada gunanya, balasan yang tiba-tiba berbahasa Inggris penuh diminta ulang, dan waktu telepon diatur aplikasi, bukan AI.
+> Setiap perubahan gaya bicara diuji dengan telepon sungguhan sebelum dipakai.
+
+**Q: Data dan privasi?**
+> Pengguna menyetujui dulu sebelum mulai. Di mode online, teks omongan diproses AI cloud (Groq) dan suara lawan bicara dibuat
+> layanan suara Microsoft; video wajah tidak pernah dikirim, hanya dianalisis di browser. Rekaman dan catatan disimpan di laptop VOIC (di booth: laptop booth)
+> dan data tamu dihapus otomatis setelah 7 hari. Untuk kampus yang mewajibkan data tidak keluar, ada mode offline.
 
 **Q: AI-nya buatan sendiri?**
-> Kami tidak membuat model dari nol. Kami memakai model terbuka Qwen, lalu melatihnya ulang dengan metode guru–murid: model besar (Kimi) menulis contoh percakapan ujian yang ideal, dan Qwen dilatih meniru di Google Colab. **[ISI: tunjukkan hasil perbandingan sebelum dan sesudah pelatihan.]**
+> Kami tidak membuat model bahasa dari nol. Yang kami bangun: persona dan gaya bicara tiap lawan bicara, alur telepon, penjaga
+> kalimat, pembacaan wajah, catatan dan pengukuran cara bicara, serta mode offline dengan model terbuka (Qwen) di laptop.
+> **[ISI kalau sudah ada: hasil pelatihan model lokal, dari `php artisan voic:compare-models --score`.]**
 
-**Q: Kenapa harus offline?**
-> Ada tiga alasan: privasi (suara dan wajah tidak keluar dari perangkat), biaya (tidak ada tagihan API per percakapan), dan keandalan (tetap berjalan di ruang ujian, pameran, atau kampus dengan internet lemah).
-
-**Q: Bagaimana kalau AI salah atau melantur?**
-> Alur ujian dikendalikan aplikasi, bukan oleh AI: bagian, waktu, dan pertanyaan inti sudah ditentukan. AI hanya menanggapi dan bertanya lanjutan. Kalau AI gagal menjawab, ada penguji cadangan offline. Peserta juga bisa menilai setiap balasan (bagus/jelek), dan penilaian itu dipakai untuk memperbaiki data latih.
-
-**Q: Apa yang terjadi dengan data pengguna?**
-> Pengguna harus menyetujui sebelum mulai. Data tamu, termasuk rekaman, dihapus otomatis setelah beberapa hari (default 7 hari, bisa diatur).
+**Q: Berapa orang bisa memakai bersamaan?**
+> Dengan kuota gratis, nyaman untuk 3–4 orang menelpon bersamaan (diuji 14 Des 2026), tapi kuota harian gratisnya hanya cukup
+> ±10 telepon sehari; setelah itu model cadangan yang menjawab. Untuk kampus dan hari ramai dipakai paket berbayar, yang dibayar per
+> pemakaian; biayanya **[ISI: hitung dari harga Groq]** per telepon 10 menit.
 
 **Q: Siapa yang akan membayar?**
 > **[ISI: sesuaikan dengan slide model bisnis.]**

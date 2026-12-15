@@ -23,10 +23,10 @@ cocok dipasang di lab atau server kampus (berjalan offline, data mahasiswa tidak
 
 | Paket | Isi | Usulan harga |
 |---|---|---|
-| **Gratis** | Mode latihan dan coaching di web, rapor dasar | Rp0 |
+| **Gratis** | Telepon latihan di web dan aplikasi mobile, catatan telepon | Rp0 |
 | **Pribadi** | Riwayat kemajuan, latihan tanpa batas, sertifikat | [ISI] per bulan |
 | **Kampus / lembaga** | Pemasangan di server atau lab kampus, akun mahasiswa, dashboard dosen/biro karier, persona penguji sesuai prodi, pelatihan operator | [ISI] per tahun per prodi / per kampus |
-| **Event & booth** | Mode booth (operator ber-PIN, papan skor, QR rapor) untuk job fair, open house, kompetisi | [ISI] per acara |
+| **Event & booth** | Mode booth (layar sambutan dengan QR, operator ber-PIN, papan jumlah penelpon, QR catatan) untuk job fair, open house, kompetisi | [ISI] per acara |
 
 Cara menentukan [ISI]: tanyakan ke 3–5 biro karier atau prodi berapa anggaran mereka untuk pelatihan
 persiapan kerja atau sidang per tahun, lalu bandingkan dengan biaya alternatifnya (jam dosen/mentor, coaching profesional).
@@ -51,7 +51,7 @@ dengan aplikasi yang memanggil API AI berbayar setiap kali pengguna bicara.
 
 | Waktu | Target | Ukuran keberhasilan |
 |---|---|---|
-| Bulan 1–2 | Uji coba ke 20–30 mahasiswa (`voic:study-report`), latih `voic-coach` dan bandingkan dengan model lama (`voic:compare-models`) | Skor latihan ke-3 lebih tinggi dari latihan ke-1; ≥ 70% peserta setuju "lebih percaya diri" **[ISI hasil]** |
+| Bulan 1–2 | Uji coba ke 20–30 mahasiswa (`voic:study-report`), latih `voic-coach` dan bandingkan dengan model lama (`voic:compare-models`) | Kata pengisi per menit di telepon ke-3 lebih rendah dari telepon ke-1; ≥ 70% peserta setuju "lebih percaya diri" **[ISI hasil]** |
 | Bulan 3–4 | Pilot gratis di 1–2 prodi atau biro karier kampus sendiri | [ISI] mahasiswa aktif, surat pernyataan / testimoni dari prodi |
 | Bulan 5–6 | Dashboard dosen/biro karier, persona penguji per prodi | Prodi pilot bersedia lanjut berbayar atau merekomendasikan |
 | Bulan 7–9 | Penjualan ke [ISI] kampus lain; mode booth disewakan untuk job fair | [ISI] kontrak pertama |
@@ -63,7 +63,7 @@ dengan aplikasi yang memanggil API AI berbayar setiap kali pengguna bicara.
 
 - **Ekonomi:** biaya AI tidak naik seiring jumlah pengguna; pendapatan utama dari lisensi tahunan institusi yang berulang setiap tahun ajaran.
 - **Produk yang terus membaik:** setiap balasan penguji bisa dinilai pengguna (bagus/jelek). Balasan yang dinilai bagus dan dialog baru dari model guru (Kimi) menjadi data latih berikutnya, sehingga model lokal makin nyambung tanpa biaya API.
-- **Privasi sebagai nilai jual:** suara dan wajah diproses di perangkat; data tamu terhapus otomatis (default 7 hari); data uji coba hanya berupa kode dan skor.
+- **Privasi sebagai nilai jual:** wajah dianalisis di browser dan tidak pernah dikirim; mode offline memproses suara di perangkat (mode online memakai AI cloud, dan ini dijelaskan ke pengguna); data tamu terhapus otomatis (default 7 hari); data uji coba hanya berupa kode dan angka.
 - **Tim:** [ISI] siapa yang mengurus produk, AI, dan penjualan setelah lomba; rencana jika anggota lulus.
 - **Dampak sosial:** membantu mahasiswa dari kampus atau daerah yang tidak punya akses ke pelatih wawancara atau public speaking; bisa berjalan di lab kampus tanpa internet cepat.
 
@@ -75,5 +75,5 @@ dengan aplikasi yang memanggil API AI berbayar setiap kali pengguna bicara.
 |---|---|
 | Laptop/PC kampus terlalu lambat untuk AI lokal | Model lebih kecil hasil distilasi; satu server AI untuk satu lab; opsi AI cloud untuk kampus yang mengizinkan |
 | Kampus ragu membayar | Pilot gratis dulu, ukur kemajuan mahasiswa, tawarkan harga per prodi yang kecil |
-| Pesaing besar (chatbot AI umum) | Fokus pada format ujian sungguhan, rapor terukur, persona penguji lokal berbahasa Indonesia, dan offline/privat |
-| Penilaian AI dianggap tidak adil | Rapor menjelaskan dasar setiap skor; skor dipakai untuk latihan, bukan untuk kelulusan |
+| Pesaing besar (chatbot AI umum) | Lawan bicara dalam peran yang siap pakai (HR, dosen, investor) dengan gaya bicara lokal campur Indonesia–Inggris, membaca grogi dari wajah, catatan telepon yang jujur, dan mode offline untuk kampus |
+| AI mengarang atau salah tanggap | Tidak ada skor yang bisa dianggap tidak adil; penjaga kalimat membuang angka dan hasil karangan dari kalimat siap ucap; setiap perubahan diuji dengan telepon sungguhan |

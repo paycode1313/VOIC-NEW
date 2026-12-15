@@ -2,7 +2,7 @@
     'showOnInit' => request()->routeIs('dashboard') && Auth::check() && ! (Auth::user()?->has_completed_onboarding ?? false),
 ])
 
-{{-- Panduan Orientasi & Personalisasi: three short steps, then straight into the matching practice mode. --}}
+{{-- Getting to know a new account: who they want to call, how used they are to it (the examiner adapts), how a call works. --}}
 <div x-data="{
         isOpen: false,
         step: 1,
@@ -49,16 +49,16 @@
             </template>
         </div>
 
-        <h2 id="onboarding-title" class="mt-4 text-xl font-extrabold tracking-tight text-slate-900">Panduan Orientasi &amp; Personalisasi</h2>
+        <h2 id="onboarding-title" class="mt-4 text-xl font-extrabold tracking-tight text-slate-900">Kenalan dulu, yuk</h2>
 
         <div x-show="step === 1" class="mt-5">
-            <p class="text-sm font-semibold text-slate-600">Apa fokus simulasi yang sedang kamu persiapkan?</p>
+            <p class="text-sm font-semibold text-slate-600">Lagi siap-siap buat apa?</p>
             <div class="mt-3.5 grid gap-2.5">
                 @foreach ([
-                    'sidang_skripsi' => ['Sidang skripsi', 'Latihan mempertahankan metodologi & hasil riset'],
-                    'wawancara_kerja' => ['Wawancara kerja', 'Latihan menjawab HR recruiter dengan metode STAR'],
-                    'pitching_startup' => ['Pitching startup', 'Latihan mempresentasikan model bisnis ke investor'],
-                    'public_speaking' => ['Sekadar latihan bicara', 'Melatih kelancaran, tempo, dan rasa percaya diri'],
+                    'sidang_skripsi' => ['Sidang skripsi', 'Ngobrolin penelitianmu sama dosen penguji'],
+                    'wawancara_kerja' => ['Wawancara kerja', 'Ngobrolin karier dan pengalamanmu sama HR'],
+                    'pitching_startup' => ['Pitching startup', 'Ngobrolin startup-mu sama investor'],
+                    'public_speaking' => ['Sekadar latihan ngomong', 'Biar lebih lancar dan pede, campur Inggris juga boleh'],
                 ] as $value => [$label, $sub])
                     <button type="button" @click="goal = '{{ $value }}'"
                             :class="goal === '{{ $value }}' ? 'border-brand-600 bg-brand-50/60 ring-2 ring-brand-500/20' : 'border-slate-200/90 hover:border-slate-300 hover:bg-slate-50/60'"
@@ -77,12 +77,12 @@
         </div>
 
         <div x-show="step === 2" x-cloak class="mt-5">
-            <p class="text-sm font-semibold text-slate-600">Seberapa sering kamu bicara di depan penguji atau audiens?</p>
+            <p class="text-sm font-semibold text-slate-600">Seberapa sering kamu ngobrol sama dosen, HR, atau investor?</p>
             <div class="mt-3.5 grid gap-2.5">
                 @foreach ([
-                    'pemula' => ['Jarang, masih sering gugup', 'Penguji akan memberi ruang adaptasi di awal sesi'],
-                    'menengah' => ['Kadang-kadang, cukup percaya diri', 'Tantangan seimbang dengan pertanyaan lanjutan'],
-                    'mahir' => ['Sering, ingin diuji lebih keras', 'Pertanyaan kritis untuk menguji kedalaman argumen'],
+                    'pemula' => ['Jarang, masih sering gugup', 'Lawan bicaramu lebih sabar, pertanyaannya pendek dan gampang'],
+                    'menengah' => ['Kadang-kadang, cukup pede', 'Ngobrol santai seperti biasa'],
+                    'mahir' => ['Sering, pengin ditantang', 'Pertanyaan lanjutannya lebih tajam, tetap ramah'],
                 ] as $value => [$label, $sub])
                     <button type="button" @click="experience = '{{ $value }}'"
                             :class="experience === '{{ $value }}' ? 'border-brand-600 bg-brand-50/60 ring-2 ring-brand-500/20' : 'border-slate-200/90 hover:border-slate-300 hover:bg-slate-50/60'"
@@ -101,12 +101,12 @@
         </div>
 
         <div x-show="step === 3" x-cloak class="mt-5 space-y-3 text-sm text-slate-600">
-            <p class="font-bold text-slate-900">Cara kerja simulasi VOIC</p>
+            <p class="font-bold text-slate-900">Begini rasanya nelpon</p>
             <div class="space-y-2.5">
                 @foreach ([
-                    ['1', 'Penguji AI bicara duluan. Tahan tombol mikrofon (atau Spasi) saat menjawab.'],
-                    ['2', 'Tiga bagian terstruktur: Pemanasan, Kartu Topik 2 menit, dan Diskusi mendalam.'],
-                    ['3', 'Rapor instan dengan Band Score 0–9.0 di empat kriteria serta saran perbaikan per jawaban.'],
+                    ['1', 'Dia yang nyapa duluan. Mau jawab? Klik mic (atau Spasi), ngomong, lalu klik lagi buat kirim.'],
+                    ['2', 'Ngobrol aja kayak video call, boleh campur Indonesia-Inggris. Bukan tes, nggak ada nilai.'],
+                    ['3', 'Bingung mau ngomong apa? Bilang aja, nanti dikasih kalimat yang bisa kamu pakai. Setelah ditutup, ada catatan singkatnya.'],
                 ] as [$num, $text])
                     <div class="flex items-start gap-3 rounded-2xl border border-slate-100 bg-slate-50/70 p-3">
                         <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-600 text-xs font-extrabold text-white">{{ $num }}</span>
@@ -115,7 +115,7 @@
                 @endforeach
             </div>
             <p class="rounded-2xl bg-brand-50/70 p-3 text-xs font-medium text-brand-900 ring-1 ring-brand-500/15">
-                Tips: Gunakan headset di ruang yang tenang. Kamera bersifat opsional dan diproses langsung di perangkatmu untuk analisis kontak mata.
+                Tips: pakai headset di tempat yang tenang. Kamera nyala sendiri dan bisa kamu matikan; wajahmu dibaca langsung di perangkatmu, videonya tidak dikirim ke mana pun.
             </p>
         </div>
 

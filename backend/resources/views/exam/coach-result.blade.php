@@ -5,10 +5,12 @@
     $minutes = intdiv((int) $session->duration_seconds, 60);
     $seconds = (int) $session->duration_seconds % 60;
     $fillerWords = (array) config('exam.fillers', []);
-    $coachName = $mode['examiner']['name'];
+    $coachName = $blueprint->text($mode['examiner']['role'] ?? $mode['examiner']['name'], $language);
+    // "Ngobrol dengan Investor · Aplikasi kasir UMKM": the topic, since the title already names who they called.
+    $topic = str_contains((string) $session->scenario_type, ' · ') ? \Illuminate\Support\Str::after($session->scenario_type, ' · ') : null;
 @endphp
 
-<x-exam-layout :title="$isEn ? 'Coaching notes' : 'Catatan coaching'" :back="route('exam.index', $isEn ? ['lang' => 'en'] : [])">
+<x-exam-layout :lang="$language" :title="$isEn ? 'Call notes' : 'Catatan telepon'" :back="route('exam.index', $isEn ? ['lang' => 'en'] : [])">
     <div class="mx-auto max-w-4xl px-4 pb-24 pt-8 sm:px-6 sm:pt-12">
 
         <section class="rounded-3xl border border-black/5 bg-white p-6 dark:border-white/10 dark:bg-white/[0.03] sm:p-8">
@@ -17,9 +19,9 @@
                 <div>
                     <span class="inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold {{ $accent['soft'] }}">
                         @include('exam.partials.icon', ['name' => $mode['icon'], 'class' => 'h-4 w-4'])
-                        {{ $report['coach_title'] }} · {{ $coachName }}
+                        {{ $report['coach_title'] ?: $coachName }}{{ $topic ? ' · '.$topic : '' }}
                     </span>
-                    <h1 class="mt-3 text-3xl font-extrabold tracking-tight">{{ $isEn ? 'Your coaching notes' : 'Catatan coaching kamu' }}</h1>
+                    <h1 class="mt-3 text-3xl font-extrabold tracking-tight">{{ $isEn ? 'Notes from your call' : 'Catatan dari obrolan tadi' }}</h1>
                     <p class="mt-1 text-slate-600 dark:text-slate-400">{{ $isEn ? 'No score, just what to keep and what to practise next.' : 'Tanpa nilai. Ini yang sudah bagus dan yang perlu kamu latih berikutnya.' }}</p>
                 </div>
             </div>
@@ -38,7 +40,12 @@
             </div>
         </section>
 
-        @include('exam.partials.coach-notes', ['loadable' => ! $shared])
+        @if ($study ?? null)
+            {{-- User trial: which call this was, and the questionnaire after the third. --}}
+            @include('exam.partials.study')
+        @endif
+
+        @include('exam.partials.coach-notes', ['loadable' => ! $shared, 'hearable' => ! $shared])
         @if (! $shared && ($report['summary_source'] ?? null) === 'pending')
             {{-- The notes are on screen at once; the AI's version arrives here a few seconds later. --}}
             <div hidden x-data x-init="
@@ -51,13 +58,18 @@
 
         @unless ($shared)
             <section class="mt-4 flex flex-col items-center gap-5 rounded-3xl border border-black/5 bg-white p-5 dark:border-white/10 dark:bg-white/[0.03] sm:flex-row">
-                <div id="report-qr" data-url="{{ $shareUrl }}" class="h-36 w-36 shrink-0 rounded-xl bg-white p-1.5 [&_svg]:h-full [&_svg]:w-full" aria-label="{{ $isEn ? 'QR code to these notes' : 'QR code catatan ini' }}"></div>
+                @if ($shareUrl && $phoneQr)
+                    <div id="report-qr" data-url="{{ $shareUrl }}" class="h-36 w-36 shrink-0 rounded-xl bg-white p-1.5 [&_svg]:h-full [&_svg]:w-full" aria-label="{{ $isEn ? 'QR code to these notes' : 'QR code catatan ini' }}"></div>
+                @endif
                 <div class="flex-1 text-center sm:text-left">
-                    <p class="font-bold">{{ $isEn ? 'Take these notes home' : 'Bawa pulang catatan ini' }}</p>
-                    <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">{{ $isEn ? 'Scan with your phone. Valid for 7 days.' : 'Pindai dengan kamera HP. Berlaku 7 hari.' }}</p>
+                    @if ($shareUrl && $phoneQr)
+                        <p class="font-bold">{{ $isEn ? 'Take these notes home' : 'Bawa pulang catatan ini' }}</p>
+                        <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">{{ $isEn ? 'Scan with your phone. Valid for 7 days.' : 'Pindai dengan kamera HP. Berlaku 7 hari.' }}</p>
+                    @else
+                        <p class="font-bold">{{ $isEn ? 'Keep practising' : 'Lanjut latihan' }}</p>
+                    @endif
                     <div class="mt-3 flex flex-wrap justify-center gap-2 sm:justify-start">
                         <a href="{{ route('exam.setup', ['mode' => $modeKey] + ($isEn ? ['lang' => 'en'] : [])) }}" class="rounded-full bg-slate-900 px-4 py-2 text-sm font-bold text-white dark:bg-white dark:text-slate-900">{{ $isEn ? 'Chat again' : 'Ngobrol lagi' }}</a>
-                        <a href="{{ route('exam.setup', ['mode' => $modeKey, 'type' => 'exam'] + ($isEn ? ['lang' => 'en'] : [])) }}" class="rounded-full border border-black/10 px-4 py-2 text-sm font-semibold hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/10">{{ $isEn ? 'Try the mock exam' : 'Coba simulasi ujian' }}</a>
                         @if (\App\Http\Controllers\Web\BoothController::isUnlocked(request()))
                             <form method="POST" action="{{ route('booth.next') }}">@csrf<button class="rounded-full bg-emerald-400 px-4 py-2 text-sm font-bold text-slate-900">{{ $isEn ? 'Next visitor' : 'Pengunjung berikutnya' }}</button></form>
                         @endif
@@ -71,14 +83,16 @@
                     @endif
                 </div>
             </section>
-            @include('booth.partials.qr', ['target' => 'report-qr'])
+            @if ($shareUrl && $phoneQr)
+                @include('booth.partials.qr', ['target' => 'report-qr'])
+            @endif
         @endunless
 
         {{-- Full conversation --}}
         <section class="mt-6 rounded-3xl border border-black/5 bg-white p-5 dark:border-white/10 dark:bg-white/[0.03] sm:p-6">
             <h2 class="font-bold">{{ $isEn ? 'The conversation' : 'Isi obrolan' }}</h2>
             @if ($canRate)
-                <p class="mt-1 text-xs text-slate-500">{{ $isEn ? 'Rate the coach: 👍 helpful and natural, 👎 off. Good replies train the local AI.' : 'Nilai balasan coach: 👍 membantu & natural, 👎 kurang pas. Balasan yang bagus dipakai melatih AI lokal.' }}</p>
+                <p class="mt-1 text-xs text-slate-500">{{ $isEn ? 'Rate their replies: 👍 helpful and natural, 👎 off. Good replies train the local AI.' : 'Nilai balasan '.$coachName.': 👍 membantu & natural, 👎 kurang pas. Balasan yang bagus dipakai melatih AI lokal.' }}</p>
             @endif
             <div class="mt-4 space-y-3 text-sm">
                 @foreach ($transcript as $line)

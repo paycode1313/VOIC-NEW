@@ -1,6 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, Platform, StyleSheet, View } from 'react-native';
-import Svg, { Defs, Ellipse, LinearGradient as SvgLinearGradient, Rect, Stop } from 'react-native-svg';
+import Svg, {
+  ClipPath,
+  Defs,
+  Ellipse,
+  G,
+  Image as SvgImage,
+  LinearGradient as SvgLinearGradient,
+  Mask,
+  Path,
+  RadialGradient,
+  Rect,
+  Stop,
+} from 'react-native-svg';
 import { Asset } from 'expo-asset';
 
 const FRAME_MS = 1000 / 30;
@@ -22,6 +34,7 @@ const EXAMINER_CONFIG = {
       chin: 0.5078,
     },
     lidRgb: [222, 184, 160],
+    smileLift: 0.028,
   },
   dosen_penguji: {
     source: require('../../assets/avatars/dosen-portrait.webp'),
@@ -37,6 +50,7 @@ const EXAMINER_CONFIG = {
       chin: 0.6104,
     },
     lidRgb: [198, 152, 126],
+    smileLift: 0.005,
   },
   investor: {
     source: require('../../assets/avatars/investor-portrait.webp'),
@@ -52,6 +66,7 @@ const EXAMINER_CONFIG = {
       chin: 0.4951,
     },
     lidRgb: [204, 160, 134],
+    smileLift: 0.014,
   },
 };
 
@@ -78,74 +93,81 @@ function buildVisemeTimeline(text, rate = 0.96) {
     return { frames: [], totalMs: 0 };
   }
 
-  const speed = Math.max(0.75, Math.min(1.25, rate || 0.96));
+  const speed = Math.max(0.65, Math.min(1.5, rate || 0.96));
   const charScale = 1 / speed;
   const frames = [];
   let cursorMs = 0;
 
   for (let i = 0; i < clean.length; i += 1) {
     const ch = clean[i].toLowerCase();
-    let durationMs = 62 * charScale;
-    let open = 0.34;
-    let round = 0.25;
+    const prev = i > 0 ? clean[i - 1].toLowerCase() : ' ';
+    let durationMs = 74 * charScale;
+    let open = 0.28;
+    let round = 0.24;
+    let closed = false;
 
     if (ch === 'a') {
-      durationMs = 95 * charScale;
-      open = 0.96;
+      durationMs = 102 * charScale;
+      open = 0.88;
       round = 0.14;
     } else if (ch === 'o' || ch === 'u') {
-      durationMs = 92 * charScale;
-      open = 0.78;
-      round = 0.88;
+      durationMs = 98 * charScale;
+      open = 0.68;
+      round = 0.86;
     } else if (ch === 'e' || ch === 'i') {
-      durationMs = 82 * charScale;
-      open = 0.64;
+      durationMs = 90 * charScale;
+      open = 0.56;
       round = 0.08;
     } else if (ch === 'b' || ch === 'p' || ch === 'm') {
-      durationMs = 54 * charScale;
-      open = 0.05;
+      durationMs = 68 * charScale;
+      open = 0.03;
       round = 0.2;
+      closed = true;
     } else if (ch === ' ') {
-      durationMs = 50 * charScale;
-      open = 0.12;
+      durationMs = 62 * charScale;
+      open = 0.06;
       round = 0.2;
+      closed = true;
     } else if (ch === ',' || ch === ';' || ch === ':') {
-      durationMs = 175 * charScale;
+      durationMs = 210 * charScale;
       open = 0.0;
       round = 0.2;
+      closed = true;
     } else if (ch === '.' || ch === '?' || ch === '!') {
-      durationMs = 310 * charScale;
+      durationMs = 340 * charScale;
       open = 0.0;
       round = 0.2;
+      closed = true;
     } else if (/[a-z0-9]/.test(ch)) {
-      durationMs = 58 * charScale;
-      open = 0.42;
-      round = 0.3;
+      // Smooth consonant clusters instead of chattering on every letter.
+      const isSecondConsonant = !'aeiou'.includes(prev) && /[a-z0-9]/.test(prev);
+      durationMs = (isSecondConsonant ? 54 : 68) * charScale;
+      open = isSecondConsonant ? 0.2 : 0.3;
+      round = 0.26;
     } else {
       continue;
     }
 
-    frames.push({ startMs: cursorMs, endMs: cursorMs + durationMs, open, round });
+    frames.push({ charIndex: i, startMs: cursorMs, endMs: cursorMs + durationMs, open, round, closed });
     cursorMs += durationMs;
   }
 
   return { frames, totalMs: cursorMs };
 }
 
-function sampleVisemeAt(timeline, elapsedMs) {
+function findVisemeOffsetMs(timeline, charIndex) {
+  if (!timeline?.frames?.length || typeof charIndex !== 'number') return 0;
+  const frame = timeline.frames.find((f) => f.charIndex >= charIndex);
+  return frame ? frame.startMs : timeline.totalMs;
+}
+
+function sampleVisemeAt(timeline, posMs) {
   const { frames, totalMs } = timeline;
   if (!frames.length || totalMs <= 0) {
-    const t = elapsedMs / 1000;
-    const syllable = Math.max(0, Math.sin(t * 9.3) * 0.6 + Math.sin(t * 13.7 + 1.3) * 0.4);
-    return {
-      open: Math.min(1, syllable * 0.8),
-      round: 0.5 + 0.5 * Math.sin(t * 2.3),
-    };
+    return null;
   }
-
-  const pos = elapsedMs % Math.max(1, totalMs + 220);
-  if (pos >= totalMs) {
-    return { open: 0, round: 0.2 };
+  if (posMs < 0 || posMs >= totalMs) {
+    return { open: 0, round: 0.2, closed: true };
   }
 
   let lo = 0;
@@ -153,15 +175,77 @@ function sampleVisemeAt(timeline, elapsedMs) {
   while (lo <= hi) {
     const mid = (lo + hi) >> 1;
     const f = frames[mid];
-    if (pos < f.startMs) {
+    if (posMs < f.startMs) {
       hi = mid - 1;
-    } else if (pos > f.endMs) {
+    } else if (posMs > f.endMs) {
       lo = mid + 1;
     } else {
-      return { open: f.open, round: f.round };
+      return f;
     }
   }
-  return { open: 0.14, round: 0.2 };
+  return { open: 0.12, round: 0.2, closed: false };
+}
+
+function computeTargetMouth({
+  timeline,
+  audioCurrentTime,
+  audioDuration,
+  lastAudioTimeAt,
+  speechSync,
+  speakingStartedAt,
+  audioBuffer,
+  now,
+  currentRound,
+}) {
+  let targetOpen = 0;
+  let targetRound = currentRound;
+
+  if (audioDuration > 0 && timeline.totalMs > 0) {
+    const clockDrift = audioCurrentTime > 0 && lastAudioTimeAt > 0
+      ? Math.min(0.12, Math.max(0, (now - lastAudioTimeAt) / 1000))
+      : Math.min(0.08, Math.max(0, (now - (speakingStartedAt || now)) / 1000));
+    const posSec = Math.min(audioDuration, Math.max(0, audioCurrentTime + clockDrift));
+    const ratio = posSec / audioDuration;
+    const viseme = sampleVisemeAt(timeline, ratio * timeline.totalMs);
+    const env = audioBuffer ? sampleAudioEnvelope(audioBuffer, posSec) : null;
+
+    if (env) {
+      if (env.open < 0.04) {
+        targetOpen = 0;
+      } else if (viseme) {
+        targetOpen = viseme.closed
+          ? env.open * 0.22
+          : Math.min(1, env.open * 0.68 + viseme.open * 0.32);
+      } else {
+        targetOpen = env.open;
+      }
+      targetRound = viseme ? env.round * 0.55 + viseme.round * 0.45 : env.round;
+      return { targetOpen, targetRound };
+    }
+
+    if (viseme) {
+      return { targetOpen: viseme.open, targetRound: viseme.round };
+    }
+  }
+
+  if (timeline.frames.length && timeline.totalMs > 0) {
+    let posMs = Math.max(0, now - (speakingStartedAt || now));
+    if (speechSync?.charAt) {
+      const baseMs = findVisemeOffsetMs(timeline, speechSync.charIndex);
+      posMs = baseMs + Math.max(0, now - speechSync.charAt);
+    }
+    const viseme = sampleVisemeAt(timeline, posMs);
+    if (viseme) {
+      return { targetOpen: viseme.open, targetRound: viseme.round };
+    }
+  }
+
+  const t = Math.max(0, now - (speakingStartedAt || now)) / 1000;
+  const syllable = Math.max(0, Math.sin(t * 9.3) * 0.6 + Math.sin(t * 13.7 + 1.3) * 0.4);
+  return {
+    targetOpen: Math.min(0.72, syllable * 0.7),
+    targetRound: 0.5 + 0.5 * Math.sin(t * 2.3),
+  };
 }
 
 /**
@@ -217,7 +301,9 @@ function computeCropRect(W, H, cw, ch, rig) {
   }
 
   const cropX = Math.max(0, Math.min(W - cropW, cx * W - cropW / 2));
-  const cropY = Math.max(0, Math.min(H - cropH, cy * H - cropH / 2));
+  const headAnchoredY = eyeY * H - cropH * 0.36;
+  const centeredY = cy * H - cropH / 2;
+  const cropY = Math.max(0, Math.min(H - cropH, Math.min(centeredY, headAnchoredY)));
 
   return { x: cropX, y: cropY, width: cropW, height: cropH, scale };
 }
@@ -234,14 +320,21 @@ function WebTalkingAvatar({
   dialogue,
   audioUrl,
   audioCurrentTime,
+  audioDuration,
+  speechSync,
   speakingRate,
+  altText,
+  reducedMotion,
 }) {
   const canvasRef = useRef(null);
   const stateRef = useRef({
     isSpeaking,
     isThinking,
     isListening,
+    reducedMotion,
     audioCurrentTime,
+    audioDuration,
+    speechSync,
     lastAudioTimeSeen: 0,
     lastAudioTimeAt: 0,
     speakingStartedAt: 0,
@@ -256,6 +349,9 @@ function WebTalkingAvatar({
   stateRef.current.isSpeaking = isSpeaking;
   stateRef.current.isThinking = isThinking;
   stateRef.current.isListening = isListening;
+  stateRef.current.reducedMotion = reducedMotion;
+  stateRef.current.audioDuration = audioDuration;
+  stateRef.current.speechSync = speechSync;
   if (audioCurrentTime !== stateRef.current.lastAudioTimeSeen) {
     stateRef.current.lastAudioTimeSeen = audioCurrentTime;
     stateRef.current.lastAudioTimeAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -263,14 +359,16 @@ function WebTalkingAvatar({
   stateRef.current.audioCurrentTime = audioCurrentTime;
 
   useEffect(() => {
-    stateRef.current.timeline = buildVisemeTimeline(dialogue, speakingRate);
-  }, [dialogue, speakingRate]);
+    const activeText = speechSync?.text || dialogue;
+    const activeRate = speechSync?.rate || speakingRate;
+    stateRef.current.timeline = buildVisemeTimeline(activeText, activeRate);
+  }, [dialogue, speakingRate, speechSync?.text, speechSync?.rate]);
 
   useEffect(() => {
     if (isSpeaking) {
       stateRef.current.speakingStartedAt = performance.now();
     }
-  }, [isSpeaking, dialogue, audioUrl]);
+  }, [isSpeaking, dialogue, audioUrl, speechSync?.startedAt]);
 
   useEffect(() => {
     let cancelled = false;
@@ -334,12 +432,63 @@ function WebTalkingAvatar({
     let lidShade = config.lidRgb;
     let crop = null;
     let jawLayer = null;
+    let warpCache = null;
 
     const img = new window.Image();
     if (/^https?:\/\//i.test(imageUri) && !imageUri.startsWith(window.location.origin)) {
       img.crossOrigin = 'anonymous';
     }
     img.decoding = 'async';
+
+    const buildWarpCache = () => {
+      try {
+        const W = img.naturalWidth;
+        const H = img.naturalHeight;
+        const rig = config.rig;
+        const mouthSrcX = rig.mouth[0] * W;
+        const mouthSrcY = rig.mouth[1] * H;
+        const jawLenSrc = (rig.chin - rig.mouth[1]) * H;
+        const halfMouthSrcW = (rig.mouthW * W) / 2;
+        const srcLeft = mouthSrcX - halfMouthSrcW * 1.65;
+        const srcTop = mouthSrcY - jawLenSrc * 0.14;
+        const srcW = halfMouthSrcW * 3.3;
+        const srcH = jawLenSrc * 1.28;
+        const PW = 140;
+        const PH = 100;
+
+        const sc = document.createElement('canvas');
+        sc.width = PW;
+        sc.height = PH;
+        const sctx = sc.getContext('2d', { willReadFrequently: true });
+        sctx.drawImage(img, srcLeft, srcTop, srcW, srcH, 0, 0, PW, PH);
+        const srcPixels = sctx.getImageData(0, 0, PW, PH).data;
+
+        const oc = document.createElement('canvas');
+        oc.width = PW;
+        oc.height = PH;
+        const octx = oc.getContext('2d');
+        const outImg = octx.createImageData(PW, PH);
+
+        warpCache = {
+          PW,
+          PH,
+          srcLeft,
+          srcTop,
+          srcW,
+          srcH,
+          srcPixels,
+          oc,
+          octx,
+          outImg,
+          mouthPatchY: (0.14 / 1.28) * PH,
+          chinPatchY: (1.14 / 1.28) * PH,
+          lipsBaseRx: (1.0 / 3.3) * PW,
+          smileLift: (config.smileLift ?? 0.012) * PH,
+        };
+      } catch (e) {
+        warpCache = null;
+      }
+    };
 
     const resizeAndCrop = () => {
       if (!img.naturalWidth) return;
@@ -410,25 +559,24 @@ function WebTalkingAvatar({
       let targetRound = round;
 
       if (s.isSpeaking) {
-        const elapsedMs = Math.max(0, now - (s.speakingStartedAt || now));
-        const clockDrift = s.audioCurrentTime > 0 && s.lastAudioTimeAt > 0
-          ? Math.min(0.25, Math.max(0, (now - s.lastAudioTimeAt) / 1000))
-          : 0;
-        const posSec = s.audioCurrentTime > 0 ? s.audioCurrentTime + clockDrift : elapsedMs / 1000;
-        const env = s.audioBuffer ? sampleAudioEnvelope(s.audioBuffer, posSec) : null;
-        if (env) {
-          targetOpen = env.open;
-          targetRound = env.round;
-        } else {
-          const viseme = sampleVisemeAt(s.timeline, elapsedMs);
-          targetOpen = viseme.open;
-          targetRound = viseme.round;
-        }
+        const res = computeTargetMouth({
+          timeline: s.timeline,
+          audioCurrentTime: s.audioCurrentTime,
+          audioDuration: s.audioDuration,
+          lastAudioTimeAt: s.lastAudioTimeAt,
+          speechSync: s.speechSync,
+          speakingStartedAt: s.speakingStartedAt,
+          audioBuffer: s.audioBuffer,
+          now,
+          currentRound: round,
+        });
+        targetOpen = res.targetOpen;
+        targetRound = res.targetRound;
       }
 
-      const speed = targetOpen > open ? 0.65 : 0.36;
+      const speed = targetOpen > open ? 0.68 : 0.42;
       open += (targetOpen - open) * Math.min(1, speed * (dt / FRAME_MS));
-      round += (targetRound - round) * 0.25;
+      round += (targetRound - round) * 0.28;
 
       if (!blinkStartedAt && now >= nextBlinkAt) {
         blinkStartedAt = now;
@@ -451,22 +599,15 @@ function WebTalkingAvatar({
       }
 
       const t = (now - startedAt) / 1000;
-      const breathe = Math.sin(t * 1.6) * 0.004;
-      let tilt = Math.sin(t * 0.45) * 0.5;
-      let dx = Math.sin(t * 0.3) * 0.0025;
-      let dy = breathe;
-      let zoom = 1;
-
-      if (s.isSpeaking) {
-        tilt += Math.sin(t * 1.9) * 1.2 + open * 0.65;
-        dy += open * 0.0045;
-      } else if (s.isListening) {
-        zoom = 1.02;
-        dy += Math.max(0, Math.sin(t * 3.1)) ** 3 * 0.01;
-      } else if (s.isThinking) {
-        tilt += 3.5;
-        dx += 0.005;
-      }
+      const breathe = s.reducedMotion ? 0 : Math.sin(t * 1.1) * 0.0015;
+      const tilt = s.reducedMotion ? 0 : s.isThinking ? 1.8 : 0;
+      const dx = s.reducedMotion ? 0 : s.isThinking ? 0.003 : 0;
+      const dy = s.reducedMotion
+        ? 0
+        : s.isListening
+          ? breathe + Math.max(0, Math.sin(t * 2.4)) ** 4 * 0.0035
+          : breathe;
+      const zoom = s.reducedMotion ? 1 : s.isListening ? 1.015 : 1;
 
       const W = img.naturalWidth;
       const H = img.naturalHeight;
@@ -500,56 +641,182 @@ function WebTalkingAvatar({
       );
 
       if (open >= 0.02) {
-        const mouthX = px(rig.mouth[0]);
-        const mouthY = py(rig.mouth[1]);
-        const jawLength = (rig.chin - rig.mouth[1]) * H * scale;
-        const drop = open * jawLength * 0.28;
-        const halfWidth = (rig.mouthW * W * scale) / 2;
-        const lipsHalf = halfWidth * (0.84 - round * 0.22);
+        if (warpCache) {
+          const {
+            PW,
+            PH,
+            srcLeft,
+            srcTop,
+            srcW,
+            srcH,
+            srcPixels,
+            oc,
+            octx,
+            outImg,
+            mouthPatchY,
+            chinPatchY,
+            lipsBaseRx,
+            smileLift,
+          } = warpCache;
+          const out = outImg.data;
+          const cx = PW * 0.5;
+          const maxDropPx = open * (chinPatchY - mouthPatchY) * 0.17;
+          const lipsRx = lipsBaseRx * (0.86 - round * 0.16);
+          const blendRx = PW * 0.44;
+          const vSpan = PH - mouthPatchY - 2;
 
-        ctx.save();
-        ctx.beginPath();
-        ctx.ellipse(mouthX, mouthY + drop * 0.45, lipsHalf, drop * 0.68 + 0.5, 0, 0, Math.PI * 2);
-        ctx.clip();
-        const inside = ctx.createLinearGradient(0, mouthY - 2, 0, mouthY + drop);
-        inside.addColorStop(0, '#2a1012');
-        inside.addColorStop(1, '#4a1c20');
-        ctx.fillStyle = inside;
-        ctx.fillRect(mouthX - lipsHalf, mouthY - drop, lipsHalf * 2, drop * 3);
-        if (open > 0.25) {
-          ctx.fillStyle = 'rgba(236, 230, 222, 0.88)';
-          ctx.fillRect(mouthX - lipsHalf * 0.62, mouthY - 1, lipsHalf * 1.24, Math.max(1.5, drop * 0.25));
+          for (let y = 0; y < PH; y += 1) {
+            const rowBase = y * PW * 4;
+
+            for (let x = 0; x < PW; x += 1) {
+              const di = rowBase + x * 4;
+              const dxAbs = Math.abs(x - cx);
+              if (dxAbs >= blendRx) {
+                out[di] = srcPixels[di];
+                out[di + 1] = srcPixels[di + 1];
+                out[di + 2] = srcPixels[di + 2];
+                out[di + 3] = 255;
+                continue;
+              }
+
+              const lipT = Math.min(1, dxAbs / Math.max(1, lipsRx));
+              const seamY = mouthPatchY - smileLift * (lipT * lipT);
+              if (y <= seamY) {
+                out[di] = srcPixels[di];
+                out[di + 1] = srcPixels[di + 1];
+                out[di + 2] = srcPixels[di + 2];
+                out[di + 3] = 255;
+                continue;
+              }
+
+              const ny = Math.min(1, (y - seamY) / Math.max(1, vSpan));
+              const wy = Math.pow(1 - ny, 1.45);
+              const wx = 0.5 * (1 + Math.cos((Math.PI * dxAbs) / blendRx));
+              const d = maxDropPx * wx * wy;
+              const inLips = dxAbs < lipsRx;
+              const gapH = inLips ? maxDropPx * (1 - lipT * lipT) : 0;
+              const sy = inLips ? y - d : Math.max(seamY, y - d);
+
+              if (inLips && sy < seamY && gapH >= 0.7) {
+                const gapT = Math.min(1, Math.max(0, (y - seamY) / gapH));
+                let mr = 34 + gapT * 36;
+                let mg = 12 + gapT * 14;
+                let mb = 14 + gapT * 15;
+
+                if (open > 0.24 && dxAbs < lipsRx * 0.62 && gapT > 0.1 && gapT < 0.44) {
+                  const shade = Math.min(1, (gapT - 0.1) / 0.12);
+                  const tx = 1 - Math.pow(dxAbs / (lipsRx * 0.62), 2);
+                  const teethAlpha = 0.7 * shade * tx;
+                  mr = mr * (1 - teethAlpha) + 226 * teethAlpha;
+                  mg = mg * (1 - teethAlpha) + 218 * teethAlpha;
+                  mb = mb * (1 - teethAlpha) + 208 * teethAlpha;
+                }
+
+                // Soften top & bottom lip edges (anti-aliased 1.2px transition into photo pixels).
+                const edgeDist = Math.min(y - seamY, seamY + gapH - y);
+                const edgeBlend = Math.min(1, Math.max(0, edgeDist / 1.2));
+                const sY = Math.min(PH - 1, Math.max(0, Math.round(seamY)));
+                const si = (sY * PW + x) * 4;
+                out[di] = srcPixels[si] * (1 - edgeBlend) + mr * edgeBlend;
+                out[di + 1] = srcPixels[si + 1] * (1 - edgeBlend) + mg * edgeBlend;
+                out[di + 2] = srcPixels[si + 2] * (1 - edgeBlend) + mb * edgeBlend;
+                out[di + 3] = 255;
+              } else {
+                const clampedSy = Math.max(seamY, Math.min(PH - 1, sy));
+                const y0 = Math.floor(clampedSy);
+                const y1 = Math.min(PH - 1, y0 + 1);
+                const f = clampedSy - y0;
+                const i0 = (y0 * PW + x) * 4;
+                const i1 = (y1 * PW + x) * 4;
+                out[di] = srcPixels[i0] + (srcPixels[i1] - srcPixels[i0]) * f;
+                out[di + 1] = srcPixels[i0 + 1] + (srcPixels[i1 + 1] - srcPixels[i0 + 1]) * f;
+                out[di + 2] = srcPixels[i0 + 2] + (srcPixels[i1 + 2] - srcPixels[i0 + 2]) * f;
+                out[di + 3] = 255;
+              }
+            }
+          }
+
+          octx.putImageData(outImg, 0, 0);
+          ctx.drawImage(
+            oc,
+            0,
+            0,
+            PW,
+            PH,
+            (srcLeft - crop.x) * scale,
+            (srcTop - crop.y) * scale,
+            srcW * scale,
+            srcH * scale
+          );
+        } else {
+          const mouthX = px(rig.mouth[0]);
+          const mouthY = py(rig.mouth[1]);
+          const jawLength = (rig.chin - rig.mouth[1]) * H * scale;
+          const drop = open * jawLength * 0.14;
+          const halfWidth = (rig.mouthW * W * scale) / 2;
+          const lipsHalf = halfWidth * (0.86 - round * 0.18);
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(mouthX - lipsHalf, mouthY);
+          ctx.quadraticCurveTo(mouthX, mouthY + drop * 0.05, mouthX + lipsHalf, mouthY);
+          ctx.quadraticCurveTo(mouthX, mouthY + drop * 1.15, mouthX - lipsHalf, mouthY);
+          ctx.closePath();
+          ctx.clip();
+
+          const inside = ctx.createLinearGradient(0, mouthY, 0, mouthY + drop);
+          inside.addColorStop(0, '#180709');
+          inside.addColorStop(0.45, '#2d1013');
+          inside.addColorStop(1, '#4a1c20');
+          ctx.fillStyle = inside;
+          ctx.fillRect(mouthX - lipsHalf, mouthY, lipsHalf * 2, drop * 1.2 + 2);
+
+          if (open > 0.28) {
+            ctx.fillStyle = 'rgba(226, 218, 208, 0.72)';
+            ctx.beginPath();
+            ctx.ellipse(
+              mouthX,
+              mouthY + drop * 0.2,
+              lipsHalf * 0.56,
+              Math.max(1.2, drop * 0.16),
+              0,
+              0,
+              Math.PI * 2
+            );
+            ctx.fill();
+          }
+          ctx.restore();
+
+          if (!jawLayer) jawLayer = document.createElement('canvas');
+          const regionW = halfWidth * 2 * 1.85;
+          const regionH = jawLength * 1.25;
+          jawLayer.width = Math.max(1, Math.round(regionW));
+          jawLayer.height = Math.max(1, Math.round(regionH));
+          const lctx = jawLayer.getContext('2d');
+          lctx.clearRect(0, 0, jawLayer.width, jawLayer.height);
+          const srcX = crop.x + (mouthX - regionW / 2) / scale;
+          const srcY = rig.mouth[1] * H;
+          lctx.drawImage(img, srcX, srcY, regionW / scale, regionH / scale, 0, 0, jawLayer.width, jawLayer.height);
+
+          lctx.globalCompositeOperation = 'destination-in';
+          const radial = lctx.createRadialGradient(
+            jawLayer.width / 2,
+            jawLayer.height * 0.28,
+            jawLayer.width * 0.16,
+            jawLayer.width / 2,
+            jawLayer.height * 0.4,
+            Math.max(jawLayer.width, jawLayer.height) * 0.54
+          );
+          radial.addColorStop(0, 'rgba(0,0,0,1)');
+          radial.addColorStop(0.7, 'rgba(0,0,0,1)');
+          radial.addColorStop(0.88, 'rgba(0,0,0,0.35)');
+          radial.addColorStop(1, 'rgba(0,0,0,0)');
+          lctx.fillStyle = radial;
+          lctx.fillRect(0, 0, jawLayer.width, jawLayer.height);
+          lctx.globalCompositeOperation = 'source-over';
+
+          ctx.drawImage(jawLayer, mouthX - regionW / 2, mouthY + drop);
         }
-        ctx.restore();
-
-        if (!jawLayer) jawLayer = document.createElement('canvas');
-        const regionW = halfWidth * 2 * 2.1;
-        const regionH = jawLength * 1.35;
-        jawLayer.width = Math.max(1, Math.round(regionW));
-        jawLayer.height = Math.max(1, Math.round(regionH));
-        const lctx = jawLayer.getContext('2d');
-        lctx.clearRect(0, 0, jawLayer.width, jawLayer.height);
-        const srcX = crop.x + (mouthX - regionW / 2) / scale;
-        const srcY = rig.mouth[1] * H;
-        lctx.drawImage(img, srcX, srcY, regionW / scale, regionH / scale, 0, 0, jawLayer.width, jawLayer.height);
-
-        lctx.globalCompositeOperation = 'destination-in';
-        const sides = lctx.createLinearGradient(0, 0, jawLayer.width, 0);
-        sides.addColorStop(0, 'rgba(0,0,0,0)');
-        sides.addColorStop(0.28, 'rgba(0,0,0,1)');
-        sides.addColorStop(0.72, 'rgba(0,0,0,1)');
-        sides.addColorStop(1, 'rgba(0,0,0,0)');
-        lctx.fillStyle = sides;
-        lctx.fillRect(0, 0, jawLayer.width, jawLayer.height);
-        const bottom = lctx.createLinearGradient(0, 0, 0, jawLayer.height);
-        bottom.addColorStop(0, 'rgba(0,0,0,1)');
-        bottom.addColorStop(0.7, 'rgba(0,0,0,1)');
-        bottom.addColorStop(1, 'rgba(0,0,0,0)');
-        lctx.fillStyle = bottom;
-        lctx.fillRect(0, 0, jawLayer.width, jawLayer.height);
-        lctx.globalCompositeOperation = 'source-over';
-
-        ctx.drawImage(jawLayer, mouthX - regionW / 2, mouthY + drop);
       }
 
       if (blink >= 0.05) {
@@ -596,6 +863,7 @@ function WebTalkingAvatar({
     img.onload = () => {
       if (destroyed) return;
       sampleLidColor();
+      buildWarpCache();
       resizeAndCrop();
       ready = true;
       rafId = window.requestAnimationFrame(drawLoop);
@@ -610,9 +878,19 @@ function WebTalkingAvatar({
 
   return (
     <View style={styles.fill}>
-      <Image source={config.source} style={styles.fill} resizeMode="cover" />
+      <Image
+        source={config.source}
+        accessibilityLabel={altText}
+        style={[
+          styles.fill,
+          Platform.OS === 'web' && { objectFit: 'cover', objectPosition: 'center 15%' },
+        ]}
+        resizeMode="cover"
+      />
       {React.createElement('canvas', {
         ref: canvasRef,
+        role: 'img',
+        'aria-label': altText,
         style: {
           position: 'absolute',
           inset: 0,
@@ -626,10 +904,22 @@ function WebTalkingAvatar({
 }
 
 /**
- * Native renderer (Android/iOS): membelah rahang bawah sebagai layer gambar terpisah yang
- * bergeser turun sesuai bukaan kata + rongga mulut/gigi SVG + kedipan mata + gerak kepala.
+ * Native renderer (Android/iOS): membelah rahang bawah di dalam SVG dengan radial feather mask
+ * agar tidak ada garis potongan kotak, disinkronkan dengan audioCurrentTime/duration & onBoundary.
  */
-function NativeTalkingAvatar({ config, isSpeaking, isThinking, isListening, dialogue, speakingRate }) {
+function NativeTalkingAvatar({
+  config,
+  isSpeaking,
+  isThinking,
+  isListening,
+  dialogue,
+  audioCurrentTime,
+  audioDuration,
+  speechSync,
+  speakingRate,
+  altText,
+  reducedMotion,
+}) {
   const [tileSize, setTileSize] = useState({ width: 0, height: 0 });
   const [mouthState, setMouthState] = useState({ open: 0, round: 0.25, blink: 0 });
   const lastRenderedRef = useRef({ open: 0, blink: 0 });
@@ -637,40 +927,60 @@ function NativeTalkingAvatar({ config, isSpeaking, isThinking, isListening, dial
   const headZoom = useRef(new Animated.Value(1.03)).current;
 
   const assetMeta = useMemo(() => Asset.fromModule(config.source), [config.source]);
-  const timeline = useMemo(() => buildVisemeTimeline(dialogue, speakingRate), [dialogue, speakingRate]);
+  const activeText = speechSync?.text || dialogue;
+  const activeRate = speechSync?.rate || speakingRate;
+  const timeline = useMemo(() => buildVisemeTimeline(activeText, activeRate), [activeText, activeRate]);
+
+  const stateRef = useRef({
+    isSpeaking,
+    audioCurrentTime,
+    audioDuration,
+    speechSync,
+    timeline,
+    lastAudioTimeSeen: 0,
+    lastAudioTimeAt: 0,
+    speakingStartedAt: 0,
+  });
+
+  stateRef.current.isSpeaking = isSpeaking;
+  stateRef.current.audioDuration = audioDuration;
+  stateRef.current.speechSync = speechSync;
+  stateRef.current.timeline = timeline;
+  if (audioCurrentTime !== stateRef.current.lastAudioTimeSeen) {
+    stateRef.current.lastAudioTimeSeen = audioCurrentTime;
+    stateRef.current.lastAudioTimeAt = Date.now();
+  }
+  stateRef.current.audioCurrentTime = audioCurrentTime;
 
   useEffect(() => {
+    if (isSpeaking) {
+      stateRef.current.speakingStartedAt = Date.now();
+    }
+  }, [isSpeaking, dialogue, speechSync?.startedAt]);
+
+  useEffect(() => {
+    if (reducedMotion) {
+      headZoom.setValue(1);
+      headTilt.setValue(0);
+      return;
+    }
+
     Animated.timing(headZoom, {
-      toValue: isListening ? 1.06 : 1.03,
+      toValue: isListening ? 1.045 : 1.03,
       duration: 320,
       useNativeDriver: true,
     }).start();
 
-    if (isSpeaking) {
-      const sway = Animated.loop(
-        Animated.sequence([
-          Animated.timing(headTilt, { toValue: 1, duration: 650, useNativeDriver: true }),
-          Animated.timing(headTilt, { toValue: -1, duration: 850, useNativeDriver: true }),
-          Animated.timing(headTilt, { toValue: 0, duration: 650, useNativeDriver: true }),
-        ])
-      );
-      sway.start();
-      return () => sway.stop();
-    }
-
-    if (isThinking) {
-      Animated.timing(headTilt, { toValue: 2.2, duration: 350, useNativeDriver: true }).start();
-      return undefined;
-    }
-
-    Animated.timing(headTilt, { toValue: 0, duration: 350, useNativeDriver: true }).start();
-    return undefined;
-  }, [isSpeaking, isThinking, isListening]);
+    Animated.timing(headTilt, {
+      toValue: isThinking ? 1.5 : 0,
+      duration: 380,
+      useNativeDriver: true,
+    }).start();
+  }, [isSpeaking, isThinking, isListening, reducedMotion]);
 
   useEffect(() => {
     let rafId = 0;
     let lastFrame = 0;
-    const speakingStart = Date.now();
     let currentOpen = 0;
     let currentRound = 0.25;
     let blink = 0;
@@ -684,17 +994,28 @@ function NativeTalkingAvatar({ config, isSpeaking, isThinking, isListening, dial
       const dt = Math.min(100, now - (lastFrame || now));
       lastFrame = now;
 
+      const s = stateRef.current;
       let targetOpen = 0;
       let targetRound = currentRound;
-      if (isSpeaking) {
-        const viseme = sampleVisemeAt(timeline, now - speakingStart);
-        targetOpen = viseme.open;
-        targetRound = viseme.round;
+      if (s.isSpeaking) {
+        const res = computeTargetMouth({
+          timeline: s.timeline,
+          audioCurrentTime: s.audioCurrentTime,
+          audioDuration: s.audioDuration,
+          lastAudioTimeAt: s.lastAudioTimeAt,
+          speechSync: s.speechSync,
+          speakingStartedAt: s.speakingStartedAt,
+          audioBuffer: null,
+          now,
+          currentRound,
+        });
+        targetOpen = res.targetOpen;
+        targetRound = res.targetRound;
       }
 
-      const speed = targetOpen > currentOpen ? 0.65 : 0.36;
+      const speed = targetOpen > currentOpen ? 0.68 : 0.42;
       currentOpen += (targetOpen - currentOpen) * Math.min(1, speed * (dt / NATIVE_FRAME_MS));
-      currentRound += (targetRound - currentRound) * 0.25;
+      currentRound += (targetRound - currentRound) * 0.28;
 
       if (!blinkStartedAt && now >= nextBlinkAt) {
         blinkStartedAt = now;
@@ -705,7 +1026,7 @@ function NativeTalkingAvatar({ config, isSpeaking, isThinking, isListening, dial
         if (bt >= 1) {
           blink = 0;
           blinkStartedAt = 0;
-          nextBlinkAt = now + (isSpeaking ? 2600 : 3400) * (0.6 + Math.random() * 0.7);
+          nextBlinkAt = now + (s.isSpeaking ? 2600 : 3400) * (0.6 + Math.random() * 0.7);
         }
       }
 
@@ -719,7 +1040,7 @@ function NativeTalkingAvatar({ config, isSpeaking, isThinking, isListening, dial
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [isSpeaking, timeline]);
+  }, []);
 
   const W = assetMeta?.width || 768;
   const H = assetMeta?.height || 768;
@@ -738,8 +1059,8 @@ function NativeTalkingAvatar({ config, isSpeaking, isThinking, isListening, dial
     const mouthY = py(rig.mouth[1]);
     const jawLength = (rig.chin - rig.mouth[1]) * H * crop.scale;
     const halfWidth = (rig.mouthW * W * crop.scale) / 2;
-    const jawWidth = halfWidth * 2 * 1.65;
-    const jawHeight = jawLength * 1.15;
+    const jawWidth = halfWidth * 2 * 1.85;
+    const jawHeight = jawLength * 1.25;
     const jawLeft = mouthX - jawWidth / 2;
 
     return {
@@ -766,8 +1087,12 @@ function NativeTalkingAvatar({ config, isSpeaking, isThinking, isListening, dial
   });
 
   const [r, g, b] = config.lidRgb;
-  const drop = layout ? mouthState.open * layout.jawLength * 0.34 : 0;
-  const lipsHalf = layout ? layout.halfWidth * (0.86 - mouthState.round * 0.22) : 0;
+  const drop = layout ? mouthState.open * layout.jawLength * 0.14 : 0;
+  const lipsHalf = layout ? layout.halfWidth * (0.86 - mouthState.round * 0.18) : 0;
+  const jawTop = layout ? layout.mouthY + drop : 0;
+  const mouthPath = layout
+    ? `M ${layout.mouthX - lipsHalf} ${layout.mouthY} Q ${layout.mouthX} ${layout.mouthY + drop * 0.05} ${layout.mouthX + lipsHalf} ${layout.mouthY} Q ${layout.mouthX} ${layout.mouthY + drop * 1.15} ${layout.mouthX - lipsHalf} ${layout.mouthY} Z`
+    : '';
 
   return (
     <View
@@ -789,6 +1114,7 @@ function NativeTalkingAvatar({ config, isSpeaking, isThinking, isListening, dial
           {/* Base portrait */}
           <Image
             source={config.source}
+            accessibilityLabel={altText}
             style={{
               position: 'absolute',
               left: layout.imgLeft,
@@ -799,33 +1125,88 @@ function NativeTalkingAvatar({ config, isSpeaking, isThinking, isListening, dial
             resizeMode="stretch"
           />
 
-          {/* Rongga mulut, gigi atas, dan kelopak mata berkedip */}
+          {/* Rongga mulut, gigi atas, rahang bawah dengan radial mask lembut, & kelopak mata */}
           <Svg width={tileSize.width} height={tileSize.height} style={StyleSheet.absoluteFillObject}>
             <Defs>
               <SvgLinearGradient id="voicMouthInside" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor="#1D080A" />
-                <Stop offset="1" stopColor="#4F1A20" />
+                <Stop offset="0" stopColor="#1C090B" />
+                <Stop offset="0.38" stopColor="#2D1013" />
+                <Stop offset="1" stopColor="#4A1C20" />
               </SvgLinearGradient>
+              <RadialGradient
+                id="voicJawFeather"
+                gradientUnits="userSpaceOnUse"
+                cx={layout.mouthX}
+                cy={jawTop + layout.jawHeight * 0.24}
+                rx={layout.jawWidth * 0.5}
+                ry={layout.jawHeight * 0.54}
+              >
+                <Stop offset="0" stopColor="#FFFFFF" stopOpacity="1" />
+                <Stop offset="0.7" stopColor="#FFFFFF" stopOpacity="1" />
+                <Stop offset="0.88" stopColor="#FFFFFF" stopOpacity="0.35" />
+                <Stop offset="1" stopColor="#000000" stopOpacity="0" />
+              </RadialGradient>
+              <ClipPath id="voicMouthClip">
+                <Path d={mouthPath} />
+              </ClipPath>
+              <ClipPath id="voicJawClip">
+                <Rect
+                  x={layout.jawLeft}
+                  y={jawTop}
+                  width={layout.jawWidth}
+                  height={layout.jawHeight}
+                />
+              </ClipPath>
+              <Mask
+                id="voicJawMask"
+                maskUnits="userSpaceOnUse"
+                x={layout.jawLeft}
+                y={jawTop}
+                width={layout.jawWidth}
+                height={layout.jawHeight}
+              >
+                <Rect
+                  x={layout.jawLeft}
+                  y={jawTop}
+                  width={layout.jawWidth}
+                  height={layout.jawHeight}
+                  fill="url(#voicJawFeather)"
+                />
+              </Mask>
             </Defs>
 
             {mouthState.open >= 0.02 && (
               <>
-                <Ellipse
-                  cx={layout.mouthX}
-                  cy={layout.mouthY + drop * 0.55}
-                  rx={lipsHalf}
-                  ry={drop * 0.72 + 1}
-                  fill="url(#voicMouthInside)"
-                />
-                {mouthState.open > 0.22 && (
+                <G clipPath="url(#voicMouthClip)">
                   <Rect
-                    x={layout.mouthX - lipsHalf * 0.62}
-                    y={layout.mouthY - 0.5}
-                    width={lipsHalf * 1.24}
-                    height={Math.max(2, drop * 0.3)}
-                    rx={1.5}
-                    fill="rgba(244, 239, 231, 0.9)"
+                    x={layout.mouthX - lipsHalf}
+                    y={layout.mouthY}
+                    width={lipsHalf * 2}
+                    height={drop * 1.25 + 2}
+                    fill="url(#voicMouthInside)"
                   />
+                  {mouthState.open > 0.28 && (
+                    <Ellipse
+                      cx={layout.mouthX}
+                      cy={layout.mouthY + drop * 0.18}
+                      rx={lipsHalf * 0.56}
+                      ry={Math.max(1.2, drop * 0.16)}
+                      fill="rgba(232, 224, 214, 0.72)"
+                    />
+                  )}
+                </G>
+
+                {drop >= 0.4 && (
+                  <G clipPath="url(#voicJawClip)" mask="url(#voicJawMask)">
+                    <SvgImage
+                      href={config.source}
+                      x={layout.imgLeft}
+                      y={layout.imgTop + drop}
+                      width={layout.imgW}
+                      height={layout.imgH}
+                      preserveAspectRatio="none"
+                    />
+                  </G>
                 )}
               </>
             )}
@@ -849,37 +1230,6 @@ function NativeTalkingAvatar({ config, isSpeaking, isThinking, isListening, dial
                 );
               })}
           </Svg>
-
-          {/* Layer rahang bawah & dagu: ikut turun membuka mulut saat berbicara */}
-          {drop >= 0.6 && (
-            <View
-              pointerEvents="none"
-              style={{
-                position: 'absolute',
-                left: layout.jawLeft,
-                top: layout.mouthY + drop,
-                width: layout.jawWidth,
-                height: layout.jawHeight,
-                overflow: 'hidden',
-                borderTopLeftRadius: layout.jawWidth * 0.14,
-                borderTopRightRadius: layout.jawWidth * 0.14,
-                borderBottomLeftRadius: layout.jawWidth * 0.48,
-                borderBottomRightRadius: layout.jawWidth * 0.48,
-              }}
-            >
-              <Image
-                source={config.source}
-                style={{
-                  position: 'absolute',
-                  left: layout.imgLeft - layout.jawLeft,
-                  top: layout.imgTop - layout.mouthY,
-                  width: layout.imgW,
-                  height: layout.imgH,
-                }}
-                resizeMode="stretch"
-              />
-            </View>
-          )}
         </Animated.View>
       ) : (
         <Image source={config.source} style={styles.fill} resizeMode="cover" />
@@ -896,7 +1246,11 @@ export default function TalkingExaminerAvatar({
   dialogue = '',
   audioUrl = null,
   audioCurrentTime = 0,
+  audioDuration = 0,
+  speechSync = null,
   speakingRate = 0.96,
+  altText = 'Avatar penguji',
+  reducedMotion = false,
 }) {
   const config = EXAMINER_CONFIG[roleType] || EXAMINER_CONFIG.dosen_penguji;
 
@@ -910,7 +1264,11 @@ export default function TalkingExaminerAvatar({
         dialogue={dialogue}
         audioUrl={audioUrl}
         audioCurrentTime={audioCurrentTime}
+        audioDuration={audioDuration}
+        speechSync={speechSync}
         speakingRate={speakingRate}
+        altText={altText}
+        reducedMotion={reducedMotion}
       />
     );
   }
@@ -922,7 +1280,12 @@ export default function TalkingExaminerAvatar({
       isThinking={isThinking}
       isListening={isListening}
       dialogue={dialogue}
+      audioCurrentTime={audioCurrentTime}
+      audioDuration={audioDuration}
+      speechSync={speechSync}
       speakingRate={speakingRate}
+      altText={altText}
+      reducedMotion={reducedMotion}
     />
   );
 }

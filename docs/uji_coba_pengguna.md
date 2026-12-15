@@ -18,22 +18,23 @@ Tiga bukti yang dicari juri, dan perintah yang menghasilkannya:
 1. Siapkan daftar kode peserta: `P01`, `P02`, … Catat di kertas/spreadsheet tim **siapa memegang kode apa**.
    Di aplikasi hanya kodenya yang tersimpan (tanpa nama, tanpa rekaman).
 2. Pilih peserta yang sesuai target: mahasiswa tingkat akhir (sidang/wawancara) atau tim startup (pitching).
-3. Jelaskan ke peserta: ikut 3 kali latihan ujian (bukan mode coaching), sebaiknya di hari berbeda atau minimal dengan jeda.
+3. Jelaskan ke peserta: menelpon 3 kali dengan lawan bicara yang sama (10 menit per telepon), sebaiknya di hari berbeda
+   atau minimal dengan jeda.
 
 ### Pelaksanaan
 1. **Cara termudah:** cetak tautan undangan dengan `php artisan voic:study-links --count=25` (atur dulu `VOIC_PUBLIC_URL`
-   supaya bisa dibuka dari HP), lalu kirim satu tautan ke tiap peserta (mis. lewat WhatsApp). Kode langsung tersimpan dan
-   latihan otomatis dibuka dalam mode **ujian**. Jalankan perintah yang sama kapan saja untuk melihat siapa yang sudah
-   latihan berapa kali dan siapa yang **belum** mengisi kuesioner.
-2. Tanpa tautan: peserta membuka `/latihan`, memilih mode, memilih **ujian** (bukan coaching), lalu di bagian
-   **"Ikut uji coba VOIC?"** mengisi **Kode peserta** (mis. `P07`). Kode diingat untuk latihan berikutnya di perangkat yang sama.
-3. Setelah latihan, rapor menampilkan "latihan ke-1 dari 3". Ulangi sampai 3 kali.
-4. Setelah latihan ke-3, rapor menampilkan **kuesioner 6 pertanyaan** (skala 1–5 + komentar). Pastikan peserta mengisinya.
+   supaya bisa dibuka dari HP), lalu kirim satu tautan ke tiap peserta (mis. lewat WhatsApp). Kodenya langsung tersimpan.
+   Jalankan perintah yang sama kapan saja untuk melihat siapa yang sudah menelpon berapa kali dan siapa yang **belum**
+   mengisi kuesioner.
+2. Tanpa tautan: peserta membuka `/latihan`, memilih lawan bicara, lalu di langkah terakhir membuka
+   **"Punya kode peserta uji coba?"** dan mengisi kodenya (mis. `P07`). Kode diingat untuk telepon berikutnya di perangkat yang sama.
+3. Setelah telepon, catatan telepon menampilkan "latihan ke-1 dari 3". Ulangi sampai 3 kali.
+4. Setelah telepon ke-3, catatan telepon menampilkan **kuesioner 6 pertanyaan** (skala 1–5 + komentar). Pastikan peserta mengisinya.
 
 Tips supaya datanya kuat:
-- Mode dan topik sebaiknya sama di ketiga latihan, supaya perbandingannya adil.
-- Nyalakan kamera di ketiga latihan (kalau tidak, kriteria Delivery hanya perkiraan).
-- Jangan bantu peserta menjawab. Biarkan rapor dan saran VOIC yang membantu.
+- Lawan bicara dan topik sebaiknya sama di ketiga telepon, supaya perbandingannya adil.
+- Minta peserta **bicara**, bukan mengetik: tempo dan kata pengisi hanya dihitung dari ucapan.
+- Jangan bantu peserta menjawab. Biarkan lawan bicara dan catatan VOIC yang membantu.
 - Minta 2–3 peserta menulis testimoni singkat beserta nama dan jurusan (dengan izin mereka) untuk slide.
 
 ### Rekap
@@ -41,15 +42,17 @@ Tips supaya datanya kuat:
 php artisan voic:study-report
 ```
 Hasilnya:
-- Tabel rata-rata latihan ke-1 vs ke-3 (skor band, 4 kriteria, kata pengisi per menit, kata per menit).
+- Tabel rata-rata telepon ke-1 vs ke-3: kata pengisi per menit, menit bicara, kata per menit.
+  (Data lama dari mode ujian lewat API ikut dengan skor band dan 4 kriterianya.)
 - Rata-rata kuesioner dan persentase "setuju" (nilai 4–5).
-- **Kalimat siap pakai** untuk pitch deck.
+- **Kalimat siap pakai** untuk pitch deck, hanya kalau kata pengisi memang turun. Kalau tidak, perintah ini memperingatkan
+  supaya tidak mengklaim peningkatan, dan hanya menawarkan hasil kuesioner.
 - File di `storage/app/study/`: `peserta.csv`, `kuesioner.csv`, `grafik.html` (buka di browser, screenshot untuk slide).
 
-Data uji coba tidak ikut terhapus oleh penghapusan otomatis data tamu (`voic:prune`), karena hanya berisi kode dan skor.
+Data uji coba tidak ikut terhapus oleh penghapusan otomatis data tamu (`voic:prune`), karena hanya berisi kode dan angka.
 
-> Catatan kejujuran: peningkatan skor bisa juga karena peserta makin terbiasa dengan formatnya. Kalau juri menanyakan ini,
-> jawab terus terang, dan bila sempat, tambahkan kelompok pembanding (peserta yang latihan dengan cara biasa) atau
+> Catatan kejujuran: kata pengisi yang turun bisa juga karena peserta makin terbiasa dengan formatnya. Kalau juri menanyakan
+> ini, jawab terus terang, dan bila sempat, tambahkan kelompok pembanding (peserta yang latihan dengan cara biasa) atau
 > tanyakan ke peserta apakah mereka merasa terbantu (kuesioner).
 
 ---
@@ -83,7 +86,7 @@ Ingat batas 50 permintaan per hari untuk akun OpenRouter gratis (1 permintaan pe
 
 ## 3. Kecepatan penguji
 
-- **Otomatis dari ujian sungguhan:** setiap jawaban mencatat waktu suara → teks, sampai suara penguji terdengar, dan total.
+- **Otomatis dari telepon sungguhan:** setiap giliran mencatat waktu suara → teks, sampai suara penguji terdengar, dan total.
   ```bash
   php artisan voic:latency
   ```

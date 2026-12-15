@@ -6,9 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\AiRole;
 use App\Models\PracticeSession;
 use App\Models\SessionMessage;
+use App\Services\Exam\CallAllowance;
 use App\Services\Exam\ExamBlueprint;
 use App\Services\Exam\ExamFlowService;
 use App\Services\Exam\ExaminerService;
+use App\Services\Exam\ExaminerVoice;
 use App\Services\Exam\ExamReportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -77,7 +79,7 @@ class ExamController extends Controller
     /**
      * Start an exam and return the examiner's opening line.
      */
-    public function start(Request $request, string $mode, ExamFlowService $flow): JsonResponse
+    public function start(Request $request, string $mode, ExamFlowService $flow, CallAllowance $allowance): JsonResponse
     {
         abort_unless($this->blueprint->hasMode($mode), 404);
 
@@ -95,6 +97,12 @@ class ExamController extends Controller
         $language = $validated['language'] ?? 'id';
         $topic = isset($validated['topic']) ? trim($validated['topic']) : null;
 
+        // Same daily call minutes as on the website (per account).
+        $remaining = $allowance->remainingSeconds($request);
+        if ($remaining !== null && $remaining < CallAllowance::MIN_CALL_SECONDS) {
+            return response()->json(['success' => false, 'message' => $allowance->message($language), 'code' => 'daily_limit'], 429);
+        }
+
         $session = PracticeSession::create([
             'user_id' => $request->user()->id,
             'ai_role_id' => AiRole::where('role_type', $definition['role_type'])->value('id'),
@@ -105,7 +113,7 @@ class ExamController extends Controller
         ]);
 
         $payload = ($validated['session_type'] ?? 'exam') === ExamFlowService::TYPE_COACH
-            ? $flow->startCoach($session, $mode, $language, $topic)
+            ? $flow->startCoach($session, $mode, $language, $topic, $allowance->callSeconds($remaining))
             : $flow->start($session, $mode, array_map('intval', $validated['parts'] ?? [1, 2, 3]), $language, $topic);
 
         return response()->json(['success' => true] + $this->withAbsoluteAudioUrl($payload), 201);
@@ -114,13 +122,14 @@ class ExamController extends Controller
     /**
      * Send one answer (text, or a recording to transcribe via Whisper) and get the examiner's turn.
      */
-    public function answer(Request $request, PracticeSession $practiceSession, ExamFlowService $flow, ExaminerService $examiner): JsonResponse
+    public function answer(Request $request, PracticeSession $practiceSession, ExamFlowService $flow, ExaminerVoice $voice): JsonResponse
     {
         $this->authorizeOwner($request, $practiceSession);
 
         $validated = $request->validate([
-            'answer' => ['nullable', 'string', 'max:5000', 'required_without_all:audio,time_up'],
+            'answer' => ['nullable', 'string', 'max:5000', 'required_without_all:audio,time_up,help'],
             'time_up' => ['nullable', 'boolean'],
+            'help' => ['nullable', 'boolean'],
             'audio' => ['nullable', 'file', 'max:20480'],
             'duration_seconds' => ['required', 'integer', 'min:0', 'max:900'],
             'timestamp_seconds' => ['nullable', 'integer', 'min:0'],
@@ -142,7 +151,7 @@ class ExamController extends Controller
             $state = $practiceSession->exam_state;
             $audioFile = $request->file('audio');
             $originalName = $audioFile->getClientOriginalName() ?: ('answer.'.($audioFile->getClientOriginalExtension() ?: 'm4a'));
-            $result = $examiner->transcribe($audioFile->getRealPath(), $state['language'] ?? 'id', $state['topic'] ?? null, $originalName);
+            $result = $voice->transcribe($audioFile->getRealPath(), $state['language'] ?? 'id', $state['topic'] ?? null, $originalName);
             if ($result === null) {
                 return response()->json(['success' => false, 'code' => 'stt_unavailable', 'message' => 'Pengenal suara tidak aktif. Pastikan GROQ_API_KEY terisi atau AI service lokal berjalan.'], 503);
             }
@@ -159,6 +168,7 @@ class ExamController extends Controller
             $validated['facial'] ?? null,
             (int) ($validated['timestamp_seconds'] ?? 0),
             timeUp: (bool) ($validated['time_up'] ?? false),
+            help: (bool) ($validated['help'] ?? false),
         );
 
         if ($transcript !== null && $request->hasFile('audio')) {
@@ -214,13 +224,13 @@ class ExamController extends Controller
     /**
      * Short voiced reactions ("Hmm…", "Oke, oke.") to play the moment the candidate stops talking.
      */
-    public function backchannels(Request $request, PracticeSession $practiceSession, ExaminerService $examiner): JsonResponse
+    public function backchannels(Request $request, PracticeSession $practiceSession, ExaminerVoice $voice): JsonResponse
     {
         $this->authorizeOwner($request, $practiceSession);
 
         $roleType = (string) ($this->blueprint->mode($practiceSession->exam_mode)['role_type'] ?? 'dosen_penguji');
         $language = (string) ($practiceSession->exam_state['language'] ?? 'id');
-        $clips = array_map(fn (string $clip): string => str_starts_with($clip, '/') ? url($clip) : $clip, $examiner->backchannels($roleType, $language));
+        $clips = array_map(fn (string $clip): string => str_starts_with($clip, '/') ? url($clip) : $clip, $voice->backchannels($roleType, $language));
 
         return response()->json(['success' => true, 'clips' => array_values($clips)]);
     }
@@ -289,7 +299,7 @@ class ExamController extends Controller
     {
         $this->authorizeOwner($request, $practiceSession);
 
-        $practiceSession->deleteWithRecordings();
+        $practiceSession->delete();
 
         return response()->json(['success' => true, 'message' => 'Data sesi latihan sudah dihapus.']);
     }

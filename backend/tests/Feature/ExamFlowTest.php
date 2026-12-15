@@ -6,6 +6,7 @@ use App\Models\PracticeSession;
 use App\Models\User;
 use App\Services\Exam\ExamFlowService;
 use App\Services\Exam\ExaminerService;
+use App\Services\Exam\ExaminerVoice;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
@@ -14,6 +15,8 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Sleep;
 use Tests\TestCase;
 
@@ -42,7 +45,7 @@ class ExamFlowTest extends TestCase
         $this->get(route('exam.setup', 'sidang'))
             ->assertOk()
             ->assertSee('Judul skripsi')
-            ->assertSee('VOIC-SIDANG')->assertSee('Sidang dengan Dosen Penguji');
+            ->assertSee('Dosen Penguji')->assertSee('Ngobrol dengan Dosen Penguji')->assertDontSee('VOIC-SIDANG');
 
         $this->get('/latihan/tidak-ada')->assertNotFound();
     }
@@ -69,10 +72,40 @@ class ExamFlowTest extends TestCase
 
         $opening = $session->messages()->first();
         $this->assertSame('ai', $opening->sender);
-        $this->assertStringContainsString('VOIC Interview', $opening->message);
+        $this->assertStringContainsString('aku HR yang bakal ngobrol sama kamu', $opening->message);
+        $this->assertStringNotContainsString('VOIC', $opening->message);
         $this->assertStringContainsString('kenalan dulu', $opening->message);
 
         $this->get(route('exam.room', $session))->assertOk()->assertSee('Gabung sekarang')->assertSee('Akhiri');
+    }
+
+    public function test_the_call_opens_without_waiting_for_the_greeting_voice_which_the_room_fetches_per_sentence(): void
+    {
+        Http::fake([
+            '*/tts' => Http::sequence()->push(['audio_file' => 'tts_1_a.wav'])->push(['audio_file' => 'tts_2_b.wav']),
+            '*' => Http::response([], 503),
+        ]);
+
+        $session = $this->startExam('sidang', [1]);
+        // Starting the call voices nothing: a whole greeting took up to 10 s before the room opened.
+        Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/tts'));
+
+        $sentences = $this->get(route('exam.room', $session))->assertOk()->viewData('initialState')['examiner_message']['sentences'];
+        $this->assertGreaterThan(2, count($sentences));
+        $this->assertSame($session->messages()->first()->message, implode(' ', $sentences));
+
+        $this->getJson(route('exam.opening', [$session, 1]))->assertOk()
+            ->assertJsonPath('audio_url', route('exam.audio', 'tts_1_a.wav'));
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/tts')
+            && $request['text'] === $sentences[1] && $request['role_type'] === 'dosen_penguji');
+        // A reload replays the greeting from the same file instead of voicing it again.
+        $this->getJson(route('exam.opening', [$session, 1]))->assertJsonPath('audio_url', route('exam.audio', 'tts_1_a.wav'));
+        $this->assertCount(1, Http::recorded(fn ($request) => str_ends_with($request->url(), '/tts')));
+
+        $this->getJson(route('exam.opening', [$session, count($sentences)]))->assertNotFound();
+        // Someone else's call: no voice for them.
+        $this->flushSession();
+        $this->getJson(route('exam.opening', [$session, 0]))->assertForbidden();
     }
 
     public function test_room_ships_the_live_avatar_with_its_face_rig(): void
@@ -547,6 +580,62 @@ class ExamFlowTest extends TestCase
             ->assertFailed();
     }
 
+    public function test_doctor_reports_a_stopped_database_instead_of_crashing(): void
+    {
+        Http::fake(fn () => throw new ConnectionException('Connection refused'));
+        Schema::shouldReceive('hasColumn')->andThrow(new \RuntimeException('SQLSTATE[HY000] [2002] No connection could be made'));
+
+        $this->artisan('voic:doctor')
+            ->expectsOutputToContain('Database bisa dihubungi')
+            ->expectsOutputToContain('Laragon')
+            ->assertFailed();
+    }
+
+    public function test_doctor_recognizes_cloud_llm_in_online_speed_mode(): void
+    {
+        config(['exam.speed_mode' => 'online', 'services.groq.key' => 'test-key', 'services.groq.model' => 'openai/gpt-oss-120b']);
+        Http::fake([
+            '*/voice/status' => Http::response([
+                'llm' => ['available' => true, 'models' => ['voic-coach:latest'], 'exam_model_ready' => true],
+                'stt' => ['available' => true],
+                'tts' => ['local' => true],
+            ]),
+            'https://api.groq.com/*' => Http::response([
+                'choices' => [['message' => ['content' => 'Salam kenal, Rina. Proyek analisis apa yang paling berkesan saat magang kemarin?']]],
+            ]),
+        ]);
+
+        $this->artisan('voic:doctor')
+            ->expectsOutputToContain('Otak AI cloud · openai/gpt-oss-120b')
+            ->expectsOutputToContain('Balasan AI cloud')
+            ->assertSuccessful();
+    }
+
+    public function test_doctor_fails_when_cloud_llm_cannot_reply_in_online_speed_mode(): void
+    {
+        config([
+            'exam.speed_mode' => 'online',
+            'services.groq.key' => 'test-key',
+            'services.groq.fallback_model' => '',
+            'services.groq.third_model' => '',
+            'services.cerebras.key' => '',
+            'services.openai.key' => '',
+        ]);
+        Http::fake([
+            '*/voice/status' => Http::response([
+                'llm' => ['available' => true, 'models' => ['voic-coach:latest'], 'exam_model_ready' => true],
+                'stt' => ['available' => true],
+                'tts' => ['local' => true],
+            ]),
+            'https://api.groq.com/*' => Http::response(['error' => ['message' => 'Invalid API Key']], 401),
+        ]);
+
+        $this->artisan('voic:doctor')
+            ->expectsOutputToContain('Otak AI cloud')
+            ->expectsOutputToContain('GROQ_API_KEY')
+            ->assertFailed();
+    }
+
     public function test_exam_cannot_start_without_consent(): void
     {
         $this->offline();
@@ -574,6 +663,24 @@ class ExamFlowTest extends TestCase
 
         // Tampering with the link is rejected.
         $this->get(str_replace('expires=', 'expires=1', $path))->assertForbidden();
+    }
+
+    /**
+     * A QR to localhost cannot open on a phone: the visitor gets no broken QR and no operator instructions.
+     */
+    public function test_a_report_hides_the_phone_qr_when_the_address_only_works_on_this_laptop(): void
+    {
+        $this->offline();
+        config(['exam.public_url' => null]);
+        URL::forceRootUrl('http://127.0.0.1:8000');
+        $session = $this->finishedSession();
+
+        $this->get(route('exam.result', $session))->assertOk()
+            ->assertSee('Masukan per jawaban')
+            ->assertSee('Hapus data saya')
+            ->assertDontSee('Bawa pulang rapormu')
+            ->assertDontSee('id="report-qr"', false)
+            ->assertDontSee('VOIC_PUBLIC_URL');
     }
 
     public function test_candidate_can_delete_their_session(): void
@@ -646,16 +753,14 @@ class ExamFlowTest extends TestCase
         $this->finishedSession();
         $this->finishedSession();
 
-        $this->get(route('exam.index'))->assertOk()
-            ->assertSee('Perkembangan band keseluruhan')
-            ->assertSee('Lihat sebagai tabel')
-            ->assertSee('Latih ini');
+        // The mode picker shows no band chart any more: the web app is a call, not a test.
+        $this->get(route('exam.index'))->assertOk()->assertDontSee('Perkembangan band keseluruhan');
 
         $this->get(route('exam.result', PracticeSession::latest('id')->first()))->assertSee('Latih ini sekarang');
 
-        // The drill link pre-selects parts and carries the focus to the examiner.
+        // The drill link opens a call now (the web app has no mock exam any more); the API still takes a focus.
         $this->get(route('exam.setup', ['mode' => 'sidang', 'parts' => [3], 'focus' => 'structure']))
-            ->assertOk()->assertSee('Latihan terarah')->assertSee('name="focus" value="structure"', false);
+            ->assertOk()->assertSee('name="session_type" value="coach"', false);
 
         Http::fake(['*/exam/respond' => Http::response(['reply' => 'Baik, metode itu masuk akal. Kenapa Anda tidak memilih metode lain?']), '*' => Http::response([], 503)]);
         $this->post(route('exam.start', 'sidang'), ['parts' => [3], 'focus' => 'structure', 'consent' => '1'])->assertRedirect();
@@ -663,6 +768,32 @@ class ExamFlowTest extends TestCase
         $this->assertSame('structure', $session->exam_state['focus']);
         $this->postJson(route('exam.answer', $session), ['answer' => 'Saya memakai regresi linear karena datanya numerik dan hubungannya linear.', 'duration_seconds' => 9, 'timestamp_seconds' => 9])->assertOk();
         Http::assertSent(fn ($request) => str_ends_with($request->url(), '/exam/respond') && str_contains($request['messages'][0]['content'], 'Peserta sedang melatih menjawab dengan poin jelas'));
+    }
+
+    /**
+     * After a dropped connection the room asks where the exam stands, so it never sends an answer twice
+     * (the examiner may already have moved on) and never loses one (it resends when nothing arrived).
+     */
+    public function test_the_room_can_ask_where_the_exam_stands_after_a_dropped_connection(): void
+    {
+        $this->offline();
+        $session = $this->startExam('sidang', [1]);
+        $opening = $session->messages()->where('sender', 'ai')->latest('id')->value('id');
+
+        $this->getJson(route('exam.state', $session))->assertOk()
+            ->assertJsonPath('phase', ExamFlowService::PHASE_ANSWERING)
+            ->assertJsonPath('examiner_message.id', $opening);
+
+        $this->postJson(route('exam.answer', $session), ['answer' => 'Penelitian saya memakai YOLOv8 untuk mendeteksi cacat kain.', 'duration_seconds' => 9, 'timestamp_seconds' => 9])->assertOk();
+
+        $latest = $session->messages()->where('sender', 'ai')->latest('id')->first();
+        $this->assertNotSame($opening, $latest->id);
+        $this->getJson(route('exam.state', $session))->assertOk()
+            ->assertJsonPath('examiner_message.id', $latest->id)
+            ->assertJsonPath('examiner_message.text', $latest->message);
+
+        $this->flushSession();
+        $this->getJson(route('exam.state', $session))->assertForbidden();
     }
 
     public function test_other_visitors_cannot_answer_someone_elses_session(): void
@@ -677,6 +808,27 @@ class ExamFlowTest extends TestCase
         $this->postJson(route('exam.answer', $session), ['answer' => 'x', 'duration_seconds' => 1, 'timestamp_seconds' => 1])
             ->assertForbidden();
         $this->get(route('exam.room', $session))->assertForbidden();
+    }
+
+    /**
+     * Session ids are sequential: a guest's report (name, campus, transcript) must not open for the
+     * next visitor or for anyone guessing /latihan/sesi/{id}/hasil. The signed QR link still works.
+     */
+    public function test_a_guest_report_stays_private_to_the_visitor_who_took_it(): void
+    {
+        $this->offline();
+        $session = $this->finishedSession();
+        $this->get(route('exam.result', $session))->assertOk();
+
+        $this->flushSession();
+        $this->get(route('exam.result', $session))->assertForbidden();
+        $this->postJson(route('exam.improvements', $session))->assertForbidden();
+        $this->get(route('demo.show', $session))->assertForbidden();
+
+        $this->actingAs(User::factory()->create());
+        $this->get(route('exam.result', $session))->assertForbidden();
+
+        $this->get(substr($session->shareUrl(), strlen(rtrim(url('/'), '/'))))->assertOk();
     }
 
     public function test_the_report_compares_the_band_with_the_previous_session_in_the_same_mode(): void
@@ -748,7 +900,7 @@ class ExamFlowTest extends TestCase
 
         $messages = $fromSession[0]['messages'];
         $this->assertSame('system', $messages[0]['role']);
-        $this->assertStringContainsString('VOIC Sidang', $messages[0]['content']);
+        $this->assertStringContainsString('Kamu adalah dosen penguji utama', $messages[0]['content']);
         // History ends with the examiner question being answered, exactly like at inference time.
         $this->assertSame('assistant', $messages[count($messages) - 3]['role']);
         // The answer comes first (as in the next turn's history), the task for this turn at the very end.
@@ -835,9 +987,11 @@ class ExamFlowTest extends TestCase
         $answer = ['answer' => 'Saya membangun dashboard penjualan React untuk 40 toko retail di Malang.', 'duration_seconds' => 15, 'timestamp_seconds' => 15];
 
         $session = $this->startExam('wawancara', [1]);
-        // The greeting is already in the cloned voice (inline audio is played, not stored).
+        // The greeting is in the cloned voice too (inline audio is played, not stored).
+        $this->getJson(route('exam.opening', [$session, 0]))->assertOk()
+            ->assertJsonPath('audio_url', fn ($url) => str_starts_with($url, 'data:audio/mpeg'));
         Http::assertSent(fn ($request) => str_contains($request->url(), 'api.elevenlabs.io')
-            && str_starts_with($request['text'], 'Halo, aku VOIC Interview'));
+            && str_starts_with($request['text'], 'Halo, aku HR'));
 
         $this->postJson(route('exam.answer', $session), $answer)->assertOk();
         Http::assertSent(fn ($request) => str_contains($request->url(), '/text-to-speech/voice-ghufron')
@@ -853,8 +1007,53 @@ class ExamFlowTest extends TestCase
 
         // Other examiners have no cloned voice and never call ElevenLabs.
         Http::fake(['*/tts' => Http::response(['audio_file' => 'ardi.mp3']), '*' => Http::response([], 503)]);
-        $this->startExam('sidang', [1]);
+        $this->getJson(route('exam.opening', [$this->startExam('sidang', [1]), 0]))->assertOk();
         Http::assertNotSent(fn ($request) => str_contains($request->url(), 'api.elevenlabs.io'));
+    }
+
+    public function test_voicestudio_speaks_for_its_examiner_and_steps_aside_for_a_minute_when_slow(): void
+    {
+        config(['services.voicestudio.url' => 'http://gpu-pc:3900/', 'exam.voicestudio_voices.dosen_penguji' => 'vs-pak-budi',
+            'services.elevenlabs.key' => 'test-key', 'exam.cloned_voices.dosen_penguji' => 'voice-eleven']);
+        $studioUp = true;
+        Http::fake(function ($request) use (&$studioUp) {
+            return match (true) {
+                str_starts_with($request->url(), 'http://gpu-pc:3900/elevenlabs/v1/text-to-speech/') => $studioUp
+                    ? Http::response('MP3', 200, ['Content-Type' => 'audio/mpeg'])
+                    : Http::response(['detail' => ['status' => 'busy']], 503),
+                str_contains($request->url(), 'api.elevenlabs.io') => Http::response('ELEVEN', 200, ['Content-Type' => 'audio/mpeg']),
+                str_ends_with($request->url(), '/tts') => Http::response(['audio_file' => 'brian.mp3']),
+                default => Http::response([], 503),
+            };
+        });
+
+        $session = $this->startExam('sidang', [1]);
+        $this->getJson(route('exam.opening', [$session, 0]))->assertOk()
+            ->assertJsonPath('audio_url', 'data:audio/mpeg;base64,'.base64_encode('MP3'));
+        // Through the ElevenLabs-compatible API, no key needed for a local server, Indonesian asked for.
+        Http::assertSent(fn ($request) => $request->url() === 'http://gpu-pc:3900/elevenlabs/v1/text-to-speech/vs-pak-budi?output_format=mp3_44100_64'
+            && $request['language_code'] === 'id'
+            && $request['model_id'] === 'eleven_multilingual_v2'
+            && ! $request->hasHeader('xi-api-key'));
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'api.elevenlabs.io'));
+
+        // Down or too slow: the next voice speaks, and VoiceStudio is skipped for a minute.
+        $studioUp = false;
+        $this->getJson(route('exam.opening', [$session, 1]))->assertOk()
+            ->assertJsonPath('audio_url', 'data:audio/mpeg;base64,'.base64_encode('ELEVEN'));
+        $this->assertTrue(Cache::has(ExaminerVoice::VOICESTUDIO_DOWN_KEY));
+        $studioUp = true;
+        $this->getJson(route('exam.opening', [$session, 0]))->assertOk()
+            ->assertJsonPath('audio_url', 'data:audio/mpeg;base64,'.base64_encode('ELEVEN'));
+
+        $this->travel(61)->seconds();
+        $this->getJson(route('exam.opening', [$session, 0]))->assertOk()
+            ->assertJsonPath('audio_url', 'data:audio/mpeg;base64,'.base64_encode('MP3'));
+
+        // An examiner without a VoiceStudio voice never calls it.
+        Http::fake(['*/tts' => Http::response(['audio_file' => 'gadis.mp3']), '*' => Http::response([], 503)]);
+        $this->getJson(route('exam.opening', [$this->startExam('wawancara', [1]), 0]))->assertOk();
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'gpu-pc'));
     }
 
     public function test_the_reasoning_model_gets_room_to_think_and_a_second_model_covers_its_quota(): void
@@ -883,7 +1082,7 @@ class ExamFlowTest extends TestCase
             && ! isset($request['reasoning_effort']) && $request['max_tokens'] === 140);
     }
 
-    public function test_cloud_model_waits_briefly_for_a_free_quota_instead_of_falling_back(): void
+    public function test_when_every_model_is_full_the_turn_waits_briefly_for_the_first_to_free_up(): void
     {
         Sleep::fake();
         config(['exam.speed_mode' => 'online', 'services.groq.key' => 'test-key']);
@@ -893,8 +1092,9 @@ class ExamFlowTest extends TestCase
                 return Http::response([], 503);
             }
 
-            return ++$calls === 1
-                ? Http::response(['error' => ['message' => 'Rate limit reached for tokens per minute']], 429, ['retry-after' => '2.5'])
+            // All three models are full; the first frees up in 2.5 s, the others later.
+            return ++$calls <= 3
+                ? Http::response(['error' => ['message' => 'Rate limit reached for tokens per minute']], 429, ['retry-after' => $calls === 1 ? '2.5' : '30'])
                 : Http::response(['choices' => [['message' => ['content' => 'Wah, 40 toko itu skala yang lumayan. Bagaimana kamu menjaga datanya tetap konsisten?']]]]);
         });
 
@@ -903,8 +1103,63 @@ class ExamFlowTest extends TestCase
             ->assertOk()
             ->assertJsonPath('examiner_message.engine', 'cloud_llm');
 
-        $this->assertSame(2, $calls);
-        Sleep::assertSlept(fn ($duration) => $duration->totalMilliseconds === 2500.0);
+        $this->assertSame(4, $calls);
+        Sleep::assertSlept(fn ($duration) => $duration->totalMilliseconds > 2000 && $duration->totalMilliseconds <= 2500);
+    }
+
+    public function test_a_model_with_a_full_quota_is_skipped_by_the_next_turns_instead_of_waited_for(): void
+    {
+        Sleep::fake();
+        config(['exam.speed_mode' => 'online', 'services.groq.key' => 'test-key',
+            'services.groq.model' => 'openai/gpt-oss-120b', 'services.groq.fallback_model' => 'qwen/qwen3.8-27b']);
+        $asked = [];
+        Http::fake(function ($request) use (&$asked) {
+            if (! str_contains($request->url(), 'api.groq.com')) {
+                return Http::response([], 503);
+            }
+            $asked[] = $request['model'];
+
+            // Groq's message when the header is missing.
+            return $request['model'] === 'openai/gpt-oss-120b'
+                ? Http::response(['error' => ['message' => 'Rate limit reached on tokens per minute (TPM): Limit 8000, Used 7900. Please try again in 4.2s.']], 429)
+                : Http::response(['choices' => [['message' => ['content' => 'Empat puluh toko itu lumayan. Datanya kamu jaga konsisten gimana?']]]]);
+        });
+
+        $session = $this->startExam('wawancara', [1]);
+        foreach (['Saya membangun dashboard penjualan React untuk 40 toko retail di Malang.', 'Datanya saya ambil dari kasir tiap malam.'] as $i => $answer) {
+            $this->postJson(route('exam.answer', $session), ['answer' => $answer, 'duration_seconds' => 15, 'timestamp_seconds' => 15 * ($i + 1)])
+                ->assertOk()->assertJsonPath('examiner_message.engine', 'cloud_llm');
+        }
+
+        // The first model was asked once; after its 429 the next turns went straight to the second one, without waiting.
+        $this->assertSame(1, count(array_keys($asked, 'openai/gpt-oss-120b')));
+        $this->assertGreaterThanOrEqual(2, count(array_keys($asked, 'qwen/qwen3.8-27b')));
+        Sleep::assertNeverSlept();
+    }
+
+    public function test_turns_go_past_a_local_model_that_is_not_running_instead_of_asking_it_every_time(): void
+    {
+        $asked = 0;
+        Http::fake(function ($request) use (&$asked) {
+            if (str_contains($request->url(), '/exam/respond')) {
+                $asked++;
+
+                // What the AI service says when Ollama is closed (about 6 s on Windows).
+                return Http::response(['reply' => '', 'issues' => ['empty'], 'error' => 'ollama_unreachable: Ollama tidak berjalan di http://127.0.0.1:11434']);
+            }
+
+            return Http::response([], 503);
+        });
+
+        $session = $this->startExam('wawancara', [1]);
+        foreach (['Saya membangun dashboard penjualan React untuk 40 toko retail di Malang.', 'Datanya saya ambil dari kasir tiap malam.'] as $i => $answer) {
+            $this->postJson(route('exam.answer', $session), ['answer' => $answer, 'duration_seconds' => 15, 'timestamp_seconds' => 15 * ($i + 1)])
+                ->assertOk()->assertJsonPath('examiner_message.engine', 'offline_composer');
+        }
+
+        // Asked once; the second turn went straight to VOIC's own reply.
+        $this->assertSame(1, $asked);
+        $this->assertTrue(Cache::has(\App\Services\Exam\ExaminerService::LOCAL_DOWN_KEY));
     }
 
     public function test_offline_is_the_default_speed_mode_even_with_a_cloud_key(): void
@@ -963,7 +1218,7 @@ class ExamFlowTest extends TestCase
         // The session start already let the model read the persona, the rules and the opening line.
         $prime = $sent[0]['prime'];
         $this->assertSame(['system', 'assistant', 'user'], array_column($prime, 'role'));
-        $this->assertStringContainsString('VOIC Interview', $prime[0]['content']);
+        $this->assertStringContainsString('Kamu HR recruiter yang ceria', $prime[0]['content']);
 
         $turns = array_values(array_filter(array_column($sent, 'turn')));
         $this->assertCount(4, $turns);
@@ -998,13 +1253,13 @@ class ExamFlowTest extends TestCase
         $session = PracticeSession::latest('id')->firstOrFail();
 
         $this->assertSame('Universitas Brawijaya', $session->feedback_notes['campus']);
-        $this->assertStringStartsWith('Halo Rifai dari Universitas Brawijaya, aku VOIC Interview', $session->messages()->first()->message);
+        $this->assertStringStartsWith('Halo Rifai dari Universitas Brawijaya, aku HR', $session->messages()->first()->message);
 
         // The coach greets the same way.
         $this->post(route('exam.start', 'sidang'), [
             'guest_name' => 'Rifai', 'campus' => 'Universitas Brawijaya', 'session_type' => 'coach', 'language' => 'id', 'consent' => '1',
         ])->assertRedirect();
-        $this->assertStringStartsWith('Halo Rifai dari Universitas Brawijaya, aku VOIC Sidang.', PracticeSession::latest('id')->firstOrFail()->messages()->first()->message);
+        $this->assertStringStartsWith('Halo Rifai dari Universitas Brawijaya, saya dosen', PracticeSession::latest('id')->firstOrFail()->messages()->first()->message);
 
         // The examiner model knows who it is talking to (system prompt).
         $prompt = app(ExaminerService::class)->systemPrompt([
@@ -1019,7 +1274,7 @@ class ExamFlowTest extends TestCase
             'guest_name' => 'Rina', 'campus' => 'Fresh Graduate', 'session_type' => 'exam', 'language' => 'id', 'parts' => [1], 'consent' => '1',
         ])->assertRedirect();
         $session = PracticeSession::latest('id')->firstOrFail();
-        $this->assertStringStartsWith('Halo Rina, aku VOIC Interview', $session->messages()->first()->message);
+        $this->assertStringStartsWith('Halo Rina, aku HR yang', $session->messages()->first()->message);
         $prompt = app(ExaminerService::class)->systemPrompt([
             'mode' => 'wawancara', 'role_type' => 'hrd', 'examiner_name' => 'VOIC-INTERVIEW', 'language' => 'id', 'topic' => null,
             'context_material' => null, 'candidate' => app(ExamFlowService::class)->candidate($session),
@@ -1030,11 +1285,27 @@ class ExamFlowTest extends TestCase
         $this->post(route('exam.start', 'sidang'), [
             'guest_name' => 'Rina', 'campus' => 'Mahasiswa', 'session_type' => 'coach', 'language' => 'id', 'consent' => '1',
         ])->assertRedirect();
-        $this->assertStringStartsWith('Halo Rina, aku VOIC Sidang.', PracticeSession::latest('id')->firstOrFail()->messages()->first()->message);
+        $this->assertStringStartsWith('Halo Rina, saya dosen', PracticeSession::latest('id')->firstOrFail()->messages()->first()->message);
+
+        // What an account said in onboarding about talking to people like the examiner shapes how it talks.
+        $examiner = app(ExaminerService::class);
+        $line = fn (?string $comfort, string $language = 'id') => $examiner->systemPrompt([
+            'mode' => 'wawancara', 'role_type' => 'hrd', 'examiner_name' => 'VOIC-INTERVIEW', 'language' => $language, 'topic' => null,
+            'context_material' => null, 'candidate' => ['name' => 'Rina', 'campus' => null, 'status' => null, 'comfort' => $comfort],
+        ]);
+        $this->assertStringContainsString('ekstra sabar', $line('pemula'));
+        $this->assertStringContainsString('lebih tajam', $line('mahir'));
+        $this->assertStringContainsString('sharper follow-ups', $line('mahir', 'en'));
+        $this->assertStringNotContainsString('ekstra sabar', $line('menengah'));
+        $this->assertStringNotContainsString('lebih tajam', $line(null));
+        $user = User::factory()->create(['name' => 'Rina Putri', 'onboarding_experience' => 'pemula']);
+        $this->actingAs($user)->post(route('exam.start', 'wawancara'), ['session_type' => 'coach', 'language' => 'id', 'consent' => '1'])->assertRedirect();
+        $this->assertSame('pemula', app(ExamFlowService::class)->candidate(PracticeSession::latest('id')->firstOrFail())['comfort']);
+        auth()->logout();
 
         // Without a name the greeting stays generic.
         $this->post(route('exam.start', 'wawancara'), ['session_type' => 'exam', 'language' => 'id', 'parts' => [1], 'consent' => '1'])->assertRedirect();
-        $this->assertStringStartsWith('Halo, aku VOIC Interview', PracticeSession::latest('id')->firstOrFail()->messages()->first()->message);
+        $this->assertStringStartsWith('Halo, aku HR yang', PracticeSession::latest('id')->firstOrFail()->messages()->first()->message);
     }
 
     public function test_room_gets_instant_reactions_in_the_examiners_voice_and_caches_them(): void
@@ -1045,7 +1316,7 @@ class ExamFlowTest extends TestCase
         $this->get(route('exam.room', $session))->assertOk()->assertSee('reaksi', false);
 
         $clips = $this->getJson(route('exam.backchannels', $session))->assertOk()->json('clips');
-        $this->assertCount(count(ExaminerService::BACKCHANNELS['investor']['id']), $clips);
+        $this->assertCount(count(ExaminerVoice::BACKCHANNELS['investor']['id']), $clips);
         $this->assertSame('data:audio/wav;base64,UklGRg==', $clips[0]);
         Http::assertSent(fn ($request) => str_ends_with($request->url(), '/tts') && $request['text'] === 'Oke, oke.' && $request['role_type'] === 'investor');
 

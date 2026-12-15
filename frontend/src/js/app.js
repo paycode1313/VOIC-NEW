@@ -1,5 +1,6 @@
 import Alpine from 'alpinejs';
 import examRoom from './exam-room';
+import phrasePlayer from './phrase-player';
 import { speechText } from './pronunciation';
 
 window.Alpine = Alpine;
@@ -28,6 +29,7 @@ window.voicSpeak = (text, language = 'id', onEnd = () => {}) => {
 };
 
 Alpine.data('examRoom', examRoom);
+Alpine.data('voicPhrase', phrasePlayer);
 
 // Form hints follow the browser's language ("Please fill out this field") even on an Indonesian page (the UI is
 // Indonesian unless ?lang=en): say them in Indonesian. A field's own oninvalid message runs after this one and wins.

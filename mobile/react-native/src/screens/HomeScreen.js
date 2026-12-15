@@ -59,7 +59,8 @@ export default function HomeScreen({ user, onStartPractice }) {
   const [modes, setModes] = useState([]);
   const [step, setStep] = useState(1); // 1 = pilih penguji, 2 = atur sesi
   const [selectedModeKey, setSelectedModeKey] = useState('wawancara');
-  const [sessionType, setSessionType] = useState('exam'); // 'exam' | 'coach'
+  // Always a call, as on the web; the three-part exam remains only in the API.
+  const sessionType = 'coach';
   const [language, setLanguage] = useState('id'); // 'id' | 'en'
   const [selectedTopic, setSelectedTopic] = useState('');
   const [customTopic, setCustomTopic] = useState('');
@@ -169,10 +170,10 @@ export default function HomeScreen({ user, onStartPractice }) {
           initialPayload: res,
         });
       } else if (res.message && !String(res.message).toLowerCase().includes('unauthenticated')) {
-        showAlert('Gagal Memulai Sesi', res.message || 'Coba periksa kembali pilihanmu.');
+        showAlert('Teleponnya belum nyambung', res.message || 'Coba periksa lagi pilihanmu.');
       }
     } catch (err) {
-      showAlert('Gagal Memulai Sesi', 'Pastikan server Laravel aktif dan koneksi Wi-Fi stabil.');
+      showAlert('Teleponnya belum nyambung', 'Pastikan server Laravel aktif dan koneksi Wi-Fi stabil.');
     } finally {
       setIsStarting(false);
     }
@@ -203,7 +204,7 @@ export default function HomeScreen({ user, onStartPractice }) {
     return (
       <View style={styles.centerContainer}>
         <ActivityIndicator size="large" color={colors.primary} />
-        <Text style={styles.loadingText}>Menyiapkan Penguji AI VOIC...</Text>
+        <Text style={styles.loadingText}>Menyiapkan teman ngobrolmu...</Text>
       </View>
     );
   }
@@ -233,7 +234,7 @@ export default function HomeScreen({ user, onStartPractice }) {
   const accentText = colors.mode === 'light' ? accent.dark : accent.light;
   const visual = MODE_VISUALS[selectedMode?.key] || MODE_VISUALS.sidang;
 
-  const modeTitle = selectedMode?.title_i18n?.[language] || selectedMode?.title || 'Simulasi';
+  const modeTitle = selectedMode?.title_i18n?.[language] || selectedMode?.title || 'Telepon';
   const modeTopicLabel = selectedMode?.topic_label_i18n?.[language] || selectedMode?.topic_label || 'Topik Latihan';
   const modeTopicPlaceholder = selectedMode?.topic_placeholder_i18n?.[language] || selectedMode?.topic_placeholder || 'Tulis topik spesifik...';
   const modeContextLabel = selectedMode?.context_label_i18n?.[language] || selectedMode?.context_label || 'Catatan konteks tambahan (opsional)';
@@ -247,7 +248,9 @@ export default function HomeScreen({ user, onStartPractice }) {
         <View style={[styles.stepDot, step === 2 && styles.stepDotActive]} />
       </View>
       <Text style={styles.stepIndicatorText}>
-        {step === 1 ? 'LANGKAH 1 DARI 2 · PILIH PENGUJI' : 'LANGKAH 2 DARI 2 · ATUR SESI'}
+        {step === 1
+          ? (isEn ? 'STEP 1 OF 2 · WHO TO CALL' : 'LANGKAH 1 DARI 2 · PILIH TEMAN NGOBROL')
+          : (isEn ? 'STEP 2 OF 2 · CALL SETUP' : 'LANGKAH 2 DARI 2 · ATUR TELEPON')}
       </Text>
     </View>
   );
@@ -264,23 +267,23 @@ export default function HomeScreen({ user, onStartPractice }) {
         <View style={styles.heroGlowAccent} />
         <View style={styles.heroTag}>
           <Feather name="cpu" size={11} color={heroColors.accentCyan} />
-          <Text style={styles.heroTagText}>AI VOICE & OPTICS COACH</Text>
+          <Text style={styles.heroTagText}>{isEn ? 'PRACTICE CALL' : 'TELEPON LATIHAN'}</Text>
         </View>
         <Text style={styles.heroTitle}>
-          {isEn ? 'Who will examine you today?' : 'Mau latihan dengan penguji AI mana?'}
+          {isEn ? 'Who do you want to call first?' : 'Mau nelpon siapa duluan?'}
         </Text>
         <View style={styles.heroFacts}>
           <View style={styles.heroFact}>
-            <Feather name="layers" size={12} color={heroColors.accentCyan} />
-            <Text style={styles.heroFactText}>{isEn ? '3 parts' : '3 bagian'}</Text>
+            <Feather name="clock" size={12} color={heroColors.accentCyan} />
+            <Text style={styles.heroFactText}>{isEn ? 'Max 10 min' : 'Maks 10 menit'}</Text>
           </View>
           <View style={styles.heroFact}>
             <Feather name="mic" size={12} color={heroColors.success} />
-            <Text style={styles.heroFactText}>{isEn ? 'Voice & gaze' : 'Suara & tatapan'}</Text>
+            <Text style={styles.heroFactText}>{isEn ? 'Voice & camera' : 'Suara & kamera'}</Text>
           </View>
           <View style={styles.heroFact}>
-            <Feather name="award" size={12} color={heroColors.warningText} />
-            <Text style={styles.heroFactText}>{isEn ? 'Band 0–9 report' : 'Rapor Band 0–9'}</Text>
+            <Feather name="file-text" size={12} color={heroColors.warningText} />
+            <Text style={styles.heroFactText}>{isEn ? 'Notes after call' : 'Catatan obrolan'}</Text>
           </View>
         </View>
       </LinearGradient>
@@ -289,10 +292,10 @@ export default function HomeScreen({ user, onStartPractice }) {
 
       <View style={styles.sectionHeaderRow}>
         <Text style={styles.sectionTitle}>
-          {isEn ? 'Choose Simulation & Examiner' : 'Pilih Simulasi & Penguji AI'}
+          {isEn ? 'Pick who to talk to' : 'Pilih teman ngobrol'}
         </Text>
         <View style={styles.sectionCountPill}>
-          <Text style={styles.sectionCountText}>{modes.length} Mode</Text>
+          <Text style={styles.sectionCountText}>{modes.length} {isEn ? 'people' : 'orang'}</Text>
         </View>
       </View>
 
@@ -397,56 +400,16 @@ export default function HomeScreen({ user, onStartPractice }) {
 
       {renderStepIndicator()}
 
-      {/* Gaya latihan & bahasa */}
+      {/* Bahasa */}
       <View style={styles.sectionCard}>
         <Text style={styles.cardTitle}>
-          {isEn ? 'How do you want to practise?' : 'Mau mode latihan yang seperti apa?'}
+          {isEn ? 'Which language do you want to talk in?' : 'Mau ngobrol pakai bahasa apa?'}
+        </Text>
+        <Text style={styles.cardSub}>
+          {isEn ? 'Mixing in a few Indonesian words is fine.' : 'Boleh campur Indonesia-Inggris, kayak ngobrol biasa.'}
         </Text>
 
-        <View style={styles.sessionTypeGrid}>
-          {[
-            {
-              key: 'exam',
-              icon: 'target',
-              title: isEn ? 'Mock Exam' : 'Simulasi Ujian',
-              desc: isEn ? '3 parts · Band score 0–9 & full report' : '3 bagian · Ada nilai Band 0–9 & rapor',
-            },
-            {
-              key: 'coach',
-              icon: 'message-circle',
-              title: isEn ? 'Coach Chat' : 'Ngobrol Coach',
-              desc: isEn ? '10 min · Relaxed, guided tips, no score' : '10 mnt · Santai, diajari cara jawab',
-            },
-          ].map((type) => {
-            const isActive = sessionType === type.key;
-            return (
-              <TouchableOpacity
-                key={type.key}
-                style={[
-                  styles.typeCard,
-                  isActive && {
-                    borderColor: accent.main,
-                    backgroundColor: withAlpha(accent.rgb, colors.mode === 'light' ? 0.07 : 0.12),
-                  },
-                ]}
-                onPress={() => setSessionType(type.key)}
-                activeOpacity={0.85}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: isActive }}
-              >
-                <View style={styles.typeCardTop}>
-                  <Feather name={type.icon} size={16} color={isActive ? accentText : colors.textSecondary} />
-                  {isActive && <Feather name="check-circle" size={14} color={accentText} />}
-                </View>
-                <Text style={[styles.typeCardTitle, isActive && { color: colors.textStrong }]}>{type.title}</Text>
-                <Text style={styles.typeCardDesc}>{type.desc}</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-
-        <Text style={[styles.inputLabel, { marginTop: 16 }]}>{isEn ? 'LANGUAGE' : 'BAHASA'}</Text>
-        <View style={styles.segmentedRow}>
+        <View style={[styles.segmentedRow, { marginTop: 12 }]}>
           {[
             { key: 'id', code: 'ID', label: 'Bahasa Indonesia' },
             { key: 'en', code: 'EN', label: 'English' },
@@ -584,13 +547,13 @@ export default function HomeScreen({ user, onStartPractice }) {
         <View style={styles.footer}>
           <View style={styles.summaryStrip}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.summaryEyebrow}>{isEn ? 'READY TO START' : 'RINGKASAN SIAP MULAI'}</Text>
+              <Text style={styles.summaryEyebrow}>{isEn ? 'READY TO CALL' : 'SIAP NELPON'}</Text>
               <Text style={styles.summaryStripText} numberOfLines={1}>
-                {modeTitle} · {resolvedTopic || (isEn ? 'General topic' : 'Topik umum')}
+                {modeTitle} ({selectedMode?.examiner?.name}) · {resolvedTopic || (isEn ? 'General topic' : 'Topik umum')}
               </Text>
             </View>
             <Text style={[styles.summaryStripBadge, { color: accentText, backgroundColor: withAlpha(accent.rgb, 0.14) }]}>
-              {sessionType === 'coach' ? 'COACH 10M' : 'SIMULASI'}
+              {isEn ? 'MAX 10 MIN' : 'MAKS 10 MNT'}
             </Text>
           </View>
 
@@ -613,9 +576,9 @@ export default function HomeScreen({ user, onStartPractice }) {
                 <View style={styles.ctaContent}>
                   <Feather name="video" size={18} color={colors.onPrimary} />
                   <Text style={styles.startButtonText}>
-                    {sessionType === 'coach'
-                      ? (isEn ? `Chat with ${modeTitle} Coach` : `Ngobrol Coach ${modeTitle}`)
-                      : (isEn ? `Start ${modeTitle}` : `Mulai ${modeTitle}`)}
+                    {isEn
+                      ? `Call ${selectedMode?.examiner?.name || modeTitle}`
+                      : `Telepon ${selectedMode?.examiner?.name || modeTitle}`}
                   </Text>
                   <Feather name="arrow-right" size={17} color="rgba(255, 255, 255, 0.85)" />
                 </View>

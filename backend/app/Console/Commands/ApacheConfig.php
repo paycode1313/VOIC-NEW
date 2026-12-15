@@ -136,6 +136,11 @@ AddOutputFilterByType DEFLATE text/html text/css text/plain application/javascri
 <Directory "{$public}/build">
     Header set Cache-Control "public, max-age=31536000, immutable"
 </Directory>
+# The face model (about 6.6 MB through the tunnel, a fixed MediaPipe version from setup_models.py):
+# a phone downloads it once, not again on every call.
+<Directory "{$public}/vendor/mediapipe">
+    Header set Cache-Control "public, max-age=2592000"
+</Directory>
 
 CONF;
     }

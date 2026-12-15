@@ -27,15 +27,22 @@ const tables = Object.fromEntries(
 export function speechText(text, language = 'id') {
     if (!text) return text;
     const { pattern, table } = tables[language === 'en' ? 'en' : 'id'];
-    return text
+    const spoken = text
         .replace(HYPHENS, '-')
         .replace(/(\d)\s+%/g, '$1%')
         .replace(RUPIAH_UNIT, (_, amount) => `${amount} rupiah`)
         .replace(RUPIAH, (_, amount) => `${amount.replace(/[.,]/g, '')} rupiah`)
         .replace(RANGE, (_, from, to) => `${from}${language === 'en' ? ' to ' : ' sampai '}${to}`)
-        .replace(pattern, (found) => {
-            const [key, spoken] = table.get(found.toLowerCase());
-            if (key === key.toUpperCase() && /\p{L}/u.test(key)) return found === key ? spoken : found;
-            return found[0] === found[0].toUpperCase() && found[0] !== found[0].toLowerCase() ? spoken[0].toUpperCase() + spoken.slice(1) : spoken;
-        });
+        .replace(pattern, replacer(table));
+    // The browser's Indonesian voice is like Piper: English slang in the sentence is respelled for it
+    // (offline_speech_text() in pronunciation.py).
+    return language === 'en' ? spoken : spoken.replace(tables.id_slang.pattern, replacer(tables.id_slang.table));
+}
+
+function replacer(table) {
+    return (found) => {
+        const [key, spoken] = table.get(found.toLowerCase());
+        if (key === key.toUpperCase() && /\p{L}/u.test(key)) return found === key ? spoken : found;
+        return found[0] === found[0].toUpperCase() && found[0] !== found[0].toLowerCase() ? spoken[0].toUpperCase() + spoken.slice(1) : spoken;
+    };
 }

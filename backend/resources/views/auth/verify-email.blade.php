@@ -9,7 +9,7 @@
 
     <div class="rounded-[1.75rem] border border-black/[0.07] bg-white/95 p-6 shadow-card backdrop-blur-xl sm:p-7">
         <p class="text-sm leading-relaxed text-slate-600">
-            Klik tautan verifikasi yang kami kirim ke email kamu untuk mengaktifkan seluruh fitur Dashboard &amp; penyimpanan riwayat rapor. Belum menerima email?
+            Klik tautan verifikasi yang kami kirim ke email kamu untuk mengaktifkan seluruh fitur Dashboard &amp; penyimpanan riwayat telepon. Belum menerima email?
         </p>
         @if (session('status') == 'verification-link-sent')
             <x-auth-session-status class="mt-4" status="Tautan verifikasi baru sudah dikirim ke email kamu." />

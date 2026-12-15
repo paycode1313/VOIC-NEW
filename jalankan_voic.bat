@@ -272,7 +272,7 @@ echo   [OK] Penjadwal hapus-data otomatis berjalan
 
 findstr /b /c:"VOIC_PUBLIC_URL=http" .env >nul 2>&1
 if errorlevel 1 (
-    if defined LANIP (
+    if defined LANIP if /i not "%MODE%"=="online" (
         echo   [*] QR rapor belum bisa dibuka dari HP. Tambahkan baris ini di file .env:
         echo       VOIC_PUBLIC_URL=http://!LANIP!:8000
     )
@@ -282,6 +282,8 @@ if errorlevel 1 echo   [i] Panel operator /booth nonaktif. Isi VOIC_BOOTH_PIN di
 echo.
 
 rem ---------------------------------------------------------------------
+rem Alamat tunnel lama (dari jalan sebelumnya) dibuang, supaya QR tidak menunjuk link yang sudah mati.
+if exist storage\logs\tunnel.log del /q storage\logs\tunnel.log >nul 2>&1
 if /i not "%MODE%"=="online" goto SKIP_TUNNEL
 echo [+] Link publik - Cloudflare Tunnel...
 set "CLOUDFLARED="
@@ -295,9 +297,9 @@ if not defined CLOUDFLARED (
     echo       lalu simpan sebagai c:\laragon\bin\cloudflared.exe. Melanjutkan dalam mode lokal.
     goto SKIP_TUNNEL
 )
-start "VOIC_TUNNEL" cmd /k ""%CLOUDFLARED%" tunnel --url http://localhost:8000"
+start "VOIC_TUNNEL" cmd /k ""%CLOUDFLARED%" tunnel --url http://localhost:8000 --logfile "%CD%\storage\logs\tunnel.log""
 echo   [OK] Link https://....trycloudflare.com muncul di jendela VOIC_TUNNEL.
-echo       Agar QR rapor ikut memakai link itu, salin ke .env sebagai VOIC_PUBLIC_URL.
+echo       QR di layar booth, papan, dan catatan otomatis memakai link itu (kecuali VOIC_PUBLIC_URL diisi di .env).
 echo.
 :SKIP_TUNNEL
 
@@ -327,6 +329,7 @@ rem ---------------------------------------------------------------------
 echo.
 echo  Mematikan layanan VOIC...
 call :kill VOIC_TUNNEL
+if exist storage\logs\tunnel.log del /q storage\logs\tunnel.log >nul 2>&1
 call :kill VOIC_SCHEDULER
 call :kill VOIC_LARAVEL
 call :kill VOIC_AI_SERVICE

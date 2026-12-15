@@ -152,7 +152,7 @@ class RespondRequest(BaseModel):
     mode: str
     role_type: str
     language: str = "id"
-    directive: str = "react"  # react | follow_up | next | clarify | coach | coach_close
+    directive: str = "react"  # react | follow_up | next | clarify | help | coach | coach_close
     part: int = 1
     question: str = ""
     answer: str = ""
@@ -409,7 +409,7 @@ def quality_issues(reply: str, answer: str, directive: str, language: str, earli
             issues.append("repeated_opener")
     if len(words) < 3:
         issues.append("too_short")
-    if len(words) > (85 if directive == "coach" else 55):
+    if len(words) > (85 if directive in ("coach", "help") else 55):
         issues.append("too_long")
     if any(re.search(p, lowered) for p in BANNED_PATTERNS):
         issues.append("banned_template")
@@ -420,7 +420,7 @@ def quality_issues(reply: str, answer: str, directive: str, language: str, earli
         issues.append("follow_up_without_question")
     if asks and question_count > (2 if directive == "next" else 1):
         issues.append("multiple_questions")
-    if directive == "coach" and question_count > 2:
+    if directive in ("coach", "help") and question_count > 2:
         issues.append("multiple_questions")
     if directive in ("react", "coach_close") and question_count > 0:
         issues.append("react_with_question")
@@ -428,7 +428,7 @@ def quality_issues(reply: str, answer: str, directive: str, language: str, earli
     # Active listening: tanggapan harus menyentuh isi jawaban, kecuali jawabannya sangat pendek
     # atau peserta bilang tidak tahu (balasan yang tepat justru menenangkan, bukan mengutip).
     answer_words = content_words(answer)
-    if len(answer_words) >= 4 and directive != "clarify" and not UNSURE_PATTERN.search(answer):
+    if len(answer_words) >= 4 and directive not in ("clarify", "help") and not UNSURE_PATTERN.search(answer):
         overlap = answer_words & content_words(reply)
         # Toleransi imbuhan Indonesia: cocokkan 5 huruf terakhir.
         if not overlap:
@@ -511,8 +511,8 @@ async def respond(req: RespondRequest):
     """Jalankan model untuk satu giliran penguji. Retry sekali jika gagal quality gate."""
     started = time.time()
     messages = [m.model_dump() for m in req.messages]
-    max_sentences = {"next": 3, "follow_up": 2, "clarify": 2, "coach": 4, "coach_close": 3}.get(req.directive, 1)
-    num_predict = {"next": 120, "follow_up": 90, "clarify": 100, "coach": 170, "coach_close": 110}.get(req.directive, 55)
+    max_sentences = {"next": 3, "follow_up": 3, "clarify": 2, "coach": 4, "coach_close": 3, "help": 4}.get(req.directive, 1)
+    num_predict = {"next": 120, "follow_up": 110, "clarify": 100, "coach": 170, "coach_close": 110, "help": 140}.get(req.directive, 55)
 
     best_reply, best_issues = "", ["empty"]
     error: Optional[str] = None
@@ -740,6 +740,8 @@ class RespondStreamRequest(RespondRequest):
     # Kirim audio di dalam stream (base64) agar browser tidak perlu request tambahan.
     # Penting di Windows: `php artisan serve` hanya punya satu worker.
     inline_audio: bool = False
+    # Mesin suara yang dipilih Laravel ("edge" di mode online), sama dengan /tts.
+    tts_engine: Optional[str] = None
 
 
 def audio_payload(filename: Optional[str], inline: bool) -> Dict:
@@ -843,8 +845,8 @@ async def respond_stream(req: RespondStreamRequest):
 
     messages = [m.model_dump() for m in req.messages]
     asks = req.directive in ("follow_up", "next", "clarify")
-    max_sentences = {"next": 3, "follow_up": 2, "clarify": 2, "coach": 4, "coach_close": 3}.get(req.directive, 1)
-    num_predict = {"next": 120, "follow_up": 90, "clarify": 100, "coach": 170, "coach_close": 110}.get(req.directive, 55)
+    max_sentences = {"next": 3, "follow_up": 3, "clarify": 2, "coach": 4, "coach_close": 3, "help": 4}.get(req.directive, 1)
+    num_predict = {"next": 120, "follow_up": 110, "clarify": 100, "coach": 170, "coach_close": 110, "help": 140}.get(req.directive, 55)
     temperature = 0.8 if req.role_type in ("hrd", "investor") else 0.7
 
     async def generate():
@@ -865,7 +867,7 @@ async def respond_stream(req: RespondStreamRequest):
                 return None
             spoken.append(text)
             tts_started = time.time()
-            audio = await voice_engine.synthesize(text, req.role_type, req.language) if req.generate_voice else None
+            audio = await voice_engine.synthesize(text, req.role_type, req.language, prefer=req.tts_engine) if req.generate_voice else None
             if first_ms is None:
                 first_ms = int((time.time() - started) * 1000)
                 used["first_tts_ms"] = int((time.time() - tts_started) * 1000)

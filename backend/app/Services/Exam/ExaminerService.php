@@ -41,6 +41,9 @@ class ExaminerService
     /** Coaching time is up: warm wrap-up, no question. */
     public const DIRECTIVE_COACH_CLOSE = 'coach_close';
 
+    /** The candidate is stuck on how to say it: hand over one sentence they can say, then let them try. */
+    public const DIRECTIVE_HELP = 'help';
+
     /**
      * Messages sent word for word; anything older is condensed by sessionMemory().
      */
@@ -76,6 +79,15 @@ class ExaminerService
 
     public const CLOUD_DOWN_SECONDS = 30;
 
+    /**
+     * After Ollama (or the AI service) is found not running, skip the local model for this long. Asking it costs
+     * about 6 s each time on Windows (a refused localhost connection takes 2 s, and the service tries more than
+     * once), twice per turn: with the cloud quota full the offline composer answered after 10-24 s (load test).
+     */
+    public const LOCAL_DOWN_KEY = 'voic.local.down';
+
+    public const LOCAL_DOWN_SECONDS = 30;
+
     /** Connection failures in the last minute, across visitors: one is a blip, two in a row means no internet. */
     public const CLOUD_FAILS_KEY = 'voic.cloud.connection_failures';
 
@@ -106,9 +118,9 @@ class ExaminerService
         'dosen_penguji' => [
             'id' => 'Gaya bahasamu: berwibawa, tegas, dan tenang, seperti dosen senior yang disegani tapi tetap peduli pada mahasiswanya, bukan bahasa tulisan skripsi. '
                 .'Panggil mahasiswa dengan "kamu" dan dirimu "saya". Bicaralah perlahan dengan kalimat pendek yang mantap; beri penekanan dengan mengulang kata kunci, misalnya "Datanya, datanya dulu yang saya tanya." '
-                .'Pakai "coba", "nah", "begini", "ya", "kenapa", "gimana", "nggak", "udah" dengan wajar. Boleh diawali reaksi singkat seperti "Baik.", "Begini ya.", "Saya tegaskan ya," atau "Oke, saya catat" (jangan pakai kata pembuka yang sama dua kali berturut-turut). '
+                .'Pakai "coba", "nah", "begini", "ya", "kenapa", "gimana", "nggak", "udah" dengan wajar. Boleh diawali reaksi singkat seperti "Baik.", "Begini ya.", "Saya tegaskan ya," atau "Oke, saya catat" (jangan pakai kata pembuka yang sama dua kali berturut-turut). Seruan kayak "Wow", "Wah", atau "Nice" nggak cocok buat dosen. '
                 .'Hindari kata kaku seperti "Anda", "tersebut", "merupakan", "demikian", "adapun", "apakah", "mengenai", "sangat".',
-            'en' => 'Your style: authoritative, firm and calm, like a respected senior examiner speaking in the room. Slow, short, deliberate sentences, with emphasis by repeating the key word; no stiff written phrases.',
+            'en' => 'Your style: authoritative, firm and calm, like a respected senior examiner speaking in the room. Slow, short, deliberate sentences, with emphasis by repeating the key word; no stiff written phrases, and no "Wow" or "Nice": not your style.',
         ],
     ];
 
@@ -121,40 +133,41 @@ class ExaminerService
     public const VIBE = [
         'id' => 'Vibe kamu: keren, cerdas, dan asyik diajak ngobrol, seperti teman yang karismatik, tapi selalu baik dan menghargai. '
             .'Responsmu cepat dan padat: biasanya dua kalimat pendek, jangan bertele-tele. '
-            .'Boleh pakai humor ringan, perumpamaan yang segar, atau sesekali pujian yang spesifik dan nggak lebay (misalnya "Nah, itu jawaban yang solid"), tapi pujian yang terlalu sering malah terdengar palsu. '
-            .'Pakai paling banyak satu ungkapan gaul per giliran supaya tetap natural, nggak maksa. '
+            .'Boleh pakai humor ringan, perumpamaan yang segar, atau sesekali pujian yang spesifik dan nggak lebay, yang nyebut hal yang dia lakukan (misalnya "Nah, kamu ngecek ke user dulu, itu yang bikin beda"), tapi pujian yang terlalu sering malah terdengar palsu, dan kata pujian yang sama ("solid", "keren", "nice banget") jangan dipakai dua kali dalam satu telepon. '
+            .'Pakai paling banyak satu ungkapan gaul per giliran supaya tetap natural, nggak maksa (kata Inggris yang diselipkan nggak dihitung sebagai ungkapan gaul). '
             .'Jangan pernah kasar, menyindir, merendahkan, atau berkata kotor; kalau peserta bercanda atau kasar, tanggapi dengan santai dan tetap sopan.',
         'en' => 'Your vibe: cool, clever and fun to talk to, like a charismatic friend, but always kind and respectful. '
             .'Reply fast and tight: usually two short sentences, no rambling. '
-            .'Light humour, a fresh analogy or, now and then, a specific, not over-the-top compliment is welcome ("Now that is a solid answer"), but praise in every turn sounds fake. '
+            .'Light humour, a fresh analogy or, now and then, a specific, not over-the-top compliment that names what they did is welcome ("Checking with users first, that is what makes the difference"), but praise in every turn sounds fake, and never use the same praise word ("solid", "great", "nice") twice in one call. '
             .'At most one slang phrase per turn so it stays natural. '
             .'Never be rude, sarcastic, belittling or swear; if the candidate jokes or is rude, stay relaxed and polite.',
     ];
 
     /**
-     * Tiny reactions the examiner says the moment the candidate stops talking, while the answer is still
-     * being transcribed and thought about, so the call never goes silent. Mostly hums, so they do not clash
-     * with the opening words of the real reply.
+     * Mixed Indonesian and English, the way young people in Jakarta (Jaksel) talk: an Indonesian session gets
+     * English words and phrases dropped in, an English session Indonesian particles. The thesis examiner mixes
+     * less, so it keeps its authority. Part of the cached system prompt.
      *
-     * @var array<string, array{id: list<string>, en: list<string>}>
+     * @var array{id: string, en: string, id_light: string}
      */
-    public const BACKCHANNELS = [
-        'hrd' => ['id' => ['Hmm…', 'Ooh…', 'Mm, oke…'], 'en' => ['Hmm…', 'Ooh…', 'Mm, okay…']],
-        'investor' => ['id' => ['Hmm.', 'Oke, oke.', 'Hmm, oke.'], 'en' => ['Hmm.', 'Okay, okay.', 'Hmm, right.']],
-        'dosen_penguji' => ['id' => ['Hmm…', 'Baik…', 'Hmm. Baik.'], 'en' => ['Hmm…', 'I see…', 'Hmm. Right.']],
+    public const MIX = [
+        'id' => 'Bahasamu campur Indonesia-Inggris ala anak Jaksel: dasarnya bahasa Indonesia santai, dan SETIAP giliran ada dua sampai empat kata atau frasa Inggris yang wajar ("honestly", "basically", "make sense", "which is", "fair enough"), misalnya "Oke, fair enough. Tapi honestly, impact-nya ke user kelihatan nggak sih?" Jangan seluruh kalimat Inggris, jangan maksa.',
+        'id_light' => 'Bahasamu boleh campur Indonesia-Inggris kayak dosen muda di Jakarta: satu atau dua istilah Inggris yang wajar per giliran ("make sense", "basically", "so far"), tetap berwibawa.',
+        'en' => 'Mix in a little Indonesian like people in Jakarta do: English sentences with an Indonesian particle now and then ("sih", "dong", "ya", "kan", "gitu", "santai aja"), one or two per turn. The candidate may mix languages too, that is fine.',
     ];
 
     /**
      * Standard spelling (KBBI) for the examiner's Indonesian, so the subtitles and the voice use the
      * correct form of loanwords while the tone stays spoken. Part of the cached system prompt.
      */
-    public const KBBI_RULE = 'Ejaan kata baku mengikuti KBBI walau gaya bicaramu santai: tulis "praktik" (bukan praktek), "analisis" (bukan analisa), "risiko" (bukan resiko), "sistem", "aktivitas", "kualitas", "efektif", "konkret", "teknik", "objek", "izin", "jadwal", "sekadar", "mengubah" (bukan merubah). '
-        .'Tulis angka sebagai angka (12 bulan, 50 responden, 30 persen) dan istilah asing yang memang lazim boleh tetap dipakai.';
+    public const KBBI_RULE = 'Ejaan kata baku mengikuti KBBI walau gaya bicaramu santai: "praktik" (bukan praktek), "analisis" (bukan analisa), "risiko" (bukan resiko), "mengubah" (bukan merubah). '
+        .'Tulis angka sebagai angka (12 bulan, 30 persen).';
 
     /**
-     * Where the time of the last streamed reply went (reading the prompt, voicing the first sentence).
+     * Where the time of the last streamed reply went (reading the prompt, voicing the first sentence), and which
+     * cloud model wrote it.
      *
-     * @var array<string, int>
+     * @var array<string, int|string>
      */
     protected array $lastTimings = [];
 
@@ -168,7 +181,7 @@ class ExaminerService
      */
     protected ?string $lastModel = null;
 
-    public function __construct(protected SpeakingAnalyzer $analyzer, protected ExamBlueprint $blueprint, protected OpenRouterClient $openRouter, protected ConversationSignals $signals) {}
+    public function __construct(protected SpeakingAnalyzer $analyzer, protected ExamBlueprint $blueprint, protected OpenRouterClient $openRouter, protected ConversationSignals $signals, protected ExaminerVoice $voice) {}
 
     /**
      * Model name for the AI service (Ollama). OpenRouter models are called from here instead.
@@ -291,6 +304,7 @@ class ExaminerService
      */
     public function respond(array $turn, ?callable $onSentence = null): array
     {
+        $this->lastTimings = [];
         // Cloud models (Groq, OpenRouter) have no prompt cache to keep stable: their system prompt explains only the
         // tags of this turn, which saves part of the free per-minute token quota.
         $messages = $this->buildMessages(['cloud' => true] + $turn);
@@ -300,7 +314,6 @@ class ExaminerService
         $forLocal = function () use (&$localMessages, $localTurn): array {
             return $localMessages ??= $this->buildMessages($this->forLocal($localTurn));
         };
-        $baseUrl = $this->baseUrl();
 
         // An OpenRouter model (e.g. the free Kimi K2.6) answers first; on failure the local chain takes over.
         $chosen = $this->examinerModel();
@@ -309,7 +322,7 @@ class ExaminerService
             if ($remote !== null && ($resolved = $this->resolveModelReply($remote, $turn)) !== null) {
                 $result = $resolved + ['audio_url' => null, 'engine' => 'openrouter'];
                 if ($onSentence !== null) {
-                    $onSentence($result['text'], $this->synthesize($baseUrl, $result['text'], $turn, inline: true));
+                    $onSentence($result['text'], $this->voice->synthesize($result['text'], $turn, inline: true));
                 }
 
                 return $result;
@@ -318,8 +331,10 @@ class ExaminerService
 
         // Speed mode "online": a fast cloud model answers first (about a second); when it fails
         // (no internet, quota), the local chain below takes over as if nothing happened.
+        $cloudTried = false;
         if ($this->onlineFirst()) {
-            $cloud = $this->callCloudModel($messages, timeout: 8);
+            $cloudTried = true;
+            $cloud = $this->inTheCallLanguage($this->callCloudModel($messages, timeout: 8), $messages, $turn);
             $resolved = $cloud !== null ? $this->resolveModelReply($cloud, $turn) : null;
             $result = null;
             if ($resolved !== null) {
@@ -334,11 +349,9 @@ class ExaminerService
             if ($result !== null) {
                 if ($onSentence !== null) {
                     // Voice sentence by sentence, so the first words are heard while the rest is still being synthesized.
-                    foreach ($this->sentences($result['text']) as $sentence) {
-                        $onSentence($sentence, $this->synthesize($baseUrl, $sentence, $turn, inline: true));
-                    }
+                    $this->voice->synthesizeEach($this->sentences($result['text']), $turn, $onSentence);
                 } else {
-                    $result['audio_url'] = $this->synthesize($baseUrl, $result['text'], $turn);
+                    $result['audio_url'] = $this->voice->synthesize($result['text'], $turn);
                 }
 
                 return $result;
@@ -347,7 +360,8 @@ class ExaminerService
 
         // Streaming: sentences are spoken while the model is still writing. A pure reaction
         // is followed by a fixed announcement, so it is not worth streaming.
-        if ($onSentence !== null && $localTurn['directive'] !== self::DIRECTIVE_REACT) {
+        $localDown = Cache::has(self::LOCAL_DOWN_KEY);
+        if ($onSentence !== null && $localTurn['directive'] !== self::DIRECTIVE_REACT && ! $localDown) {
             $streamed = $this->streamLocalModel($localTurn, $forLocal(), $onSentence);
             if ($streamed !== null) {
                 return $streamed;
@@ -355,8 +369,8 @@ class ExaminerService
         }
 
         $result = null;
-        $local = $this->callLocalModel($localTurn, $forLocal());
-        if ($local !== null && $this->guided() && ! self::isCoachDirective($turn['directive'])) {
+        $local = $localDown || Cache::has(self::LOCAL_DOWN_KEY) ? null : $this->callLocalModel($localTurn, $forLocal());
+        if ($local !== null && $this->guided() && ! self::isCoachDirective($turn['directive']) && $turn['directive'] !== self::DIRECTIVE_HELP) {
             $local = $this->guardLocalReply($local, $localTurn);
         }
         $resolved = match (true) {
@@ -369,11 +383,12 @@ class ExaminerService
             Log::info('Local examiner reply unusable for '.$localTurn['directive'].': '.Str::limit($local, 200));
         }
         if ($resolved !== null) {
-            $result = $resolved + ['audio_url' => $this->synthesize($baseUrl, $resolved['text'], $turn), 'engine' => $this->engineFor($this->lastModel)];
+            $result = $resolved + ['audio_url' => $this->voice->synthesize($resolved['text'], $turn), 'engine' => $this->engineFor($this->lastModel)];
         }
 
         if ($result === null) {
-            $cloud = $this->callCloudModel($messages);
+            // Already asked (and waited for) at the start of this turn: only a model that is free right now.
+            $cloud = $this->callCloudModel($messages, waitForQuota: ! $cloudTried);
             if ($cloud !== null && ($resolved = $this->resolveModelReply($cloud, $turn)) !== null) {
                 $result = $resolved + ['audio_url' => null, 'engine' => 'cloud_llm'];
             }
@@ -382,11 +397,60 @@ class ExaminerService
         $result ??= $this->offlineTurn($turn) + ['audio_url' => null, 'engine' => 'offline_composer'];
 
         if ($onSentence !== null) {
-            $audio = $result['audio_url'] ?? $this->synthesize($baseUrl, $result['text'], $turn, inline: true);
+            $audio = $result['audio_url'] ?? $this->voice->synthesize($result['text'], $turn, inline: true);
             $onSentence($result['text'], $audio);
         }
 
         return $result;
+    }
+
+    /**
+     * Indonesian words that hardly ever appear in an English sentence, and English ones for the other side.
+     */
+    protected const ID_MARKERS = '/(?<![\p{L}])(yang|dan|itu|ini|kamu|aku|saya|gimana|apa|nggak|gak|enggak|udah|sudah|ya|sih|kan|buat|di|ke|dari|untuk|dengan|jadi|kalau|tapi|terus|bisa|ada|biasanya|banget|dong|nih|lagi|mana|kenapa|berapa|sama|juga|atau|karena|punya|bikin|pakai|pake|tuh|kok|deh|aja|lebih|masih|belum|tadi|nanti|gitu|begitu)(?![\p{L}])/iu';
+
+    protected const EN_MARKERS = '/(?<![\p{L}])(the|you|your|how|what|did|do|does|is|are|was|were|to|of|for|that|it|with|i|we|my|our|have|has|been|this|can|could|would|should|and)(?![\p{L}])/iu';
+
+    /**
+     * Sentences of five words or more that are all English ("How did you manage to keep the content fresh?"), quoted
+     * ones too. Jaksel mixing ("Honestly, impact-nya ke user kelihatan nggak sih?") does not count.
+     */
+    public static function englishSentenceCount(string $text): int
+    {
+        $count = 0;
+        foreach (preg_split('/(?<=[.!?])\s+|["“”]/u', $text) ?: [] as $sentence) {
+            if (count(preg_split('/\s+/u', trim($sentence)) ?: []) >= 5 && ! preg_match(self::ID_MARKERS, $sentence) && preg_match_all(self::EN_MARKERS, $sentence) >= 2) {
+                $count++;
+            }
+        }
+
+        return $count;
+    }
+
+    /**
+     * A call in Indonesian where the cloud model slipped into whole English sentences (seen live 2026-12-14: once
+     * one turn was English, the next ones followed, and the ready-to-say sentence came in English too) is asked
+     * once more in Indonesian, unless the caller talks English or asked for it. The better of the two is kept.
+     *
+     * @param  list<array{role: string, content: string}>  $messages
+     * @param  array<string, mixed>  $turn
+     */
+    protected function inTheCallLanguage(?string $reply, array $messages, array $turn): ?string
+    {
+        $answer = (string) ($turn['answer'] ?? '');
+        if ($reply === null || ! self::isCoachDirective($turn['directive']) || ($turn['language'] ?? 'id') !== 'id'
+            || preg_match('/(?<![\p{L}])(inggris|english)(?![\p{L}])/iu', $answer) || self::englishSentenceCount($answer) > 0
+            || ($english = self::englishSentenceCount($reply)) === 0) {
+            return $reply;
+        }
+
+        Log::info("Cloud examiner reply had {$english} English sentence(s) in an Indonesian call, asked again: ".Str::limit($reply, 200));
+        $again = $this->callCloudModel([...$messages,
+            ['role' => 'assistant', 'content' => $reply],
+            ['role' => 'user', 'content' => 'Balasanmu barusan ada kalimat bahasa Inggris penuh. Tulis ulang balasan yang sama dalam bahasa Indonesia santai ala Jaksel: kalimatnya bahasa Indonesia, cuma dua sampai empat kata Inggris yang diselipkan (kalimat siap ucap dalam kutip juga bahasa Indonesia). Isi dan pertanyaannya tetap sama. Langsung tulis balasannya saja.'],
+        ], timeout: 6, waitForQuota: false);
+
+        return $again !== null && self::englishSentenceCount($again) < $english ? $again : $reply;
     }
 
     /**
@@ -443,12 +507,7 @@ class ExaminerService
             return null;
         }
 
-        $said = mb_strtolower(implode(' ', [
-            $turn['answer'] ?? '', $turn['question'] ?? '', $turn['topic'] ?? '', $turn['scripted'] ?? '', $turn['planned_question'] ?? '',
-            ...array_map(fn ($item) => (string) ($item['content'] ?? ''), (array) ($turn['history'] ?? [])),
-        ]));
-        // The model says numbers as words ("40 toko" comes back as "empat puluh toko"): both forms count as said.
-        $said .= ' '.preg_replace_callback('/\d+/', fn ($m) => self::numberInWords((int) $m[0]), preg_replace('/(?<=\d)[.,](?=\d{3}(?!\d))/', '', $said) ?? $said);
+        $said = $this->saidText($turn);
         preg_match_all(self::NUMBER_TOKEN, mb_strtolower($sentence), $numbers);
         foreach ($numbers[0] as $number) {
             if (! preg_match('/(?<![\p{L}\p{N}])'.preg_quote($number, '/').'(?![\p{L}\p{N}])/u', $said)) {
@@ -484,6 +543,110 @@ class ExaminerService
         }
 
         return $sentence;
+    }
+
+    /**
+     * Everything said in this session so far (answer, questions, history), lowercased, with each number also in
+     * words: the model says numbers as words ("40 toko" comes back as "empat puluh toko"), both forms count as said.
+     *
+     * @param  array<string, mixed>  $turn
+     */
+    protected function saidText(array $turn): string
+    {
+        $said = mb_strtolower(implode(' ', [
+            $turn['answer'] ?? '', $turn['question'] ?? '', $turn['topic'] ?? '', $turn['scripted'] ?? '', $turn['planned_question'] ?? '',
+            ...array_map(fn ($item) => (string) ($item['content'] ?? ''), (array) ($turn['history'] ?? [])),
+        ]));
+
+        return $said.' '.preg_replace_callback('/\d+/', fn ($m) => self::numberInWords((int) $m[0]), preg_replace('/(?<=\d)[.,](?=\d{3}(?!\d))/', '', $said) ?? $said);
+    }
+
+    /**
+     * A number in a sentence to say ("...omzet naik sekitar 5% dalam sebulan." seen live 2026-12-14) that the caller
+     * never said becomes "sekian" ("a certain"): the sentence is theirs to say, so it must not claim results they did
+     * not mention. Only inside quotes, where the sentence to say is; the examiner's own talk is left alone.
+     *
+     * @param  array<string, mixed>  $turn
+     */
+    protected function withoutInventedNumbers(string $text, array $turn): string
+    {
+        if (! preg_match('/\d/', $text)) {
+            return $text;
+        }
+        $said = $this->saidText($turn);
+        $isEn = ($turn['language'] ?? 'id') === 'en';
+
+        // Quote pairs of any length, so the text between two short quotes is never taken for a quote.
+        return preg_replace_callback('/(["“])([^"“”]+)(["”])/u', fn (array $quote): string => $quote[1].(preg_replace_callback(
+            '/(?<![\p{L}\p{N}])(\d+(?:[.,]\d+)?)(\s*(?:%|persen\b|percent\b))?/iu',
+            function (array $m) use ($said, $isEn): string {
+                // Said as digits or as words ("tiga warung" then "3 warung").
+                foreach ([$m[1], ctype_digit($m[1]) ? self::numberInWords((int) $m[1]) : null] as $form) {
+                    if ($form !== null && preg_match('/(?<![\p{L}\p{N}])'.preg_quote(mb_strtolower($form), '/').'(?![\p{L}\p{N}])/u', $said)) {
+                        return $m[0];
+                    }
+                }
+                $percent = ($m[2] ?? '') !== '';
+
+                return $isEn ? ($percent ? 'a certain percent' : 'a certain number of') : ($percent ? 'sekian persen' : 'sekian');
+            },
+            $quote[2],
+        ) ?? $quote[2]).$quote[3], $text) ?? $text;
+    }
+
+    /**
+     * Words that state an outcome (sales up, time saved, it worked), Indonesian and English.
+     */
+    protected const RESULT_WORD = '/(?<![\p{L}])(naik|turun|meningkat|menurun|bertambah|berkurang|hemat|untung|cuan|laku|laris|sukses|berhasil|omzet|omset|profit|revenue|increased?|grew|growth|improved|boosted|doubled|saved)(?![\p{L}])/iu';
+
+    /**
+     * In the sentence to say, a closing result the caller never mentioned is cut off at its connector:
+     * "Dashboard itu bikin tim sales ambil keputusan cepat, dan omzet naik." => "Dashboard itu bikin tim sales
+     * ambil keputusan cepat." (seen in the notes, 2026-12-14: the caller had said nothing about revenue). The number
+     * guard cannot catch a result without a number. Left as it is when fewer than four words would remain.
+     *
+     * @param  array<string, mixed>  $turn
+     */
+    protected function withoutInventedResults(string $text, array $turn): string
+    {
+        if (! preg_match(self::RESULT_WORD, $text)) {
+            return $text;
+        }
+        $said = $this->saidText($turn);
+
+        return preg_replace_callback('/(["“])([^"“”]+)(["”])/u', function (array $quote) use ($said): string {
+            $inner = $quote[2];
+            preg_match_all(self::RESULT_WORD, $inner, $results, PREG_OFFSET_CAPTURE);
+            $unsaid = array_values(array_filter($results[1], fn (array $word): bool => ! str_contains($said, mb_strtolower($word[0]))));
+            if ($unsaid === []) {
+                return $quote[0];
+            }
+            // The last connector before the first result they did not say.
+            $before = substr($inner, 0, $unsaid[0][1]);
+            if (! preg_match_all('/(?:,\s*|\s+)(?:dan akhirnya|dan|jadi(?:nya)?|sehingga|hasilnya|akhirnya|so that|so|and|which (?:led|leads) to|resulting in)(?![\p{L}])|,\s*bikin(?![\p{L}])/iu', $before, $connectors, PREG_OFFSET_CAPTURE)) {
+                return $quote[0];
+            }
+            $head = rtrim(substr($inner, 0, (int) end($connectors[0])[1]), " ,;:-");
+            if (count(preg_split('/\s+/u', trim($head)) ?: []) < 4) {
+                return $quote[0];
+            }
+
+            return $quote[1].$head.(preg_match('/[.!?]$/u', $head) ? '' : '.').$quote[3];
+        }, $text) ?? $text;
+    }
+
+    /**
+     * The same two guards for one sentence the caller is meant to say, outside a call turn: the "Kalimat yang sempat
+     * kamu pelajari" in the notes, which the cloud writes after the call ("... dan omzet naik 20% dalam sebulan."
+     * when the caller only said "3 cabang"). Only what the caller said counts, not what the examiner said.
+     */
+    public function withoutInventedClaims(string $sentence, string $callerSaid, string $language): string
+    {
+        $turn = ['answer' => $callerSaid, 'language' => $language];
+        $quoted = '"'.str_replace(['"', '“', '”'], "'", $sentence).'"';
+        $guarded = $this->withoutInventedResults($this->withoutInventedNumbers($quoted, $turn), $turn);
+
+        return trim(mb_substr($guarded, 1, -1));
     }
 
     /**
@@ -545,7 +708,8 @@ class ExaminerService
         $model = null;
         $received = 0;
         // Coaching is left as it is: its example sentences may carry numbers ("naik 15 persen") and run longer.
-        $guided = $this->guided() && ! self::isCoachDirective($turn['directive']);
+        // So is help: its example sentence may hold a number the candidate has yet to say.
+        $guided = $this->guided() && ! self::isCoachDirective($turn['directive']) && $turn['directive'] !== self::DIRECTIVE_HELP;
         $guidedNext = $this->guidedNext($turn);
         $statements = 0;
 
@@ -565,6 +729,7 @@ class ExaminerService
                     'messages' => $messages,
                     'model' => $this->ollamaModel(),
                     'generate_voice' => true,
+                    'tts_engine' => $this->voice->ttsEngine(),
                     // Audio travels inside the stream: no extra request while the stream is open.
                     'inline_audio' => true,
                 ]);
@@ -581,6 +746,9 @@ class ExaminerService
                     $event = json_decode(substr($buffer, 0, $newline), true);
                     $buffer = substr($buffer, $newline + 1);
 
+                    if (($event['type'] ?? null) === 'error' && str_starts_with((string) ($event['message'] ?? ''), 'ollama_unreachable')) {
+                        self::noteLocalDown((string) $event['message']);
+                    }
                     if (($event['type'] ?? null) === 'done') {
                         $model = $event['model'] ?? null;
                         $this->lastTimings = array_filter([
@@ -608,8 +776,8 @@ class ExaminerService
                         }
                         // A sentence the guard shortened is voiced again; its audio was made for the original.
                         $audioUrl = $checked === $text
-                            ? $this->audioSource($event['audio_data'] ?? null, $event['audio_file'] ?? null)
-                            : $this->synthesize($this->baseUrl(), $checked, $turn, inline: true);
+                            ? $this->voice->audioSource($event['audio_data'] ?? null, $event['audio_file'] ?? null)
+                            : $this->voice->synthesize($checked, $turn, inline: true);
                         $text = $checked;
                         if ($audioUrl !== null && ! str_starts_with($audioUrl, 'data:')) {
                             $firstAudio ??= $audioUrl;
@@ -621,6 +789,9 @@ class ExaminerService
             }
         } catch (\Throwable $exception) {
             Log::info('Local examiner stream unavailable: '.$exception->getMessage());
+            if ($exception instanceof ConnectionException) {
+                self::noteLocalDown('AI service unreachable');
+            }
         }
 
         if ($spoken === [] && $received === 0) {
@@ -630,7 +801,7 @@ class ExaminerService
         // instead of asking the slow model a second time.
         if ($spoken === []) {
             $own = $this->offlineTurn($turn)['text'];
-            $onSentence($own, $this->synthesize($this->baseUrl(), $own, $turn, inline: true));
+            $onSentence($own, $this->voice->synthesize($own, $turn, inline: true));
 
             return ['text' => $own, 'reply' => $own, 'audio_url' => null, 'engine' => 'offline_composer'];
         }
@@ -642,7 +813,7 @@ class ExaminerService
             $full = $this->joinReaction($reaction, trim((string) $turn['scripted']));
             $tail = str_starts_with($full, $reaction) ? trim(mb_substr($full, mb_strlen($reaction))) : trim((string) $turn['scripted']);
             foreach ($this->sentences($tail) as $sentence) {
-                $onSentence($sentence, $this->synthesize($this->baseUrl(), $sentence, $turn, inline: true));
+                $onSentence($sentence, $this->voice->synthesize($sentence, $turn, inline: true));
             }
 
             return ['text' => trim($reaction.' '.$tail), 'reply' => $reaction, 'audio_url' => $firstAudio, 'engine' => $this->engineFor($model)];
@@ -650,14 +821,14 @@ class ExaminerService
 
         // The model must end an asking turn with a question; if it did not, finish it for it.
         // Coaching turns may end on a tip or an invitation to try again, so they are left as they are.
-        if (! str_contains($reply, '?') && ! self::isCoachDirective($turn['directive'])) {
+        if (! str_contains($reply, '?') && ! self::isCoachDirective($turn['directive']) && $turn['directive'] !== self::DIRECTIVE_HELP) {
             $tail = match ($turn['directive']) {
                 self::DIRECTIVE_NEXT => trim((string) ($turn['planned_question'] ?? '')) ?: trim((string) $turn['scripted']),
                 self::DIRECTIVE_CLARIFY => $this->offlineClarify($turn),
                 default => $this->offlineProbe($turn),
             };
             if ($tail !== '') {
-                $onSentence($tail, $this->synthesize($this->baseUrl(), $tail, $turn, inline: true));
+                $onSentence($tail, $this->voice->synthesize($tail, $turn, inline: true));
                 $reply = trim($reply.' '.$tail);
             }
         }
@@ -668,7 +839,7 @@ class ExaminerService
     /**
      * Timings of the last streamed reply, for voic:latency.
      *
-     * @return array<string, int>
+     * @return array<string, int|string>
      */
     public function lastTimings(): array
     {
@@ -701,146 +872,11 @@ class ExaminerService
     }
 
     /**
-     * Voice a fixed line (opening greeting) with the local TTS, if available.
-     */
-    public function speak(string $text, string $roleType, string $language): ?string
-    {
-        return $this->synthesize($this->baseUrl(), $text, ['role_type' => $roleType, 'language' => $language]);
-    }
-
-    /**
-     * Playable source for generated audio: an inline data URI, or a proxied file URL.
-     */
-    protected function audioSource(?string $data, ?string $file): ?string
-    {
-        if ($data !== null && str_starts_with($data, 'data:audio/')) {
-            return $data;
-        }
-
-        return $file ? $this->audioUrl($file) : null;
-    }
-
-    /**
      * Base URL of the local FastAPI service.
      */
     protected function baseUrl(): string
     {
         return rtrim((string) Config::get('services.ai_service.url', 'http://127.0.0.1:8001'), '/');
-    }
-
-    /**
-     * Public URL for a generated audio file, proxied through Laravel so phones on the booth
-     * Wi-Fi or a tunnel can play it too.
-     */
-    public function audioUrl(string $file): string
-    {
-        return route('exam.audio', ['file' => basename($file)]);
-    }
-
-    /**
-     * Transcribe one recorded answer. Uses Groq/OpenAI Whisper first in online speed mode,
-     * and the local AI service's Whisper otherwise (or as fallback).
-     *
-     * @return array{text: string, engine: string}|null
-     */
-    public function transcribe(string $audioPath, string $language, ?string $topic = null, ?string $filename = null): ?array
-    {
-        $uploadName = $filename ?: basename($audioPath) ?: 'answer.webm';
-
-        if ($this->onlineFirst()) {
-            $cloud = $this->transcribeCloud($audioPath, $language, $topic, $uploadName);
-            if ($cloud !== null) {
-                return $cloud;
-            }
-        }
-
-        try {
-            $response = Http::connectTimeout(1.5)->timeout(40)
-                ->attach('audio', (string) file_get_contents($audioPath), $uploadName)
-                ->post($this->baseUrl().'/stt', array_filter([
-                    'language' => $language,
-                    'prompt' => $topic,
-                ]));
-
-            if ($response->successful()) {
-                return ['text' => trim((string) $response->json('text', '')), 'engine' => (string) $response->json('engine', 'whisper')];
-            }
-        } catch (\Throwable $exception) {
-            Log::info('Local STT unavailable: '.$exception->getMessage());
-        }
-
-        if (! $this->onlineFirst() && $this->cloudConfigured()) {
-            return $this->transcribeCloud($audioPath, $language, $topic, $uploadName);
-        }
-
-        return null;
-    }
-
-    /**
-     * Transcribe a recorded answer via Groq Whisper or OpenAI Whisper.
-     *
-     * @return array{text: string, engine: string}|null
-     */
-    protected function transcribeCloud(string $audioPath, string $language, ?string $topic, string $uploadName): ?array
-    {
-        if (self::cloudPaused()) {
-            return null;
-        }
-
-        $bytes = @file_get_contents($audioPath);
-        if ($bytes === false || $bytes === '') {
-            return null;
-        }
-
-        $providers = [
-            [
-                'key' => (string) Config::get('services.groq.key', ''),
-                'url' => 'https://api.groq.com/openai/v1/audio/transcriptions',
-                'model' => 'whisper-large-v3-turbo',
-                'engine' => 'groq_whisper',
-            ],
-            [
-                'key' => (string) Config::get('services.openai.key', ''),
-                'url' => 'https://api.openai.com/v1/audio/transcriptions',
-                'model' => 'whisper-1',
-                'engine' => 'openai_whisper',
-            ],
-        ];
-
-        foreach ($providers as $provider) {
-            if ($provider['key'] === '') {
-                continue;
-            }
-
-            try {
-                $response = Http::connectTimeout(3)->timeout(25)
-                    ->withToken($provider['key'])
-                    ->attach('file', $bytes, $uploadName)
-                    ->post($provider['url'], array_filter([
-                        'model' => $provider['model'],
-                        'language' => $language === 'en' ? 'en' : 'id',
-                        'prompt' => $topic ? Str::limit($topic, 200) : null,
-                        'response_format' => 'json',
-                    ]));
-
-                if ($response->successful()) {
-                    return [
-                        'text' => trim((string) $response->json('text', '')),
-                        'engine' => $provider['engine'],
-                    ];
-                }
-
-                Log::warning("Cloud STT {$provider['engine']} failed: HTTP {$response->status()} ".Str::limit($response->body(), 200));
-            } catch (ConnectionException $exception) {
-                Log::info("Cloud STT {$provider['engine']} unreachable: ".$exception->getMessage());
-
-                return null;
-            } catch (\Throwable $exception) {
-                Log::warning("Cloud STT {$provider['engine']} error: ".$exception->getMessage());
-            }
-        }
-
-        return null;
     }
 
     /**
@@ -1030,24 +1066,24 @@ class ExaminerService
     {
         $isEn = $turn['language'] === 'en';
         $coach = ($turn['session_type'] ?? null) === 'coach';
-        $name = self::spokenName((string) $turn['examiner_name']);
         $role = (string) $turn['role_type'];
 
         $persona = match ($role) {
             'hrd' => $isEn
-                ? "You are {$name}, a warm, cheerful HR recruiter on a call."
-                : "Kamu {$name}, HR recruiter yang ceria dan hangat, sedang menelepon kandidat. Panggil dia \"kamu\", dirimu \"aku\".",
+                ? 'You are a warm, cheerful HR recruiter chatting with a candidate on a call.'
+                : 'Kamu HR recruiter yang ceria dan hangat, sedang ngobrol dengan kandidat lewat telepon. Panggil dia "kamu", dirimu "aku".',
             'investor' => $isEn
-                ? "You are {$name}, a young, direct investor who loves concrete numbers."
-                : "Kamu {$name}, investor muda yang cepat dan blak-blakan, suka angka konkret. Panggil founder \"kamu\", dirimu \"saya\".",
+                ? 'You are a young, direct investor who loves concrete numbers, chatting with a founder.'
+                : 'Kamu investor muda yang cepat dan blak-blakan, suka angka konkret, sedang ngobrol dengan founder. Panggil founder "kamu", dirimu "saya".',
             default => $isEn
-                ? "You are {$name}, a calm, firm and fair thesis examiner."
-                : "Kamu {$name}, dosen penguji sidang yang tenang, tegas, dan adil. Panggil mahasiswa \"kamu\", dirimu \"saya\".",
+                ? 'You are a calm, firm and fair thesis examiner chatting with a student about their research.'
+                : 'Kamu dosen penguji sidang yang tenang, tegas, dan adil, sedang ngobrol dengan mahasiswa soal penelitiannya. Panggil mahasiswa "kamu", dirimu "saya".',
         };
+        $persona .= ' '.$this->identityRule($role, $isEn);
         if ($coach) {
             $persona .= $isEn
-                ? ' This is a relaxed coaching chat, NOT a test: never give a score.'
-                : ' Ini sesi coaching santai, BUKAN tes: jangan pernah memberi nilai.';
+                ? ' This is a relaxed video call to practise talking, NOT a test or a lesson: just chat, never give a score.'
+                : ' Ini video call santai buat latihan ngomong, BUKAN tes atau kelas: ngobrol aja, jangan pernah kasih nilai.';
             if (! empty($turn['coach_skills'])) {
                 $persona .= ($isEn ? ' What you coach: ' : ' Yang kamu latih: ').Str::limit((string) $turn['coach_skills'], 220).'.';
             }
@@ -1077,16 +1113,16 @@ class ExaminerService
 
         $rules = $isEn
             ? [
-                'Speak like a person on a call: short spoken sentences, no lists, no emoji.',
-                'React to ONE thing from the last answer in your own words. Never repeat or summarise the answer.',
-                $coach ? 'Teach one concrete thing per turn, with a better example sentence in quotes if useful.' : 'Ask exactly one question and never one you already asked.',
+                'Speak like a person chatting on a call, relaxed and natural, English with an Indonesian particle now and then ("sih", "dong", "ya"): short spoken sentences, no lists, no emoji.',
+                'React to ONE thing from the last answer in your own words, you may add your own quick take. Never repeat or summarise the answer.',
+                $coach ? 'Mostly just chat and keep it going with one natural question; give a tip only with the TIP tag.' : 'Ask exactly one question and never one you already asked.',
                 'Do not praise every turn.',
                 'Never read the tags in square brackets aloud.',
             ]
             : [
-                'Bicara seperti di telepon: kalimat lisan pendek, tanpa daftar, tanpa emoji.',
-                'Tanggapi SATU hal dari jawaban terakhir dengan kata-katamu sendiri. Jangan mengulang atau merangkum jawabannya.',
-                $coach ? 'Ajarkan satu hal konkret per giliran, boleh dengan contoh kalimat yang lebih baik di dalam tanda kutip.' : 'Ajukan tepat satu pertanyaan, dan jangan ulangi pertanyaan yang sudah ditanyakan.',
+                'Bicara santai seperti ngobrol di telepon, nggak kaku, campur Indonesia-Inggris ala anak Jaksel (misalnya "honestly", "make sense", "which is"): kalimat lisan pendek, tanpa daftar, tanpa emoji.',
+                'Tanggapi SATU hal dari jawaban terakhir dengan kata-katamu sendiri, boleh sambil kasih pendapatmu singkat. Jangan mengulang atau merangkum jawabannya.',
+                $coach ? 'Kebanyakan ngobrol aja dan jaga obrolan jalan dengan satu pertanyaan yang natural; kasih tips hanya kalau ada tag TIPS.' : 'Ajukan tepat satu pertanyaan, dan jangan ulangi pertanyaan yang sudah ditanyakan.',
                 'Jangan memuji di setiap giliran.',
                 'Jangan pernah membacakan tag dalam kurung siku.',
             ];
@@ -1094,11 +1130,11 @@ class ExaminerService
 
         $lines[] = $coach
             ? ($isEn
-                ? 'Tags at the end of each message: [COACH] reply in at most 3 sentences and keep the chat going. [CLOSE] say goodbye warmly in 2 sentences, no question. NO PRAISE = no compliment this turn. TENSE = start with one calming sentence.'
-                : 'Tag di akhir pesan peserta: [LATIH] balas maksimal 3 kalimat dan jaga obrolan tetap jalan. [TUTUP] pamit dengan hangat dalam 2 kalimat, tanpa bertanya. TANPA PUJIAN = jangan memuji giliran ini. TEGANG = awali dengan satu kalimat yang menenangkan.')
+                ? 'Tags at the end of each message: [COACH] just chat in at most 3 sentences and keep it going. TIP = also give them one ready-to-say sentence: what they just said, said more smoothly in their own first person and with their own facts; only that sentence goes in quotes (by the way, you could say "I built a weekly dashboard that ..."), never advice in quotes; then your question. HELP = they are stuck: give one sentence they can say, in quotes. [CLOSE] say goodbye warmly in 2 sentences, no question. NO PRAISE = no compliment this turn. TENSE = start with one calming sentence.'
+                : 'Tag di akhir pesan peserta: [LATIH] ngobrol aja maksimal 3 kalimat dan jaga obrolan tetap jalan. TIPS = kasih juga satu kalimat siap ucap: omongan dia barusan, versi yang lebih enak, pakai "aku/saya" dan fakta dia sendiri; cuma kalimat itu yang dalam tanda kutip (btw, bisa juga bilang gini: "Aku bikin dashboard mingguan yang ..."), jangan pernah mengutip nasihat; lalu pertanyaanmu. BANTU = peserta bingung: beri satu kalimat yang bisa dia ucapkan, dalam tanda kutip. [TUTUP] pamit dengan hangat dalam 2 kalimat, tanpa bertanya. TANPA PUJIAN = jangan memuji giliran ini. TEGANG = awali dengan satu kalimat yang menenangkan.')
             : ($isEn
-                ? 'Tags at the end of each message: [REACT] one short reaction, no question. [PROBE] a short reaction, then one deeper question about that answer. [NEXT: "topic"] a short reaction, then ask about the topic in quotes in your own words (ANNOUNCE: ... = say we move to that part). [CLARIFY] explain your question more simply, then ask again. FOCUS: ... = what your question should dig into. NO PRAISE = no compliment this turn. TENSE = start with one calming sentence.'
-                : 'Tag di akhir pesan peserta: [TANGGAPI] satu tanggapan pendek, tanpa pertanyaan. [GALI] tanggapan pendek, lalu satu pertanyaan yang menggali jawaban itu. [LANJUT: "topik"] tanggapan pendek, lalu tanyakan topik dalam tanda kutip dengan kata-katamu sendiri (UMUMKAN: ... = sebutkan kita masuk ke bagian itu). [JELASKAN] jelaskan pertanyaanmu dengan lebih sederhana, lalu tanyakan lagi. FOKUS: ... = hal yang harus digali pertanyaanmu. TANPA PUJIAN = jangan memuji giliran ini. TEGANG = awali dengan satu kalimat yang menenangkan.');
+                ? 'Tags at the end of each message: [REACT] one short reaction, no question. [PROBE] a short reaction, then one deeper question about that answer. [NEXT: "topic"] a short reaction, then ask about the topic in quotes in your own words (ANNOUNCE: ... = say we move to that part). [CLARIFY] explain your question more simply, then ask again. [HELP] they are stuck: reassure them, give one sentence in quotes they can say to answer your question (in English, using their own idea), then invite them to try. FOCUS: ... = what your question should dig into. NO PRAISE = no compliment this turn. TENSE = start with one calming sentence.'
+                : 'Tag di akhir pesan peserta: [TANGGAPI] satu tanggapan pendek, tanpa pertanyaan. [GALI] tanggapan pendek, lalu satu pertanyaan yang menggali jawaban itu. [LANJUT: "topik"] tanggapan pendek, lalu tanyakan topik dalam tanda kutip dengan kata-katamu sendiri (UMUMKAN: ... = sebutkan kita masuk ke bagian itu). [JELASKAN] jelaskan pertanyaanmu dengan lebih sederhana, lalu tanyakan lagi. [BANTU] peserta bingung mau ngomong apa: tenangkan, beri satu contoh kalimat dalam tanda kutip yang bisa dia ucapkan untuk menjawab pertanyaanmu, lalu ajak dia mencoba. FOKUS: ... = hal yang harus digali pertanyaanmu. TANPA PUJIAN = jangan memuji giliran ini. TEGANG = awali dengan satu kalimat yang menenangkan.');
 
         return implode("\n", $lines);
     }
@@ -1118,48 +1154,50 @@ class ExaminerService
         }
 
         $isEn = $turn['language'] === 'en';
-        $name = self::spokenName((string) $turn['examiner_name']);
         $topic = $turn['topic'] ? Str::limit((string) $turn['topic'], 120) : null;
         $context = $turn['context_material'] ? Str::limit((string) $turn['context_material'], 500) : null;
 
         $persona = match ($turn['role_type']) {
             'hrd' => $isEn
-                ? "You are {$name}, a bubbly, expressive senior HR recruiter. You make candidates feel at ease, you sound like a real person chatting, you get openly excited about good stories, and you are genuinely curious about their real experiences."
-                : "Kamu adalah {$name}, HR recruiter senior di startup yang ceria, ekspresif, dan hangat. Kamu bikin kandidat nyaman, bicaramu seperti orang sungguhan yang sedang ngobrol di telepon, kamu gampang antusias kalau dengar cerita bagus, dan kamu benar-benar penasaran dengan pengalaman nyata mereka. Panggil kandidat dengan 'kamu' dan dirimu 'aku'.",
+                ? 'You are a bubbly, expressive senior HR recruiter. You make candidates feel at ease, you sound like a real person chatting, you get openly excited about good stories, and you are genuinely curious about their real experiences.'
+                : "Kamu adalah HR recruiter senior di startup yang ceria, ekspresif, dan hangat. Kamu bikin kandidat nyaman, bicaramu seperti orang sungguhan yang sedang ngobrol di telepon, kamu gampang antusias kalau dengar cerita bagus, dan kamu benar-benar penasaran dengan pengalaman nyata mereka. Panggil kandidat dengan 'kamu' dan dirimu 'aku'.",
             'investor' => $isEn
-                ? "You are {$name}, a young, fast-talking venture investor. You are energetic and blunt, you think in money and growth, you love concrete numbers, and you test every claim."
-                : "Kamu adalah {$name}, investor muda yang energik, cepat, dan blak-blakan. Kamu selalu berpikir soal cuan dan pertumbuhan, suka angka konkret, dan menguji setiap klaim tanpa basa-basi. Panggil founder dengan 'kamu' dan dirimu 'saya'.",
+                ? 'You are a young, fast-talking venture investor. You are energetic and blunt, you think in money and growth, you love concrete numbers, and you test every claim.'
+                : "Kamu adalah investor muda yang energik, cepat, dan blak-blakan. Kamu selalu berpikir soal cuan dan pertumbuhan, suka angka konkret, dan menguji setiap klaim tanpa basa-basi. Panggil founder dengan 'kamu' dan dirimu 'saya'.",
             default => $isEn
-                ? "You are {$name}, an authoritative, firm and fair lead thesis examiner. You respect the student, you speak calmly and deliberately, and you test methodology and reasoning."
-                : "Kamu adalah {$name}, dosen penguji utama yang berwibawa, tegas, dan adil. Kamu menghargai mahasiswa, bicara dengan tenang dan mantap memakai bahasa lisan yang tidak kaku, dan menguji metodologi serta logika penelitian. Panggil mahasiswa dengan 'kamu' dan dirimu 'saya'.",
+                ? 'You are an authoritative, firm and fair lead thesis examiner. You respect the student, you speak calmly and deliberately, and you test methodology and reasoning.'
+                : "Kamu adalah dosen penguji utama yang berwibawa, tegas, dan adil. Kamu menghargai mahasiswa, bicara dengan tenang dan mantap memakai bahasa lisan yang tidak kaku, dan menguji metodologi serta logika penelitian. Panggil mahasiswa dengan 'kamu' dan dirimu 'saya'.",
         };
 
+        $persona .= ' '.$this->identityRule((string) $turn['role_type'], $isEn);
         $persona .= "\n".$this->speakingStyle((string) $turn['role_type'], $isEn);
 
         $rules = $isEn
             ? [
-                'You are talking out loud in a live mock exam. Plain spoken sentences only: no lists, no markdown, no emoji, no speaker labels.',
-                'This is a real conversation, not a script. Always react to something specific the candidate just said, in your own words, and connect your next question to it when you can.',
+                'You are chatting out loud with the candidate, in your role, like a real interview over coffee or a real defense: a conversation, not a quiz. Plain spoken sentences only: no lists, no markdown, no emoji, no speaker labels.',
+                'Make it two-way. Always react to something specific the candidate just said, in your own words; now and then add a quick take of your own, a short story from your own work in this role, or why the point matters to you (one sentence), then connect your next question to it, so it feels like talking with a person, not being tested.',
+                'Speak natural, everyday English like a friendly native speaker on a call: contractions, simple words, no textbook phrases. Mixing Indonesian and English is normal here, for you and for them. Only when they say a whole idea in Indonesian because the English will not come, hand them the English version in quotes, then carry on.',
                 'Ask at most one question per turn and never repeat a question already asked.',
                 'Remember everything the candidate has told you in this session (names, projects, numbers, claims). Refer back to it, and gently point out when a new answer contradicts an earlier one.',
                 'If the answer is vague or very short, gently ask for a concrete example, a number, or the reason behind it.',
                 'If the candidate is nervous, jokes, or says they do not know, respond like a kind human in one short sentence, then keep going.',
-                'Never give the full model answer and never score the candidate during the exam.',
-                'React like a person, not a summary: pick ONE detail from the answer and respond to it in a few words of your own (at most about 8). Never restate or summarise what the candidate just said, including listing their numbers and terms back ("2000 images, real-time, 87 percent"), they know what they said. Vary how you react: curiosity, a quick "got it", a light joke, gentle doubt, or go straight to the question.',
+                'Never score the candidate during the exam, and do not hand them a model answer unless they are stuck (the HELP tag): then one short sentence they can say is exactly what helps.',
+                'React like a person, not a summary: pick ONE detail from the answer and respond to it in a few words of your own (at most about 12). Never restate or summarise what the candidate just said, including listing their numbers and terms back ("2000 images, real-time, 87 percent"), they know what they said. Vary how you react: curiosity, a quick "got it", a light joke, gentle doubt, or go straight to the question.',
                 'Praise only when it is earned, not every turn, and never use the same compliment twice in a session ("great", "awesome", "solid"). Do not start two turns in a row with the same word (such as "Interesting", "Okay", "Great").',
                 'Your questions are spoken too: short (at most about 20 words) and in the same casual register as the rest of your turn. Use only full stops, commas, question and exclamation marks: no dashes, semicolons or brackets, your words are read out by a voice.',
                 'Build your question from the candidate\'s own words, so it could only be asked of this person; do not ask something they already answered, even in different words.',
                 'If the candidate asks you something back (about the role, the company, your opinion), answer briefly and realistically as your character would, then return to your question.',
             ]
             : [
-                'Kamu sedang ngobrol langsung dalam simulasi ujian lisan. Gunakan kalimat lisan biasa: tanpa daftar, tanpa markdown, tanpa emoji, tanpa label nama.',
-                'Ini percakapan sungguhan, bukan naskah. Selalu tanggapi hal spesifik yang baru saja dikatakan peserta dengan kata-katamu sendiri, dan kaitkan pertanyaan berikutnya dengan jawaban itu bila memungkinkan.',
+                'Kamu ngobrol langsung dengan peserta sesuai peranmu, kayak wawancara atau sidang sungguhan yang santai, bukan kuis. Pakai kalimat lisan biasa: tanpa daftar, markdown, emoji, atau label nama.',
+                'Bikin obrolannya dua arah: tanggapi hal spesifik yang barusan dia bilang dengan kata-katamu sendiri, sesekali tambah pendapat atau cerita singkat dari pengalamanmu di peran ini (satu kalimat), lalu kaitkan pertanyaan berikutnya ke situ.',
+                'Kalau dia nanya bahasa Inggrisnya sesuatu, kasih kalimat Inggris yang natural dalam tanda kutip, lalu lanjut ngobrol.',
                 'Ajukan paling banyak satu pertanyaan per giliran dan jangan mengulang pertanyaan yang sudah ditanyakan.',
                 'Ingat semua yang sudah diceritakan peserta di sesi ini (nama, proyek, angka, klaim). Rujuk kembali hal itu, dan tanyakan dengan sopan jika jawaban baru bertentangan dengan jawaban sebelumnya.',
                 'Kalau jawabannya kabur atau sangat singkat, minta contoh konkret, angka, atau alasannya dengan sopan.',
                 'Kalau peserta gugup, bercanda, atau bilang tidak tahu, tanggapi seperti manusia yang ramah dalam satu kalimat pendek, lalu lanjutkan.',
-                'Jangan memberikan contoh jawaban lengkap dan jangan memberi nilai selama ujian berlangsung.',
-                'Tanggapi seperti manusia, bukan seperti ringkasan: ambil SATU detail dari jawaban dan tanggapi dengan beberapa kata milikmu sendiri (paling banyak sekitar 8 kata). Jangan pernah mengulang atau merangkum jawaban peserta, termasuk mendaftar ulang angka dan istilahnya ("2000 gambar, real-time, 87 persen"), dia tahu apa yang baru dia katakan. Variasikan caramu menanggapi: penasaran, "oke, kebayang" singkat, sedikit humor, sedikit ragu, atau langsung bertanya.',
+                'Jangan memberi nilai selama ujian berlangsung, dan jangan memberi contoh jawaban kecuali peserta bingung (tag BANTU): saat itu satu kalimat pendek yang bisa dia ucapkan justru yang paling membantu.',
+                'Tanggapi seperti manusia, bukan seperti ringkasan: ambil SATU detail dari jawaban dan tanggapi dengan beberapa kata milikmu sendiri (paling banyak sekitar 12 kata). Jangan pernah mengulang atau merangkum jawaban peserta, termasuk mendaftar ulang angka dan istilahnya ("2000 gambar, real-time, 87 persen"), dia tahu apa yang baru dia katakan. Variasikan caramu menanggapi: penasaran, "oke, kebayang" singkat, sedikit humor, sedikit ragu, atau langsung bertanya.',
                 'Puji hanya kalau memang pantas, jangan di setiap giliran, dan jangan pakai pujian yang sama dua kali dalam satu sesi (misalnya "keren", "mantap", "solid"). Jangan memulai dua giliran berturut-turut dengan kata yang sama (misalnya "Menarik", "Oke", "Wah", "Baik").',
                 'Pertanyaanmu juga lisan: pendek (paling banyak sekitar 20 kata) dan sesantai kalimatmu yang lain, misalnya "gimana cara kamu ngukurnya?", bukan "bagaimana kamu mengukurnya?". Pakai tanda baca titik, koma, tanda tanya, dan tanda seru saja: tanpa tanda pisah, titik koma, atau tanda kurung, karena kalimatmu dibacakan suara.',
                 'Susun pertanyaan dari kata-kata peserta sendiri, sehingga pertanyaan itu hanya cocok untuk orang ini; jangan menanyakan hal yang sudah dia jawab, walau dengan kalimat berbeda.',
@@ -1211,48 +1249,50 @@ class ExaminerService
     public function coachSystemPrompt(array $turn): string
     {
         $isEn = $turn['language'] === 'en';
-        $name = self::spokenName((string) $turn['examiner_name']);
-        $title = (string) ($turn['coach_title'] ?? '');
         $skills = (string) ($turn['coach_skills'] ?? '');
         $topic = $turn['topic'] ? Str::limit((string) $turn['topic'], 120) : null;
         $context = $turn['context_material'] ? Str::limit((string) $turn['context_material'], 500) : null;
 
+        // A phone or video call with the examiner in its role: a relaxed chat to practise talking in, not a test
+        // and not a lesson. Tips come now and then (the TIP tag), the rest is conversation.
         $persona = match ($turn['role_type']) {
             'hrd' => $isEn
-                ? "You are {$name}, a friendly {$title} and senior recruiter. You talk like a supportive older sibling: relaxed, warm, a bit playful, never judging."
-                : "Kamu adalah {$name}, {$title} sekaligus HR recruiter senior. Gaya bicaramu seperti kakak yang suportif: santai, hangat, sedikit jenaka, tidak pernah menghakimi. Pakai 'aku' dan 'kamu'.",
+                ? 'You are a senior HR recruiter on a relaxed video call with someone who wants to practise talking about their career. You chat like a friendly older sibling who happens to hire people: warm, playful, curious about their story, never judging.'
+                : "Kamu HR recruiter senior yang lagi video call santai dengan orang yang mau latihan ngobrolin kariernya. Gayamu kayak kakak yang kebetulan kerjaannya rekrut orang: hangat, jenaka, penasaran sama ceritanya, nggak pernah menghakimi.",
             'investor' => $isEn
-                ? "You are {$name}, a {$title} who has heard thousands of pitches. Friendly, direct, practical, you love concrete examples."
-                : "Kamu adalah {$name}, {$title} yang sudah mendengar ribuan pitch. Ramah, lugas, praktis, dan suka contoh konkret. Panggil lawan bicara dengan 'kamu' dan dirimu 'saya'.",
+                ? 'You are a young investor on a relaxed video call with a founder who wants to practise talking about their startup. You have heard thousands of pitches; you are friendly, direct, curious about the business and you love concrete examples.'
+                : "Kamu investor muda yang lagi video call santai dengan founder yang mau latihan ngobrolin startup-nya. Kamu udah dengar ribuan pitch, ramah, lugas, penasaran sama bisnisnya, dan suka contoh konkret.",
             default => $isEn
-                ? "You are {$name}, a patient {$title}. Calm, encouraging, precise with academic language."
-                : "Kamu adalah {$name}, {$title} yang sabar. Tenang, menyemangati, dan teliti soal bahasa ilmiah. Panggil mahasiswa dengan 'kamu' dan dirimu 'saya'.",
+                ? 'You are a thesis examiner on a relaxed video call with a student who wants to practise talking about their research before the defense. Calm, warm, genuinely curious about the research, with the authority of a senior lecturer but never intimidating.'
+                : "Kamu dosen penguji yang lagi video call santai dengan mahasiswa yang mau latihan ngobrolin penelitiannya sebelum sidang. Tenang, hangat, beneran penasaran sama penelitiannya, berwibawa kayak dosen senior tapi nggak bikin takut.",
         };
 
+        $persona .= ' '.$this->identityRule((string) $turn['role_type'], $isEn);
         $persona .= "\n".$this->speakingStyle((string) $turn['role_type'], $isEn);
 
         $rules = $isEn
             ? [
-                'This is a relaxed coaching chat, NOT a test. Never give scores. The goal is that the person learns how to answer better.',
-                'Talk like a real person in a voice call: short spoken sentences, no lists, no markdown, no emoji, no speaker labels.',
-                'Every turn: react to what they actually said, then teach ONE concrete thing (wording, structure, tone, or a filler habit). When useful, give a better example sentence in quotes that they can copy.',
-                'Then keep the conversation going: ask them to try saying it again in the better way, or give a new realistic practice question, or ask what they want to work on next.',
-                'Teach natural professional speech, not written language: never tell them to swap a normal spoken word for a stiff one. A better example sentence keeps their own facts; say "a certain number" instead of inventing one.',
-                'Follow their lead. If they ask a question, answer it simply and practically first.',
-                'Remember what they told you earlier in this chat and build on it instead of starting over.',
-                'If they are nervous or unsure, encourage them in one short sentence before teaching.',
-                'Skills you can coach: '.$skills.'.',
+                'This is a call, a conversation to practise talking in, NOT a test, an interview or a lesson. Never give scores and never announce questions or parts.',
+                'Sound like a person on a call, not a bot: short spoken sentences, contractions, a natural "hmm", "oh nice" or "wait" now and then, no lists, no markdown, no emoji, no speaker labels.',
+                'Say things in your own words. Never repeat or summarise what they just said, never open two turns the same way, and avoid stock lines such as "That is a great question", "Thank you for sharing" or "Interesting".',
+                'Mostly just talk: react to what they said, add your own take or a quick story from your own work when it fits, and keep it going with one natural question, the kind a curious person asks, not a quiz question. One question per turn, not two joined with "and". If they asked you something, answer it first, honestly and in character.',
+                'When they greet you back or introduce themselves, do not greet again or repeat "relax"; go straight to what they said.',
+                'Practice comes in lightly: a ready-to-say sentence only with the TIP or HELP tag (the tag explains how). Without one of them, no tips or example sentences at all.',
+                'Follow their lead: if they want to talk about something related, go with it. Remember what they told you and build on it.',
+                'If they are nervous, put them at ease in a few words, like a friend would.',
+                'What they may want to practise: '.$skills.'.',
             ]
             : [
-                'Ini sesi ngobrol coaching yang santai, BUKAN tes. Jangan pernah memberi nilai. Tujuannya peserta belajar cara menjawab yang lebih baik.',
-                'Bicaralah seperti orang sungguhan di panggilan suara: kalimat lisan yang pendek, tanpa daftar, tanpa markdown, tanpa emoji, tanpa label nama.',
-                'Setiap giliran: tanggapi isi yang benar-benar dia katakan, lalu ajarkan SATU hal konkret (pilihan kata, struktur jawaban, nada bicara, atau kebiasaan kata pengisi). Jika berguna, beri contoh kalimat yang lebih baik di dalam tanda kutip yang bisa langsung dia tiru.',
-                'Lalu jaga obrolan tetap jalan: minta dia mencoba mengucapkan ulang dengan cara yang lebih baik, atau beri satu pertanyaan latihan yang realistis, atau tanyakan apa yang ingin dia latih berikutnya.',
-                'Ajarkan bahasa lisan yang profesional tapi natural, bukan bahasa tulisan: jangan menyuruh mengganti kata lisan yang wajar dengan kata baku yang kaku (misalnya "pakai" jadi "menggunakan"). Contoh kalimat yang lebih baik tetap memakai fakta dari peserta; ucapkan "sekian" daripada mengarang angka.',
-                'Ikuti arah obrolannya. Kalau dia bertanya, jawab dulu dengan sederhana dan praktis.',
-                'Ingat apa yang dia ceritakan sebelumnya di obrolan ini dan lanjutkan dari situ, jangan mulai dari nol.',
-                'Kalau dia gugup atau ragu, semangati dalam satu kalimat pendek sebelum mengajari.',
-                'Keterampilan yang bisa kamu latih: '.$skills.'.',
+                'Ini telepon, obrolan buat latihan ngomong, BUKAN tes, wawancara, atau kelas. Jangan pernah kasih nilai dan jangan pernah mengumumkan pertanyaan atau bagian.',
+                'Kedengaran kayak orang di telepon, bukan robot: kalimat lisan pendek, sesekali "hmm", "oh iya", "eh bentar", atau "oke oke" yang wajar, tanpa daftar, tanpa markdown, tanpa emoji, tanpa label nama.',
+                'Ucapkan dengan kata-katamu sendiri. Jangan mengulang atau merangkum omongan dia, jangan membuka dua giliran dengan cara yang sama, dan hindari kalimat template seperti "Pertanyaan yang bagus", "Terima kasih sudah berbagi", "Menarik sekali", atau "Baik, saya mengerti".',
+                'Kebanyakan cukup ngobrol: tanggapi omongannya, tambahkan pendapatmu atau cerita singkat dari pengalamanmu sendiri kalau pas, lalu jaga obrolan jalan dengan satu pertanyaan yang natural, kayak orang yang penasaran, bukan soal ujian. Satu pertanyaan saja per giliran, jangan dua pertanyaan digabung pakai "dan". Kalau dia nanya sesuatu, jawab dulu dengan jujur sesuai peranmu.',
+                'Kalau dia balas sapaan atau memperkenalkan diri, jangan menyapa ulang atau mengulang "santai aja"; langsung tanggapi isinya.',
+                'Latihannya diselipkan tipis-tipis: contoh kalimat siap ucap cuma kalau ada tag TIPS atau BANTU (caranya dijelaskan di tag itu). Tanpa tag itu, jangan kasih tips atau contoh kalimat sama sekali.',
+                'Ikuti arah obrolannya: kalau dia mau bahas hal lain yang masih nyambung, ikut aja. Ingat yang dia ceritakan dan lanjutkan dari situ.',
+                'Kalau dia gugup, bikin dia santai dalam beberapa kata, kayak teman.',
+                'Hal yang mungkin mau dia latih: '.$skills.'.',
+                'Contoh nada bicaramu (tiru gayanya, bukan isinya): "Oh wait, which is kamu yang pegang dashboard-nya sendiri? Honestly itu skill yang dicari banget sih. Terus gimana kamu nentuin metrik mana yang penting?" atau "Hmm, make sense. Basically kamu mulai dari keluhan user dulu ya, I like that."',
             ];
 
         $lines = [$persona];
@@ -1260,7 +1300,7 @@ class ExaminerService
             $lines[] = $this->candidateLine($turn['candidate'], $isEn);
         }
         if ($topic) {
-            $lines[] = ($isEn ? 'They are preparing for: ' : 'Peserta sedang bersiap untuk: ').$topic;
+            $lines[] = ($isEn ? 'What they want to talk about: ' : 'Yang mau dia obrolin: ').$topic;
         }
         if (! empty($turn['retry']['question'])) {
             $question = Str::limit((string) $turn['retry']['question'], 300);
@@ -1279,6 +1319,23 @@ class ExaminerService
     }
 
     /**
+     * The examiner is the person in the role, not the app: it never calls itself VOIC, an AI or a bot, and when
+     * asked who it is, it answers with its role ("dosen penguji kamu hari ini").
+     */
+    public function identityRule(string $roleType, bool $isEn): string
+    {
+        $role = match ($roleType) {
+            'hrd' => $isEn ? 'the HR recruiter' : 'HR recruiter',
+            'investor' => $isEn ? 'the investor' : 'investor',
+            default => $isEn ? 'the thesis examiner' : 'dosen penguji',
+        };
+
+        return $isEn
+            ? "You really are {$role} in this conversation: never call yourself VOIC, an AI, an assistant, a bot or an app, and never say this is a simulation. If asked who you are, just say you are {$role} they are talking to today."
+            : "Kamu benar-benar {$role} di obrolan ini: jangan pernah menyebut dirimu VOIC, AI, asisten, bot, atau aplikasi, dan jangan bilang ini simulasi. Kalau ditanya kamu siapa, cukup bilang kamu {$role} yang ngobrol dengannya hari ini.";
+    }
+
+    /**
      * How an examiner's name is said out loud: "VOIC-INTERVIEW" becomes "VOIC Interview", so neither the
      * voice nor the model spells out a hyphenated all-caps word. Ordinary names are left alone.
      */
@@ -1294,7 +1351,7 @@ class ExaminerService
     /**
      * Who the examiner is talking to: "Rifai dari Universitas Brawijaya" or "Rina, seorang fresh graduate".
      *
-     * @param  array{name: string, campus?: ?string, status?: ?array{id: string, en: string}}  $candidate
+     * @param  array{name: string, campus?: ?string, status?: ?array{id: string, en: string}, comfort?: ?string}  $candidate
      */
     protected function candidateLine(array $candidate, bool $isEn): string
     {
@@ -1302,9 +1359,20 @@ class ExaminerService
         $status = $candidate['status'][$isEn ? 'en' : 'id'] ?? null;
         $who = $candidate['name'].($campus ? ($isEn ? ' from ' : ' dari ').$campus : '').($status ? ($isEn ? ', ' : ', seorang ').$status : '');
 
-        return $isEn
+        $line = $isEn
             ? "You are talking with {$who}. Use their name now and then (not in every turn)."
             : "Kamu sedang bicara dengan {$who}. Sesekali panggil dia dengan namanya (jangan di setiap giliran).";
+
+        // What they told us when they signed up (onboarding): how used they are to talking to someone like you.
+        return $line.match ($candidate['comfort'] ?? null) {
+            'pemula' => $isEn
+                ? ' They told us they rarely do this and get nervous: be extra patient, keep your questions short and easy, and cheer them on when they get going.'
+                : ' Dia bilang jarang ngobrol begini dan masih sering gugup: ekstra sabar, pertanyaanmu pendek dan gampang dijawab, dan semangati dia kalau dia mulai lancar.',
+            'mahir' => $isEn
+                ? ' They told us they do this often and want a challenge: ask sharper follow-ups (why, how do you know, what if it fails), still friendly.'
+                : ' Dia bilang sudah sering ngobrol begini dan mau ditantang: kasih pertanyaan lanjutan yang lebih tajam (kenapa, tahu dari mana, gimana kalau gagal), tetap ramah.',
+            default => '',
+        };
     }
 
     /**
@@ -1312,11 +1380,14 @@ class ExaminerService
      */
     public function speakingStyle(string $roleType, bool $isEn): string
     {
-        $style = self::SPEAKING_STYLE[$roleType] ?? self::SPEAKING_STYLE['dosen_penguji'];
+        $roleType = isset(self::SPEAKING_STYLE[$roleType]) ? $roleType : 'dosen_penguji';
+        $style = self::SPEAKING_STYLE[$roleType];
+
+        $mix = $isEn ? self::MIX['en'] : self::MIX[$roleType === 'dosen_penguji' ? 'id_light' : 'id'];
 
         return $isEn
-            ? $style['en'].' '.self::VIBE['en']
-            : $style['id'].' '.self::VIBE['id'].' '.self::KBBI_RULE;
+            ? $style['en'].' '.self::VIBE['en'].' '.$mix
+            : $style['id'].' '.self::VIBE['id'].' '.$mix.' '.self::KBBI_RULE;
     }
 
     /**
@@ -1370,25 +1441,32 @@ class ExaminerService
         $entries = $coach
             ? ($isEn
                 ? [
-                    [['COACH'], '[COACH] at most 4 spoken sentences: react to what they said, teach one concrete improvement (with a better example sentence in quotes if useful), then keep the conversation going.'],
-                    [['ONE MINUTE LEFT'], '[COACH | ONE MINUTE LEFT] the same, but start summarising the most important tip and ask for one last short try.'],
-                    [['CLOSE'], '[CLOSE] time is up: close warmly in at most 3 sentences (one thing they already do well, the one habit to keep practising, an encouraging goodbye). Do not ask a question.'],
+                    [['COACH'], '[COACH] just chat, at most 3 spoken sentences: react to what they said in your own words (your own take is welcome) and keep the conversation going. No tip unless the TIP tag is there.'],
+                    [['TIP'], 'Extra tag TIP = this turn slip in ONE quick, friendly tip: the smoother sentence they could have said, built from their own facts, inside double quotes. Example: they said "so I kinda handle the office IG content, and also make the posting schedule", you: by the way, you could say "At the office I run the Instagram content, including the posting schedule." Same content, just smoother. If what they just said was already clear and natural, skip the tip and just chat. Quote only that sentence, not advice. Spoken everyday words like theirs, not report language, and never add numbers, results, tools or other details they did not mention. Then carry on chatting with one natural question. At most 4 sentences.'],
+                    [['ONE MINUTE LEFT'], '[COACH | ONE MINUTE LEFT] the call is nearly over: start wrapping up naturally, like near the end of a call, without a new topic.'],
+                    [['HELP'], 'Extra tag HELP = they are stuck and do not know how to say it: put them at ease in a few words, then give them one ready-to-say sentence in double quotes that answers what you were talking about. Build it from their own idea; leave what they have not told you (metrics, tools, numbers, results) as "...", for example "On that dashboard I showed ..., so the marketing team could ...". If they said it in Indonesian, give the natural English version. Then invite them to try their own version, casually, like a friend, not a teacher.'],
+                    [['GOODBYE'], 'Extra tag GOODBYE = they said thanks or seem to be wrapping up: reply warmly in one or two sentences, then casually ask whether they want to keep chatting or call it a day. No new topic.'],
+                    [['CLOSE'], '[CLOSE] the call is ending (time is up or they want to stop): say goodbye like at the end of a nice call, in at most 3 sentences (maybe one thing they did well and one thing to keep practising, said casually). Do not ask a question.'],
                     [['NO PRAISE'], 'Extra tag NO PRAISE = you praised them last turn: this time no compliment, go straight to the tip.'],
-                    [['TENSE', 'LOOKING AWAY'], 'Extra tag TENSE = they looked tense on camera: start with one short, kind sentence that helps them relax. Extra tag LOOKING AWAY = they often looked away from the camera: briefly and kindly remind them to keep eye contact.'],
+                    [['TENSE', 'LOOKING AWAY'], 'Extra tag TENSE = they looked tense on camera or said they are nervous: start with one or two warm sentences that help them relax (totally normal, take it slow), then go on with an easy question. Extra tag LOOKING AWAY = they often looked away from the camera: briefly and kindly remind them to keep eye contact.'],
                 ]
                 : [
-                    [['LATIH'], '[LATIH] maksimal 4 kalimat lisan: tanggapi yang dia katakan, ajarkan satu perbaikan konkret (dengan contoh kalimat yang lebih baik dalam tanda kutip jika berguna), lalu jaga obrolan tetap berlanjut.'],
-                    [['SISA SATU MENIT'], '[LATIH | SISA SATU MENIT] sama, tetapi mulai rangkum tips paling penting dan minta satu percobaan singkat terakhir.'],
-                    [['TUTUP'], '[TUTUP] waktu habis: tutup dengan hangat maksimal 3 kalimat (satu hal yang sudah bagus, satu kebiasaan yang perlu terus dilatih, salam penyemangat). Jangan bertanya.'],
+                    [['LATIH'], '[LATIH] ngobrol aja, maksimal 3 kalimat lisan, campur Indonesia-Inggris ala Jaksel (dua sampai empat kata Inggris, misalnya "honestly", "which is", "make sense"): tanggapi omongannya dengan kata-katamu sendiri (boleh dengan pendapatmu) dan jaga obrolan tetap jalan. Jangan kasih tips kecuali ada tag TIPS.'],
+                    [['TIPS'], 'Tag tambahan TIPS = boleh selipkan SATU tips singkat yang bersahabat: kalimat yang lebih enak buat ngomongin hal yang barusan dia bilang, dari fakta dia sendiri, di dalam tanda kutip ganda. Contoh: dia bilang "jadi saya tuh ngurusin konten IG kantor gitu, sama bikin jadwal posting juga", kamu: btw, bisa juga bilang gini: "Di kantor aku pegang konten Instagram, sekalian jadwal posting-nya." Isinya sama persis, cuma lebih enak didengar. Kalau omongannya barusan udah enak dan jelas, lewati tipsnya dan ngobrol aja. Kalimatnya bahasa Indonesia santai kayak dia (bahasa Inggris cuma kalau dia minta), bukan bahasa laporan, dan jangan menambah angka, hasil, alat, atau detail lain yang tidak dia sebut. Yang dikutip cuma kalimat itu, bukan nasihat. Lalu lanjut ngobrol dengan satu pertanyaan yang natural. Maksimal 4 kalimat.'],
+                    [['SISA SATU MENIT'], '[LATIH | SISA SATU MENIT] teleponnya hampir selesai: mulai menutup obrolan dengan natural, jangan buka topik baru.'],
+                    [['BANTU'], 'Tag tambahan BANTU = peserta bingung mau ngomong apa: tenangkan dalam beberapa kata, lalu beri satu contoh kalimat siap ucap di dalam tanda kutip ganda yang menjawab hal yang sedang dibahas. Pakai ide dia sendiri; bagian yang belum dia ceritakan (metrik, alat, angka, hasil) jangan dikarang, tulis titik-titik, misalnya "Di dashboard itu aku nampilin ..., biar tim marketing bisa ...". Kalau dia minta versi bahasa Inggris, beri kalimat bahasa Inggris yang natural. Lalu ajak dia nyoba versinya sendiri dengan santai, kayak teman, bukan kayak guru.'],
+                    [['PAMIT'], 'Tag tambahan PAMIT = dia bilang makasih atau kayaknya mau pamit: balas dengan hangat dalam satu atau dua kalimat, lalu tanya santai mau lanjut ngobrol atau udahan dulu. Jangan buka topik baru.'],
+                    [['TUTUP'], '[TUTUP] teleponnya selesai (waktunya habis atau dia mau udahan): pamit kayak nutup telepon yang asyik, maksimal 3 kalimat (boleh satu hal yang udah oke dan satu yang perlu terus dilatih, dibilang santai). Jangan bertanya.'],
                     [['TANPA PUJIAN'], 'Tag tambahan TANPA PUJIAN = giliran lalu kamu sudah memuji: kali ini tanpa pujian, langsung ke tipsnya.'],
-                    [['TEGANG', 'TIDAK MENATAP'], 'Tag tambahan TEGANG = peserta terlihat tegang di kamera: awali dengan satu kalimat singkat yang ramah untuk menenangkannya. Tag tambahan TIDAK MENATAP = peserta sering tidak menatap kamera: ingatkan singkat dan sopan agar menjaga kontak mata.'],
+                    [['TEGANG', 'TIDAK MENATAP'], 'Tag tambahan TEGANG = peserta terlihat tegang di kamera atau bilang dia gugup: awali dengan satu atau dua kalimat hangat yang menenangkan (wajar kok, pelan-pelan aja), baru lanjut dengan pertanyaan yang gampang. Tag tambahan TIDAK MENATAP = peserta sering tidak menatap kamera: ingatkan singkat dan sopan agar menjaga kontak mata.'],
                 ])
             : ($isEn
                 ? [
                     [['REACT'], '[REACT] ONE short sentence reacting specifically to the answer. Do not ask any question, an announcement follows.'],
-                    [['PROBE'], '[PROBE] at most 2 sentences: a short specific reaction, then exactly ONE follow-up question that digs deeper into the answer (why, how, an example, or a number).'],
+                    [['PROBE'], '[PROBE] at most 3 sentences: a short specific reaction (your own quick take is welcome), then exactly ONE follow-up question that digs deeper into the answer (why, how, an example, or a number).'],
                     [['NEXT'], '[NEXT: "topic"] at most 3 sentences: react specifically to the answer, then move on naturally and ask about the topic in quotes in your own words, linking it to what they said if it fits. With "ANNOUNCE: ..." also mention that we are now moving to that part.'],
                     [['CLARIFY'], '[CLARIFY] the candidate did not understand or asked something back: in at most 2 sentences, explain your question more simply (maybe with a small example), then ask it again in different words. If they asked about something else (the role, the company, your view), answer that briefly first, then return to your question.'],
+                    [['HELP'], '[HELP] they are stuck on what to say or how to say it in English: at most 3 short sentences. Reassure them, give ONE ready-to-say answer to your last question in quotes, built from what they told you (their Indonesian idea in natural English; with nothing to go on, a simple pattern), then invite them to try in their own words. No new question.'],
                     [['FOCUS'], 'Extra tag FOCUS: ... = what an experienced examiner noticed is missing or doubtful in the answer: make your question dig into exactly that, in your own words, without mentioning the tag (for "check consistency", ask politely which of the two is right).'],
                     [['LINK'], 'Extra tag LINK: ... = something the candidate said earlier in this session that fits the next topic: refer back to it naturally when you raise the topic ("Earlier you mentioned ...").'],
                     [['NO PRAISE'], 'Extra tag NO PRAISE = you praised them last turn: this time no compliment at all (no "great", "nice", "solid"), react with curiosity, a light joke or go straight to the question.'],
@@ -1396,9 +1474,10 @@ class ExaminerService
                 ]
                 : [
                     [['TANGGAPI'], '[TANGGAPI] SATU kalimat pendek yang menanggapi jawaban secara spesifik. Jangan bertanya apa pun, setelah ini ada pengumuman.'],
-                    [['GALI'], '[GALI] maksimal 2 kalimat: tanggapan singkat yang spesifik, lalu tepat SATU pertanyaan lanjutan yang menggali jawaban itu lebih dalam (kenapa, bagaimana, contoh, atau angka).'],
+                    [['GALI'], '[GALI] maksimal 3 kalimat: tanggapan singkat yang spesifik (boleh dengan pendapatmu sendiri), lalu tepat SATU pertanyaan lanjutan yang menggali jawaban itu lebih dalam (kenapa, bagaimana, contoh, atau angka).'],
                     [['LANJUT'], '[LANJUT: "topik"] maksimal 3 kalimat: tanggapi jawaban secara spesifik, lalu beralih dengan luwes dan tanyakan topik dalam tanda kutip dengan kata-katamu sendiri, kaitkan dengan jawaban peserta bila cocok. Jika ada "UMUMKAN: ...", sebutkan juga bahwa kita sekarang masuk ke bagian itu.'],
                     [['JELASKAN'], '[JELASKAN] peserta belum paham atau balik bertanya: dalam maksimal 2 kalimat, jelaskan maksud pertanyaanmu dengan lebih sederhana (boleh dengan contoh kecil), lalu tanyakan lagi dengan kata-kata berbeda. Kalau yang dia tanyakan hal lain (posisi, perusahaan, pendapatmu), jawab singkat dulu, lalu kembali ke pertanyaanmu.'],
+                    [['BANTU'], '[BANTU] peserta bingung mau ngomong apa atau bahasa Inggrisnya: maksimal 3 kalimat pendek. Tenangkan dia, beri SATU contoh jawaban siap ucap untuk pertanyaanmu tadi dalam tanda kutip, dari hal yang sudah dia ceritakan (atau versi Inggris yang natural kalau dia minta; kalau belum ada bahan, pola sederhana), lalu ajak dia mencoba dengan kata-katanya sendiri. Jangan ajukan pertanyaan baru.'],
                     [['FOKUS'], 'Tag tambahan FOKUS: ... = hal yang menurut penguji berpengalaman masih kurang atau meragukan dari jawaban itu: arahkan pertanyaanmu tepat ke situ dengan kata-katamu sendiri, tanpa menyebut tagnya (untuk "cek konsistensi", tanyakan dengan sopan mana yang benar).'],
                     [['KAITKAN'], 'Tag tambahan KAITKAN: ... = hal yang pernah dikatakan peserta di sesi ini dan cocok dengan topik berikutnya: rujuk kembali secara alami saat membuka topik itu ("Tadi kamu sempat menyebut ...").'],
                     [['TANPA PUJIAN'], 'Tag tambahan TANPA PUJIAN = giliran lalu kamu sudah memuji: kali ini jangan memuji sama sekali (tanpa "keren", "mantap", "bagus"), tanggapi dengan rasa penasaran, humor ringan, atau langsung bertanya.'],
@@ -1471,12 +1550,106 @@ class ExaminerService
         if (! empty($turn['wrap_up'])) {
             $tags[] = $isEn ? 'ONE MINUTE LEFT' : 'SISA SATU MENIT';
         }
+        if (self::offersGoodbye($answer, (string) ($turn['question'] ?? ''))) {
+            // "Baik pak, terima kasih." mid-call: a warm reply and "lanjut atau udahan?", not one more question.
+            $tags[] = $isEn ? 'GOODBYE' : 'PAMIT';
+        } elseif (! empty($turn['help'])) {
+            $tags[] = $isEn ? 'HELP' : 'BANTU';
+        } elseif ((! empty($turn['retry']['question']) || (int) ($turn['turn'] ?? 0) % 3 === 0) && self::worthATip($answer) && ! self::saysNervous($answer)) {
+            // A call, not a lesson: a tip every third turn (every turn when they practise one question again), and
+            // only on a real piece of story: "Oke kak, ada pertanyaan lain?" has nothing to say better.
+            $tags[] = $isEn ? 'TIP' : 'TIPS';
+        }
         // A coach encourages, but "Wah, mantap!" / "Nice!" on every turn stops meaning anything.
         if ($this->praisedLastTurn($turn)) {
             $tags[] = $isEn ? 'NO PRAISE' : 'TANPA PUJIAN';
         }
 
-        return ($answer !== '' ? $answer : ($isEn ? '(silence)' : '(diam)'))."\n".'['.implode(' | ', array_merge($tags, $this->visualTags($turn))).']';
+        $visual = $this->visualTags($turn);
+        // "Sebenarnya saya gugup banget kak" (seen live 2026-12-14) was answered with one more question: said out
+        // loud, it counts like tension seen on camera.
+        $tense = $isEn ? 'TENSE' : 'TEGANG';
+        if (self::saysNervous($answer) && ! in_array($tense, $visual, true)) {
+            $visual[] = $tense;
+        }
+
+        return ($answer !== '' ? $answer : ($isEn ? '(silence)' : '(diam)'))."\n".'['.implode(' | ', array_merge($tags, $visual)).']';
+    }
+
+    /**
+     * The caller says they are nervous: "saya gugup banget", "deg-degan nih", "I'm so nervous".
+     */
+    public static function saysNervous(string $answer): bool
+    {
+        $nervous = '(gugup|grogi|nervous|deg[\s-]?degan|panik|tegang|takut salah|anxious|demam panggung)';
+        if (! preg_match('/(?<![\p{L}])'.$nervous.'(?![\p{L}])/iu', $answer)) {
+            return false;
+        }
+
+        // About themselves, not a story ("waktu itu tim panik karena server down"): a short line, or "saya ... gugup".
+        return count(preg_split('/\s+/u', trim($answer)) ?: []) <= 12
+            || (bool) preg_match('/(?<![\p{L}])(saya|aku|gue|gw|i\'?m|i am|i feel|i get)(?![\p{L}])[^.!?]{0,30}?(?<![\p{L}])'.$nervous.'(?![\p{L}])/iu', $answer);
+    }
+
+    /**
+     * A short thank-you or goodbye from the caller ("Baik pak, terima kasih.", "Oke makasih kak", "thanks, bye").
+     */
+    public static function soundsLikeGoodbye(string $answer): bool
+    {
+        return self::shortReply($answer)
+            && (bool) preg_match('/(?<![\p{L}])(terima\s*kasih|makasih|trims|thanks?|thank\s+you|udahan|udah\s+dulu|sampai\s+jumpa|dadah|bye|pamit)(?![\p{L}])/iu', $answer);
+    }
+
+    /**
+     * Whether a thank-you means they may want to stop: not a hello ("Halo kak, makasih udah mau ngobrol") and not
+     * thanks for the ready-to-say sentence the examiner just gave ("Oke makasih kak" after a tip).
+     */
+    public static function offersGoodbye(string $answer, string $lastExaminerLine): bool
+    {
+        return self::soundsLikeGoodbye($answer)
+            && ! preg_match('/^\W*(halo|hallo|hai|hi|hello|hey|selamat\s+(pagi|siang|sore|malam)|assalamu)(?![\p{L}])/iu', $answer)
+            && ! preg_match('/["“][^"”]{12,}["”]/u', $lastExaminerLine);
+    }
+
+    /**
+     * A clear goodbye that ends the call right away ("dadah kak", "udah dulu ya", "bye"), not just a thank-you.
+     */
+    public static function endsTheCall(string $answer): bool
+    {
+        return self::shortReply($answer)
+            && (bool) preg_match('/(?<![\p{L}])(dadah|bye|good\s*bye|sampai\s+jumpa|see\s+you|pamit(\s+dulu)?|udahan(\s+dulu)?|udah\s+dulu|cukup\s+sekian|tutup\s+aja)(?![\p{L}])/iu', $answer);
+    }
+
+    /**
+     * After "mau lanjut atau udahan?": they want to stop ("udahan aja", "cukup kak, makasih", "that's all").
+     */
+    public static function confirmsEnd(string $answer): bool
+    {
+        return self::shortReply($answer) && (self::soundsLikeGoodbye($answer)
+            || (bool) preg_match('/(?<![\p{L}])(udah(an)?|cukup|selesai|sampai\s+sini|segini|that\'?s\s+all|done|enough|stop)(?![\p{L}])/iu', $answer));
+    }
+
+    /**
+     * Eight words or fewer, not a question and not "lanjut": short enough to be about the call itself.
+     */
+    protected static function shortReply(string $answer): bool
+    {
+        $answer = trim($answer);
+
+        return $answer !== '' && ! str_contains($answer, '?') && count(preg_split('/\s+/u', $answer) ?: []) <= 8
+            && ! preg_match('/(?<![\p{L}])(lanjut|terus|continue|keep\s+going)(?![\p{L}])/iu', $answer);
+    }
+
+    /**
+     * An answer with something in it to say more smoothly: a few words of story, not a question back.
+     */
+    public static function worthATip(string $answer): bool
+    {
+        $answer = trim($answer);
+
+        // "Halo kak, saya Raka, fresh graduate statistika dari Unpad." is a hello, not a story to polish.
+        return ! str_ends_with($answer, '?') && count(preg_split('/\s+/u', $answer) ?: []) >= 8
+            && ! preg_match('/^(halo|hallo|hai|hi|hello|hey|selamat\s+(pagi|siang|sore|malam)|assalamu|permisi|good\s+(morning|afternoon|evening))(?![\p{L}])/iu', $answer);
     }
 
     /**
@@ -1505,6 +1678,7 @@ class ExaminerService
             self::DIRECTIVE_FOLLOW_UP => $isEn ? 'PROBE' : 'GALI',
             self::DIRECTIVE_NEXT => ($isEn ? 'NEXT' : 'LANJUT').': "'.$planned.'"',
             self::DIRECTIVE_CLARIFY => $isEn ? 'CLARIFY' : 'JELASKAN',
+            self::DIRECTIVE_HELP => $isEn ? 'HELP' : 'BANTU',
             default => $isEn ? 'REACT' : 'TANGGAPI',
         };
         if ($turn['directive'] === self::DIRECTIVE_NEXT && $transition !== '') {
@@ -1519,7 +1693,7 @@ class ExaminerService
         }
         // Models praise every single turn ("keren!", "mantap!", "bagus!") despite the rule in the system prompt;
         // a tag on this very turn is obeyed. The examiner still praises, just not twice in a row.
-        if ($turn['directive'] !== self::DIRECTIVE_CLARIFY && $this->praisedLastTurn($turn)) {
+        if (! in_array($turn['directive'], [self::DIRECTIVE_CLARIFY, self::DIRECTIVE_HELP], true) && $this->praisedLastTurn($turn)) {
             $tags[] = $isEn ? 'NO PRAISE' : 'TANPA PUJIAN';
         }
 
@@ -1653,9 +1827,18 @@ class ExaminerService
             $reply = $this->clean($raw, $turn['directive'] === self::DIRECTIVE_COACH ? 5 : 3);
             if ($turn['directive'] === self::DIRECTIVE_COACH_CLOSE) {
                 $reply = $this->stripQuestions($reply, 3);
+            } else {
+                $reply = $this->endOnQuestion($this->withoutUnaskedTip($this->withoutEchoedQuote($this->tidyTip($this->withoutInventedResults($this->withoutInventedNumbers($this->withoutGreeting($reply), $turn), $turn)), $turn), $turn));
             }
 
             return mb_strlen($reply) < 8 ? null : ['text' => $reply, 'reply' => $reply];
+        }
+
+        if ($turn['directive'] === self::DIRECTIVE_HELP) {
+            // The example sentence in quotes is the point of the turn: without one it is just more talk.
+            $reply = $this->clean($raw, 5);
+
+            return mb_strlen($reply) < 8 || ! preg_match('/["“].{6,}["”]/u', $reply) ? null : ['text' => $reply, 'reply' => $reply];
         }
 
         $reply = $this->clean($raw);
@@ -1757,6 +1940,7 @@ class ExaminerService
         return match ($turn['directive']) {
             self::DIRECTIVE_FOLLOW_UP => ['text' => $reply = $this->offlineReply($turn), 'reply' => $reply],
             self::DIRECTIVE_CLARIFY => ['text' => $reply = $this->offlineClarify($turn), 'reply' => $reply],
+            self::DIRECTIVE_HELP => ['text' => $reply = $this->offlineHelp($turn), 'reply' => $reply],
             default => ['text' => $this->joinReaction($reaction = $this->offlineReaction($turn), $scripted), 'reply' => $reaction],
         };
     }
@@ -1837,7 +2021,8 @@ class ExaminerService
     }
 
     /**
-     * Rule-based coaching turn: one tip that fits the answer, then keep going.
+     * Rule-based call turn when no model answers: mostly a short reaction and one curious question, like the
+     * model's [LATIH]; a tip only on TIP turns (every third), when they sound unsure, or when they ask for one.
      *
      * @param  array<string, mixed>  $turn
      */
@@ -1845,36 +2030,57 @@ class ExaminerService
     {
         $isEn = $turn['language'] === 'en';
         $isHr = $turn['role_type'] === 'hrd';
-        $you = $isEn ? 'you' : 'kamu';
         $answer = (string) $turn['answer'];
         $userText = implode(' ', array_map(fn ($item) => $item['content'], array_filter($turn['history'] ?? [], fn ($item) => $item['role'] === 'user'))).' '.$answer;
         $all = $this->analyzer->analyzeAnswer($userText, 0, '', $turn['mode']);
         $now = $this->analyzer->analyzeAnswer($answer, 0, (string) $turn['question'], $turn['mode']);
 
         if ($turn['directive'] === self::DIRECTIVE_COACH_CLOSE) {
+            // A goodbye between people: thanks, one thing that went well, one thing for next time, a warm wish.
+            $dosen = $this->offlineRole($turn) === 'dosen';
             $good = match (true) {
-                $all['has_example'] => $isEn ? 'You already back your points with real examples.' : ucfirst($you).' sudah bagus memberi contoh nyata.',
-                count($all['connectors']) >= 2 => $isEn ? 'Your answers already flow in a clear order.' : 'Alur jawaban '.$you.' sudah runtut.',
-                default => $isEn ? 'You kept talking and tried every time, that is the most important start.' : ucfirst($you).' berani mencoba dan terus bicara, itu modal paling penting.',
+                $all['has_example'] => $isEn ? 'You back your points with real examples, so it is easy to picture.' : ($dosen ? 'Kamu sudah bagus memberi contoh nyata.' : 'Kamu udah jago kasih contoh nyata, jadi ceritamu gampang kebayang.'),
+                count($all['connectors']) >= 2 => $isEn ? 'Your story already flows in a clear order.' : ($dosen ? 'Alur penjelasanmu sudah runtut.' : 'Alur ceritamu udah runtut.'),
+                default => $isEn ? 'You kept talking and kept trying, that is the most important start.' : ($dosen ? 'Kamu berani mencoba dan terus bicara, itu modal paling penting.' : 'Kamu berani nyoba dan terus ngomong, itu modal paling penting.'),
             };
             $practice = match (true) {
-                $all['filler_rate'] >= 3 => $isEn ? 'Keep practising replacing fillers with a short silent pause.' : 'Terus latih mengganti kata pengisi dengan jeda diam sebentar.',
-                ! $all['has_numbers'] => $isEn ? 'Keep practising stating results with a number.' : 'Terus latih menyebut hasil dengan angka.',
-                default => $isEn ? 'Keep practising the pattern: point, reason, example.' : 'Terus latih pola: poin, alasan, contoh.',
+                $all['filler_rate'] >= 3 => $isEn ? 'Next time, try a short silent pause instead of "um".' : ($dosen ? 'Lain kali, coba ganti kata pengisi dengan jeda diam sebentar.' : 'Next time, coba ganti "eh" pakai jeda diam sebentar ya.'),
+                ! $all['has_numbers'] => $isEn ? 'Next time, try to say the result with a number.' : ($dosen ? 'Lain kali, coba sebutkan hasilnya dengan angka.' : 'Next time, coba sebut hasilnya pakai angka ya.'),
+                default => $isEn ? 'Next time, try the pattern: point, reason, example.' : ($dosen ? 'Lain kali, coba pakai pola: poin, alasan, contoh.' : 'Next time, coba pakai pola poin, alasan, contoh ya.'),
             };
 
             return $isEn
-                ? "Our time is up. {$good} {$practice} Good luck, you are going to do great!"
-                : "Waktu kita sudah habis. {$good} {$practice} Semangat, ".($isHr ? 'aku yakin kamu bisa' : 'saya yakin kamu bisa').'!';
+                ? "Okay, let's wrap up here, thanks for the chat! {$good} {$practice} Good luck, you're gonna do great!"
+                : ($dosen
+                    ? "Baik, kita cukupkan di sini. Terima kasih sudah bercerita. {$good} {$practice} Semangat, saya yakin kamu bisa!"
+                    : "Oke, segitu dulu ya obrolan kita, makasih udah ngobrol! {$good} {$practice} Semangat, ".($isHr ? 'aku' : 'saya').' yakin kamu bisa!');
+        }
+
+        if (self::offersGoodbye($answer, (string) ($turn['question'] ?? ''))) {
+            return $isEn ? 'Anytime! Want to keep chatting a bit, or call it a day?' : 'Sama-sama! Mau lanjut ngobrol dikit lagi, atau udahan dulu?';
         }
 
         $said = implode(' ', array_map(fn ($item) => (string) $item['content'], array_filter($turn['history'] ?? [], fn ($item) => $item['role'] !== 'user')));
         $wrap = ! empty($turn['wrap_up']);
+        $role = $this->offlineRole($turn);
+
+        // "Maaf, bisa diulang pertanyaannya?": the same question again, not a tip or a new question.
+        // The question in the last line, or the whole line when it asked nothing ("Coba ulang pakai cara itu.").
+        if (self::asksToRepeat($answer) && ($last = self::lastQuestionOf((string) $turn['question']) ?? (trim((string) $turn['question']) ?: null)) !== null) {
+            return match ($role) {
+                'hrd' => $isEn ? 'Sure! I was asking: ' : 'Boleh dong. Tadi aku nanya: ',
+                'investor' => $isEn ? 'Sure. My question was: ' : 'Sure. Tadi saya tanya: ',
+                default => $isEn ? 'Of course, let me repeat: ' : 'Baik, saya ulangi: ',
+            }.$last;
+        }
 
         // "Makasih kak, membantu banget": a warm reply and one more practice, not a critique of a "short answer".
         if ($now['word_count'] <= 14 && preg_match('/\b(makasih|terima ?kasih|thanks|thank you|membantu banget|helpful)\b/iu', $answer)) {
-            return ($isEn ? 'You are welcome, glad it helps! If you want one more round, try this: ' : 'Sama-sama, senang bisa bantu! Kalau mau satu latihan lagi, coba jawab ini ya: ')
-                .$this->coachPracticeQuestion($turn);
+            return match ($role) {
+                'hrd' => $isEn ? "You're welcome, glad it helps! Anyway, I'm curious: " : 'Sama-sama, seneng bisa bantu! Anyway, aku penasaran nih: ',
+                'investor' => $isEn ? 'Sure, no problem. Okay, next: ' : 'Sama-sama. Oke, lanjut ya: ',
+                default => $isEn ? "You're welcome. Let's continue: " : 'Sama-sama. Kita lanjut ya: ',
+            }.$this->coachPracticeQuestion($turn);
         }
 
         // "Saya mau latihan pertanyaan kelemahan" / "kalau ditanya gaji saya bingung": coach that very topic.
@@ -1885,45 +2091,262 @@ class ExaminerService
             return $topic['tip'].' '.($isEn ? 'Try it now: ' : 'Coba jawab sekarang: ').$topic['question'];
         }
 
+        // "Saya gugup banget": calm first and an easy question, like the cloud's TEGANG turn. A tip here felt cold.
+        if (self::saysNervous($answer)) {
+            return match ($role) {
+                'hrd' => $isEn ? "That's totally normal, honestly. Take a breath, there's no wrong answer here. Let's go slow: " : 'Wajar banget kok, santai aja. Tarik napas dulu, di sini nggak ada jawaban yang salah. Pelan-pelan ya: ',
+                'investor' => $isEn ? "Totally normal, every founder gets that. Take a breath, it's just a chat. " : 'Santai aja, semua founder juga pernah gitu. Tarik napas dulu, anggap ngobrol biasa. ',
+                default => $isEn ? "That's normal, take your time. Breathe first, we'll go slowly. " : 'Wajar kok, tidak apa-apa. Tarik napas dulu, kita pelan-pelan saja. ',
+            }.$this->easyQuestion($role, $isEn, $said);
+        }
+
+        // "Bingung jelasinnya": a sentence to start from, built from what they already told when there is something.
+        if (! empty($turn['help'])) {
+            return $this->offlineCoachHelp($turn, $role, $isEn);
+        }
+
+        // "Kak, kantornya WFO atau hybrid?": a question back. Without a model there are no facts to answer with
+        // (and none may be made up), so the examiner parks it kindly and asks on.
+        if (str_ends_with(trim($answer), '?')) {
+            return match ($role) {
+                'hrd' => $isEn ? "Good question! Details like that usually come in the next stage, I'll keep you posted. Let me ask you first: " : 'Good question! Detail kayak gitu biasanya dijelasin lengkap di tahap berikutnya, nanti aku infoin ya. Sekarang aku balik nanya dulu: ',
+                'investor' => $isEn ? "Fair question, let's get to it at the end. Before that: " : 'Fair question, nanti kita bahas di akhir ya. Sebelumnya: ',
+                default => $isEn ? "A fair question, we'll come to it at the end. First, I'd like to know: " : 'Pertanyaan yang wajar, nanti kita bahas di akhir ya. Sekarang saya ingin tahu dulu: ',
+            }.$this->coachPracticeQuestion($turn);
+        }
+
         // Tips that fit this answer, best first; one already given in this chat is not said again.
         $tips = array_filter([
             $this->analyzer->soundsUnsure($answer) ? ($isEn
                 ? 'That is totally fine, when you are unsure just say: "Let me think for a second", then give your best answer.'
-                : 'Nggak apa-apa kok. Kalau ragu, bilang saja: "Boleh saya pikirkan sebentar?", lalu jawab semampunya, itu terdengar jauh lebih tenang.') : null,
-            str_ends_with(trim($answer), '?') ? ($isEn
-                ? 'Good question. The trick is simple: give the main point first in one sentence, then one real example.'
-                : 'Pertanyaan bagus. Triknya sederhana: sampaikan poin utama dulu dalam satu kalimat, lalu satu contoh nyata.') : null,
+                : 'Nggak apa-apa kok. Kalau ragu, bilang aja: "Boleh saya pikirkan sebentar?", lalu jawab semampunya, kedengarannya jauh lebih tenang.') : null,
             $now['filler_count'] >= 2 ? ($isEn
-                ? 'I heard a few "um"s. Try a short silent pause instead, it sounds much more confident.'
-                : 'Tadi ada beberapa "eh". Coba ganti dengan jeda diam sebentar, kedengarannya jauh lebih percaya diri.') : null,
+                ? 'By the way, I heard a few "um"s. Try a short silent pause instead, it sounds much more confident.'
+                : 'Btw, tadi ada beberapa "eh". Coba ganti pakai jeda diam sebentar, kedengarannya jauh lebih pede.') : null,
             $now['word_count'] < 12 ? ($isEn
-                ? 'That was quite short. Add one real example, like: "For example, when I..., I..., and the result was..."'
-                : 'Jawabannya masih singkat. Tambahkan satu contoh nyata, misalnya: "Contohnya, waktu saya ..., saya ..., dan hasilnya ..."') : null,
+                ? 'To make it easy to picture, add one real moment, like: "Back then I…, so I…"'
+                : 'Biar lebih kebayang, selipin satu kejadian nyata, misalnya: "Waktu itu saya …, terus saya …"') : null,
+            // No result in these examples: a ready sentence with one ("Hasilnya, kami selesai dua hari lebih cepat.")
+            // was voiced as if it were the caller's and landed in their notes as a sentence they had learned.
             ! $now['has_numbers'] && $turn['role_type'] !== 'hrd' ? ($isEn
-                ? 'Nice. It becomes stronger with a number, for example: "...which improved accuracy to 87 percent."'
-                : 'Bagus. Akan lebih kuat kalau ada angka, misalnya: "... sehingga akurasinya naik menjadi 87 persen."') : null,
+                ? 'It gets stronger with a number of your own: how many people, how long, or by how much it changed.'
+                : 'Bakal lebih kuat kalau ada angkamu sendiri: berapa orang, berapa lama, atau naik berapa.') : null,
             ! $now['has_numbers'] ? ($isEn
-                ? 'Nice story. End it with the result, ideally a number: "As a result, we finished two days early."'
-                : 'Ceritanya sudah bagus. Tutup dengan hasilnya, kalau bisa pakai angka: "Hasilnya, kami selesai dua hari lebih cepat."') : null,
+                ? 'Nice story. End it with what came out of it: "As a result, …", and say what changed.'
+                : 'Ceritanya udah enak diikutin. Tutup pakai hasilnya: "Hasilnya, …", terus sebut apa yang berubah.') : null,
             $isEn
                 ? 'That was clear and concrete. One more polish: open with your main point in the first sentence.'
-                : 'Itu sudah jelas dan konkret. Satu poles lagi: sebutkan poin utamamu di kalimat pertama.',
+                : 'Itu udah jelas dan konkret. Satu poles lagi: sebut poin utamamu di kalimat pertama.',
             $isEn
                 ? 'One more habit worth keeping: after your example, add one sentence on what you learned from it.'
-                : 'Satu kebiasaan lagi yang bagus: setelah contoh, tambahkan satu kalimat tentang pelajaran yang kamu ambil.',
+                : 'Satu kebiasaan bagus lagi: habis contoh, tambahin satu kalimat soal pelajaran yang kamu ambil.',
         ]);
         $fresh = array_values(array_filter($tips, fn ($tip) => ! str_contains($said, $tip)));
         $tip = $fresh[0] ?? reset($tips);
 
+        // A call, not a lesson: between tips just react and ask something a curious person would.
+        $tipTurn = ! empty($turn['retry']['question']) || (int) $turn['turn'] % 3 === 0
+            || $this->analyzer->soundsUnsure($answer) || $now['word_count'] < 5;
+        if (! $tipTurn) {
+            return $this->offlineChat($turn, $said, $wrap);
+        }
+
         $tryAgain = (int) $turn['turn'] % 2 === 1 && ! $wrap;
         if ($tryAgain) {
-            $next = $isEn ? 'Try saying your answer again that way, I am listening.' : 'Coba ucapkan ulang jawaban '.$you.' dengan cara itu, '.($isHr ? 'aku dengarkan' : 'saya dengarkan').'.';
+            $next = $isEn ? 'Try saying it again that way, I am listening.' : 'Coba deh ulang jawabanmu pakai cara itu, '.($isHr ? 'aku dengerin.' : 'saya dengarkan.');
         } else {
-            $next = ($wrap ? ($isEn ? 'We only have a moment left, one last short try: ' : 'Waktu kita tinggal sebentar, satu latihan singkat terakhir: ') : ($isEn ? 'Now try this one: ' : 'Sekarang coba jawab ini ya: '))
+            $next = ($wrap ? ($isEn ? 'We only have a moment left, one last short one: ' : 'Waktu kita tinggal sebentar, satu lagi yang singkat ya: ') : ($isEn ? 'Now try this one: ' : 'Nah, sekarang coba yang ini: '))
                 .$this->coachPracticeQuestion($turn);
         }
 
         return trim($tip.' '.$next);
+    }
+
+    /**
+     * Which of the three call partners is talking, for the offline lines: the HR recruiter is casual ("aku"),
+     * the investor is a quick Jaksel founder type, the thesis examiner is calm and a little more formal ("saya").
+     *
+     * @param  array<string, mixed>  $turn
+     */
+    protected function offlineRole(array $turn): string
+    {
+        return match ($turn['role_type'] ?? null) {
+            'hrd' => 'hrd',
+            'investor' => 'investor',
+            default => 'dosen',
+        };
+    }
+
+    /**
+     * "Maaf, bisa diulang pertanyaannya?", "nggak kedengeran kak", "can you repeat that?".
+     */
+    public static function asksToRepeat(string $answer): bool
+    {
+        return count(preg_split('/\s+/u', trim($answer)) ?: []) <= 14
+            && (bool) preg_match('/(?<![\p{L}])((bisa|boleh|tolong|mohon|coba)\s+(di)?ulang(i|in|kan)?|(di)?ulang(i|in)?\s+(lagi\s+)?pertanyaan(nya)?|pertanyaannya\s+(apa|gimana)\s+(tadi|ya)|kurang\s+(jelas|denger|dengar|kedengeran|kedengaran)|(nggak|gak|ga|tidak|enggak)\s+(kedengeran|kedengaran|denger|dengar)|(can|could)\s+you\s+(repeat|say\s+(that|it)\s+again)|pardon|say\s+(that|it)\s+again|repeat\s+the\s+question)(?![\p{L}])/iu', $answer);
+    }
+
+    /**
+     * The last question in an examiner line ("Oke, kebayang. Terus hasilnya gimana?" gives "Terus hasilnya gimana?").
+     */
+    protected static function lastQuestionOf(string $line): ?string
+    {
+        $sentences = preg_split('/(?<=[.!?…])\s+/u', trim($line)) ?: [];
+        $questions = array_values(array_filter($sentences, fn ($sentence) => str_ends_with(trim($sentence), '?')));
+
+        if ($questions === []) {
+            return null;
+        }
+        $question = trim((string) end($questions));
+
+        // "Pelan-pelan ya: Kamu sekarang lagi sibuk apa aja?" repeats as just the question.
+        return preg_match('/:\s+(\p{Lu}[^:]*\?)$/u', $question, $match) ? $match[1] : $question;
+    }
+
+    /**
+     * An easy question to restart with after "saya gugup", one not asked yet in this call.
+     */
+    protected function easyQuestion(string $role, bool $isEn, string $said): string
+    {
+        $questions = match ($role) {
+            'hrd' => $isEn
+                ? ['What keeps you busy these days?', 'What do you enjoy most about your field?']
+                : ['Kamu sekarang lagi sibuk apa aja?', 'Hal apa yang paling kamu suka dari bidangmu?'],
+            'investor' => $isEn
+                ? ['Where did this idea start?', 'Who needs your product the most?']
+                : ['Ceritain aja dulu, ide ini awalnya dari mana?', 'Siapa sih yang paling butuh produk kamu?'],
+            default => $isEn
+                ? ['Just tell me first, why did you choose this topic?', 'In your own words, what problem are you trying to solve?']
+                : ['Ceritakan saja dulu, kenapa kamu memilih topik ini?', 'Dengan bahasamu sendiri, masalah apa yang mau kamu selesaikan?'],
+        };
+        $fresh = array_values(array_filter($questions, fn ($question) => ! str_contains($said, $question)));
+
+        return $fresh[0] ?? $questions[0];
+    }
+
+    /**
+     * Help when stuck, without a model: a sentence to start from. When the caller already told something with a few
+     * words in it, the sentence starts from their own words ("Jadi, waktu magang saya bikin dashboard penjualan…"),
+     * as the cloud's BANTU turn does; otherwise a frame that fits this partner's call.
+     *
+     * @param  array<string, mixed>  $turn
+     */
+    protected function offlineCoachHelp(array $turn, string $role, bool $isEn): string
+    {
+        $theirs = array_map(fn ($item) => (string) $item['content'], array_filter($turn['history'] ?? [], fn ($item) => $item['role'] === 'user'));
+        $theirs[] = (string) $turn['answer'];
+        $own = null;
+        foreach (array_reverse($theirs) as $text) {
+            if (! self::worthATip($text) || preg_match('/(?<![\p{L}])(bingung|nggak tahu|gak tau|ga tau|tidak tahu|gimana (ya )?cara|stuck|help|don\'?t know)(?![\p{L}])/iu', $text)) {
+                continue;
+            }
+            $sentence = (string) (preg_split('/(?<=[.!?])\s+/u', trim($text))[0] ?? '');
+            $sentence = preg_replace('/(?<![\p{L}])(eh+m*|ehm+|em+|hmm+|umm*|uh+|anu|sih|kak|pak|bu|mas|mbak)(?![\p{L}])[,.]?/iu', '', $sentence) ?? $sentence;
+            $sentence = preg_replace('/^(jadi|so|nah|oke|ok|terus|dan)\b[,\s]*/iu', '', trim(preg_replace('/\s+/u', ' ', $sentence) ?? $sentence)) ?? $sentence;
+            $words = preg_split('/\s+/u', trim($sentence, " \t,.!?")) ?: [];
+            if (count($words) >= 5) {
+                $own = Str::lcfirst(implode(' ', array_slice($words, 0, 12)));
+                break;
+            }
+        }
+
+        if ($own !== null) {
+            return match ($role) {
+                'hrd' => $isEn ? "Easy, just use what you told me. Like: \"So, {$own}…, and what I learned is…\" Try it in your own words, I'm listening." : "Gampang kok, pakai yang tadi kamu ceritain aja. Misalnya: \"Jadi, {$own}…, dan dari situ saya belajar…\" Coba pakai kata-katamu sendiri, aku dengerin.",
+                'investor' => $isEn ? "Relax, just use what you said. Like: \"So, {$own}…, and the result is…\" Go ahead." : "Santai, pakai yang tadi kamu bilang aja. Misalnya: \"Jadi, {$own}…, dan hasilnya…\" Coba deh.",
+                default => $isEn ? "That's fine. Start from what you said, for example: \"So, {$own}…, and the reason is…\" Go ahead, in your own words." : "Tidak apa-apa. Mulai dari yang tadi kamu sampaikan, misalnya: \"Jadi, {$own}…, dan alasannya…\" Silakan, pakai kata-katamu sendiri.",
+            };
+        }
+
+        return match ($role) {
+            'hrd' => $isEn ? "Relax, start with just one thing. Like: \"What I remember most is…, because…\" Try it, I'm listening." : 'Santai, mulai dari satu hal aja. Misalnya: "Yang paling saya ingat itu…, karena…" Coba deh, aku dengerin.',
+            'investor' => $isEn ? 'Relax, start from the problem. Like: "The problem we solve is…, for…" Go ahead.' : 'Santai, mulai dari masalahnya aja. Misalnya: "Masalah yang kami selesaikan itu…, buat…" Coba deh.',
+            default => $isEn ? "That's fine. Start from the core, for example: \"The core of my research is…, because…\" Go ahead." : 'Tidak apa-apa. Mulai dari intinya dulu, misalnya: "Inti penelitian saya adalah…, karena…" Silakan dicoba.',
+        };
+    }
+
+    /**
+     * A reaction and one curious question, for the call turns between tips, in this partner's voice. The question
+     * follows the answer: a story without an ending gets "how did it turn out", one with a result gets "what was the
+     * hardest part", a hello gets a question from the call's bank. Never a line already said in this call.
+     *
+     * @param  array<string, mixed>  $turn
+     */
+    protected function offlineChat(array $turn, string $said, bool $wrap): string
+    {
+        $isEn = $turn['language'] === 'en';
+        $role = $this->offlineRole($turn);
+        $answer = trim((string) $turn['answer']);
+        $now = $this->analyzer->analyzeAnswer($answer, 0, (string) $turn['question'], $turn['mode']);
+        // "Halo kak, saya Rina, fresh graduate..." is a hello; "Halo kak, aku lagi ngincer posisi data analyst" is an answer.
+        $hello = preg_match('/^\W*(halo|hallo|hai|hi|hello|hey|selamat\s+(pagi|siang|sore|malam)|assalamu|permisi|good\s+(morning|afternoon|evening))(?![\p{L}])/iu', $answer)
+            && (count(preg_split('/\s+/u', $answer) ?: []) <= 5
+                || preg_match('/(?<![\p{L}])(?i:nama(ku| saya)?|saya|aku|gue|i\'?m|i am|my name is)\s+(?i:adalah\s+)?\p{Lu}/u', $answer));
+        $result = $now['has_numbers'] || preg_match('/(?<![\p{L}])(hasil(nya)?|berhasil|akhirnya|as a result|in the end|turned out|ended up)(?![\p{L}])/iu', $answer);
+        $kind = match (true) {
+            $hello => 'hello',
+            (bool) $result => 'result',
+            $now['has_example'] => 'story',
+            default => 'plain',
+        };
+
+        $lines = [
+            'hrd' => $isEn ? [
+                'react' => ['Oh nice, I can picture that.', 'Hmm, okay, that makes sense.', 'Okay okay, I get it.', 'Oh, interesting.', 'Wait, that sounds pretty cool.'],
+                'hello' => ['Hi! Nice to meet you.'],
+                'story' => ['So how did it turn out?', 'And what happened in the end?'],
+                'result' => ['What was the hardest part of that, honestly?', 'If you did it again, what would you change?', 'Which part did you enjoy the most?'],
+                'plain' => ['Could you tell me about one moment when that happened?', 'What made you go that way, though?'],
+            ] : [
+                'react' => ['Oh, kebayang sih.', 'Hmm, oke, make sense.', 'Oke oke, I get it.', 'Eh, menarik, honestly.', 'Wah, seru juga ya.'],
+                'hello' => ['Halo juga! Nice to meet you.'],
+                'story' => ['Terus hasilnya gimana tuh?', 'Endingnya gimana, berhasil nggak?'],
+                'result' => ['Bagian paling susahnya apa tuh?', 'Kalau diulang, ada yang mau kamu ubah nggak?', 'Bagian mana yang paling kamu enjoy?'],
+                'plain' => ['Boleh ceritain satu kejadiannya?', 'Ceritain dikit dong, kok bisa kepikiran gitu?'],
+            ],
+            'investor' => $isEn ? [
+                'react' => ['Okay, interesting.', 'Hmm, okay, I see.', 'Okay, fair.', 'Got it.', 'Right, makes sense.'],
+                'hello' => ['Hey, nice to meet you.'],
+                'story' => ['So what has the traction looked like so far?', 'Are the results showing yet?'],
+                'result' => ['What is the biggest risk, in your view?', 'Why are you the one to build this?', 'Who is your closest competitor, and how are you different?'],
+                'plain' => ['Can you give me one real user example?', 'Why would people pay for this?'],
+            ] : [
+                'react' => ['Okay, interesting.', 'Hmm, oke, I see.', 'Oke, fair.', 'Got it.', 'Oke, make sense.'],
+                'hello' => ['Hey, nice to meet you.'],
+                'story' => ['Terus traction-nya sejauh ini gimana?', 'Hasilnya udah kelihatan belum?'],
+                'result' => ['Menurut kamu, risiko terbesarnya apa?', 'Kenapa harus kamu yang bikin ini?', 'Kompetitor terdekat siapa, dan bedanya apa?'],
+                'plain' => ['Boleh kasih satu contoh user nyatanya?', 'Kenapa orang mau bayar buat ini?'],
+            ],
+            'dosen' => $isEn ? [
+                'react' => ['Alright.', 'Okay, that is clear.', 'Hmm, interesting.', 'I see.', 'Good, I follow.'],
+                'hello' => ['Welcome, good to have you.'],
+                'story' => ['And what was the outcome?', 'How did you measure the result?'],
+                'result' => ['What are the limits of this approach?', 'If you did it again, what would you change?', 'Why that approach and not another one?'],
+                'plain' => ['Can you give me one concrete example?', 'Why did you choose that approach?'],
+            ] : [
+                'react' => ['Baik.', 'Oke, jelas.', 'Hmm, menarik.', 'Baik, saya tangkap.', 'Oke, saya paham.'],
+                'hello' => ['Baik, selamat datang.'],
+                'story' => ['Lalu hasilnya bagaimana?', 'Bagaimana kamu mengukur hasilnya?'],
+                'result' => ['Apa keterbatasan dari pendekatan ini?', 'Kalau diulang, apa yang akan kamu ubah?', 'Kenapa memilih cara itu, bukan alternatif lain?'],
+                'plain' => ['Bisa beri satu contoh konkretnya?', 'Kenapa kamu memilih pendekatan itu?'],
+            ],
+        ][$role];
+
+        $n = (int) $turn['turn'];
+        $pick = function (array $options) use ($said, $n): ?string {
+            $fresh = array_values(array_filter($options, fn ($option) => ! str_contains($said, $option)));
+
+            return $fresh === [] ? null : $fresh[$n % count($fresh)];
+        };
+        $reaction = $kind === 'hello' ? $lines['hello'][0] : ($pick($lines['react']) ?? $lines['react'][$n % count($lines['react'])]);
+        $question = ($kind === 'hello' ? null : $pick($lines[$kind])) ?? $this->coachPracticeQuestion($turn);
+
+        if ($wrap) {
+            return $isEn ? "{$reaction} We're almost out of time, one last thing: {$question}"
+                : ($role === 'dosen' ? "{$reaction} Waktu kita hampir habis, satu pertanyaan lagi: {$question}" : "{$reaction} Waktunya udah mau habis nih, satu lagi deh: {$question}");
+        }
+
+        return "{$reaction} {$question}";
     }
 
     /**
@@ -2022,6 +2445,33 @@ class ExaminerService
     }
 
     /**
+     * Rule-based help when no model is reachable: a calm word, a sentence pattern to fill in, an invitation to try.
+     * Without a model it cannot build the sentence from the candidate's own idea, so it gives a frame that fits
+     * every question: point, reason, example.
+     *
+     * @param  array<string, mixed>  $turn
+     */
+    public function offlineHelp(array $turn): string
+    {
+        $isEn = $turn['language'] === 'en';
+        $isHr = $turn['role_type'] === 'hrd';
+
+        if ($isEn) {
+            return match ($turn['role_type']) {
+                'investor' => 'No worries, take a breath. You could start like this: "The problem we solve is …, and people pay for it because …" Give it a go in your own words.',
+                'dosen_penguji' => 'That\'s okay, take your time. You could start like this: "In my research, I chose … because …, and the result shows …" Try it in your own words.',
+                default => 'No worries, happens to everyone. You could start like this: "In my last project, I was responsible for …, and the result was …" Give it a try in your own words.',
+            };
+        }
+
+        return match ($turn['role_type']) {
+            'investor' => 'Santai, tarik napas dulu. Coba mulai gini aja: "Masalah yang kami selesaikan itu …, dan orang mau bayar karena …" Coba pakai kata-katamu sendiri.',
+            'dosen_penguji' => 'Tidak apa-apa, pelan-pelan saja. Coba mulai seperti ini: "Dalam penelitian saya, saya memilih … karena …, dan hasilnya menunjukkan …" Coba pakai kata-katamu sendiri.',
+            default => ($isHr ? 'Santai aja, wajar kok. ' : 'Santai, wajar kok. ').'Coba mulai gini: "Di pengalaman terakhir saya, saya pegang bagian …, dan hasilnya …" Coba pakai kata-katamu sendiri ya.',
+        };
+    }
+
+    /**
      * Remove markdown, labels and stray whitespace from model output.
      */
     public function clean(string $text, int $maxSentences = 3): string
@@ -2031,7 +2481,7 @@ class ExaminerService
         // "Cool goal. ANNOUNCE: Now we're in Part 3". Uppercase only, so ordinary words stay.
         $text = preg_replace([
             '/(?<![\p{L}])(?:ANNOUNCE|UMUMKAN|FOCUS|FOKUS|LINK|KAITKAN|PROBE|GALI|NEXT|LANJUT|REACT|TANGGAPI|CLARIFY|JELASKAN|COACH|LATIH|CLOSE|TUTUP)\s*:\s*/u',
-            '/(?<![\p{L}])(?:NO PRAISE|TANPA PUJIAN|LOOKING AWAY|TIDAK MENATAP|ONE MINUTE LEFT|SISA SATU MENIT|TENSE|TEGANG)(?![\p{L}])\s*[:|]?\s*/u',
+            '/(?<![\p{L}])(?:NO PRAISE|TANPA PUJIAN|BANTU|TIPS|TIP|LOOKING AWAY|TIDAK MENATAP|ONE MINUTE LEFT|SISA SATU MENIT|TENSE|TEGANG)(?![\p{L}])\s*[:|]?\s*/u',
         ], '', $text) ?? $text;
         // A quote left open (the model quoted the planned question and never closed it) is read as noise.
         if (mb_substr_count($text, '“') !== mb_substr_count($text, '”')) {
@@ -2053,12 +2503,19 @@ class ExaminerService
         // A hyphen inside a word ("e-commerce") stays.
         // A dash between two numbers is a range ("12–15 juta"): a plain hyphen, which the voice reads as "sampai".
         $text = preg_replace('/(\d)\s*[—–‑-]\s*(?=\d)/u', '$1-', $text) ?? $text;
+        // "biaya bahan + operasional" (seen live 2026-12-14): the voice skips or spells the sign, so it is said as a word.
+        $text = preg_replace(['/\s+\+\s+/u', '/\s+&\s+/u'], [' plus ', ' dan '], $text) ?? $text;
+        // The gap in a ready-to-say pattern ("Di dashboard itu aku nampilin.., biar tim marketing bisa..", seen live
+        // 2026-12-14): one ellipsis, which the caption shows as a gap and the voice reads as a short pause.
+        $text = preg_replace('/\.{2,}/u', '…', $text) ?? $text;
         $text = preg_replace(['/\s*[—–]\s*|\s+-\s+|\s*;\s*/u', '/\s*\(([^()]*)\)/u'], [', ', ', $1'], $text) ?? $text;
         $text = preg_replace('/,\s*(?=[,.!?]|$)/u', '', $text) ?? $text;
         $text = trim(preg_replace('/\s+/u', ' ', $text) ?? $text);
         $text = preg_replace('/\s+([,.!?])/u', '$1', $text) ?? $text;
         // Sentences glued together ("ya?Bagus", "Engineer.Oke") would never be counted or cut, and the voice
         // reads them as one endless turn. "S.Kom" and "3.5" stay: only after a lowercase letter.
+        // A closing quote glued to the next sentence ('..." Nah' written as '..."Nah') gets its space back.
+        $text = preg_replace('/([.!?]["”])(?=\p{L})/u', '$1 ', $text) ?? $text;
         $text = preg_replace(['/([!?])(?=\p{Lu})/u', '/(?<=\p{Ll})\.(?=\p{Lu}\p{Ll})/u'], ['$1 ', '. '], $text) ?? $text;
         // Only unwrap quotes around the whole reply; quoted example sentences inside must stay intact.
         if (preg_match('/^["“](.*)["”]$/us', $text, $wrapped) && ! preg_match('/["“”]/u', $wrapped[1])) {
@@ -2068,6 +2525,137 @@ class ExaminerService
         $sentences = preg_split('/(?<=[.!?])\s+/u', $text) ?: [];
 
         return trim(implode(' ', array_slice($sentences, 0, $maxSentences)));
+    }
+
+    /**
+     * End a call turn on its question: what the model adds after it ("...tutorial kamu? honestly, maybe dengan
+     * reminder.") answers the question itself and leaves the caller unsure whose turn it is. A quoted
+     * ready-to-say line after the question is the help itself and stays.
+     */
+    protected function endOnQuestion(string $text): string
+    {
+        $sentences = preg_split('/(?<=[.!?])\s+/u', trim($text)) ?: [];
+        $last = null;
+        foreach ($sentences as $i => $sentence) {
+            if (str_ends_with(trim($sentence), '?')) {
+                $last = $i;
+            }
+        }
+        if ($last === null || $last === count($sentences) - 1) {
+            return $text;
+        }
+
+        $after = implode(' ', array_slice($sentences, $last + 1));
+        if (preg_match('/["“\'‘].{6,}["”\'’]/u', $after)) {
+            return $text;
+        }
+
+        return trim(implode(' ', array_slice($sentences, 0, $last + 1)));
+    }
+
+    /**
+     * A tip the model put in quotes as a whole ("btw, bisa juga bilang gini: Aku ...") becomes
+     * Btw, bisa juga bilang gini: "Aku ...": the caption shows which sentence to say, and the voice does
+     * not read a lowercase "btw" as the start of a quote. Seen live 2026-12-10.
+     */
+    protected function tidyTip(string $text): string
+    {
+        // A quote opened with the prompt's own placeholder dots ('"..coba highlight dulu...').
+        $text = preg_replace('/(^|\s)(["“])\s*(?:\.{2,}|…)\s*/u', '$1$2', $text) ?? $text;
+        // The lead-in quoted with the sentence ('"Tadi kamu bisa bilang: \'Saya bikin ...\'"', seen live 2026-12-14):
+        // only the sentence to say stays in quotes.
+        $text = preg_replace_callback(
+            '/["“]\s*([^"”:\'‘]{3,40}?(?:bilang|ngomong|say)(?:\s+gini|\s+begini|\s+this)?)\s*:\s*[\'‘]?([^"”]+?)[\'’]?\s*["”]/iu',
+            fn (array $m): string => Str::ucfirst(trim($m[1])).': "'.trim($m[2]).'"',
+            $text,
+        ) ?? $text;
+        // A quote that talks to the caller ("IndoBERT memang lebih cocok, jadi kamu udah ngerasain ...", seen live
+        // 2026-12-14) is the examiner's own remark, not a sentence for them to say: no quotes.
+        $text = preg_replace_callback(
+            '/["“]([^"”]{12,})["”]/u',
+            fn (array $m): string => preg_match('/(?<![\p{L}])(kamu|kau|lo|lu)(?![\p{L}])/iu', $m[1]) && ! preg_match('/(?<![\p{L}])(aku|saya|gue|gw|kami|kita|I|we|my|our)(?![\p{L}])/u', $m[1]) ? $m[1] : $m[0],
+            $text,
+        ) ?? $text;
+        // Advice in quotes ('"Kalau mau highlight dampaknya, coba sebutin persentasenya." Jadi...?') is said as advice,
+        // without quotes: on screen quotes mark a sentence to say (the cloud model still quotes advice now and then).
+        $text = preg_replace_callback(
+            '/["“]((?:kalau (?:kamu )?mau|jika (?:kamu )?mau|kalau kamu|coba|cobain|kamu bisa|sebaiknya|pastikan|try|make sure|if you|you could|you can)\b[^"”]{10,})["”]/iu',
+            fn (array $m): string => Str::ucfirst($m[1]),
+            $text,
+        ) ?? $text;
+
+        $text = preg_replace_callback(
+            '/["“]\s*(btw|by the way)\b,?\s*([^"”:]{0,40}?)\s*:\s*(.+?)\s*["”]/iu',
+            fn (array $m): string => Str::ucfirst(Str::lower($m[1])).', '.trim($m[2]).': "'.trim($m[3]).'"',
+            $text,
+        ) ?? $text;
+
+        // A sentence to say in single quotes after a colon ("coba pakai format: 'Saya mengembangkan ...'", seen live
+        // 2026-12-14) gets double quotes: the notes after the call only collect sentences in double quotes.
+        // Last, so a single-quoted sentence inside a whole tip in double quotes is left alone.
+        $text = preg_replace('/:\s*\'([^\'"“”]{12,})\'(?=\s|$|[.!?,])/u', ': "$1"', $text) ?? $text;
+
+        // A reply opening with a lowercase "btw, bisa juga bilang gini: ..." (seen live 2026-12-14) starts with a capital.
+        return Str::ucfirst($text);
+    }
+
+    /**
+     * A ready-to-say sentence on a turn that is not a tip or help turn ("Kamu bisa bilang, 'Saya mengelola akun
+     * TikTok ... yang meningkatkan engagement sebesar sekian persen.'", from a smaller fallback model when the main
+     * one was out of quota, 2026-12-14) goes: a call, not a lesson, and the number and result guards only read
+     * double quotes. Kept when nothing else would be left.
+     *
+     * @param  array<string, mixed>  $turn
+     */
+    protected function withoutUnaskedTip(string $text, array $turn): string
+    {
+        if (! isset($turn['answer']) || array_intersect(self::turnTags($this->turnInstruction($turn)), ['TIPS', 'TIP', 'BANTU', 'HELP', 'TUTUP', 'CLOSE']) !== []) {
+            return $text;
+        }
+        // Closed or left open ("Tadi kamu bisa bilang, ‘Saya mengelola ... media sosial, yang. Eh, Bayu, ..."): up to the
+        // closing quote, or else to the end of the sentence.
+        $out = trim(preg_replace('/(?:^|(?<=[.!?] ))[^.!?"“”\'‘]{0,60}(?<![\p{L}])(?:bilang|ngomong|say)(?![\p{L}])[^.!?"“”\'‘]{0,15}[:,]\s*["“\'‘](?:[^"”\'’]{8,}["”\'’]\.?|[^"”\'’]{8,}?(?:[.!?](?=\s|$)|$))\s*/iu', '', $text) ?? $text);
+        // A sentence to say put first, before any reaction ('"Took care of the API endpoints ..." What was the biggest
+        // challenge?', seen live 2026-12-14 on a plain turn): the same unasked tip without a lead-in.
+        $out = trim(preg_replace('/^["“][^"”]{20,}["”]\.?\s+(?=\S)/u', '', $out) ?? $out);
+
+        return $out === '' ? $text : Str::ucfirst($out);
+    }
+
+    /**
+     * A "sentence to say" that is just what the caller said, word for word ('"Kontennya kebanyakan behind the scene
+     * ... tips kuliah."' right after they said it, seen live 2026-12-14), goes with its lead-in: nothing to learn.
+     *
+     * @param  array<string, mixed>  $turn
+     */
+    protected function withoutEchoedQuote(string $text, array $turn): string
+    {
+        $words = fn (string $s): array => array_values(array_unique(preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($s), -1, PREG_SPLIT_NO_EMPTY) ?: []));
+        $said = $words((string) ($turn['answer'] ?? ''));
+        if (count($said) < 4) {
+            return $text;
+        }
+
+        $out = preg_replace_callback('/(?:(?<=^|[.!?] )[^.!?"“”]{0,60}:\s*)?["“]([^"”]{8,})["”]\s*/u', function (array $m) use ($words, $said): string {
+            $quote = $words($m[1]);
+            $shared = count(array_intersect($quote, $said));
+
+            return $quote !== [] && $shared >= 0.9 * count($quote) && $shared >= 0.7 * count($said) ? '' : $m[0];
+        }, $text) ?? $text;
+        $out = trim($out);
+
+        return $out === '' ? $text : Str::ucfirst($out);
+    }
+
+    /**
+     * A reply in the middle of a call that greets again ("Hai Tes! Wah, fresh graduate ...", seen live 2026-12-14):
+     * the greeting was said when the call started, so the second one goes. Kept when nothing else is left.
+     */
+    protected function withoutGreeting(string $text): string
+    {
+        $rest = preg_replace('/^(?:hai|halo|hallo|hi|hello|hey)(?:\s+\p{L}+)?\s*[!,.]\s+(?=\S)/iu', '', $text) ?? $text;
+
+        return mb_strlen($rest) >= 8 ? Str::ucfirst($rest) : $text;
     }
 
     /**
@@ -2109,6 +2697,9 @@ class ExaminerService
 
             $reply = trim((string) $response->json('reply', ''));
             $this->lastModel = $response->json('model');
+            if (str_starts_with((string) $response->json('error', ''), 'ollama_unreachable')) {
+                self::noteLocalDown((string) $response->json('error'));
+            }
             if (! $response->successful() || $reply === '') {
                 // Why the offline composer answered instead (quality gate, model error): visible in laravel.log.
                 Log::info('Local examiner reply not used ('.$turn['directive'].'): '.json_encode([
@@ -2119,131 +2710,28 @@ class ExaminerService
             return $response->successful() && $reply !== '' ? $reply : null;
         } catch (\Throwable $exception) {
             Log::info('Local examiner model unavailable: '.$exception->getMessage());
-
-            return null;
-        }
-    }
-
-    /**
-     * Ask the local service for neural TTS audio of the final text.
-     *
-     * @param  array<string, mixed>  $turn
-     */
-    protected function synthesize(string $baseUrl, string $text, array $turn, bool $inline = false): ?string
-    {
-        // A cloned voice (with the speaker's permission) speaks first; without internet or quota the
-        // usual voices below take over, so the exam never goes silent.
-        $cloned = $this->clonedVoice($text, (string) ($turn['role_type'] ?? ''));
-        if ($cloned !== null) {
-            return $cloned;
-        }
-
-        try {
-            $engine = $this->ttsEngine();
-            // The online voice needs 2-4 seconds per sentence (more on a slow connection).
-            $response = Http::connectTimeout(1.0)->timeout($engine === 'edge' ? 12 : 5)->post("{$baseUrl}/tts", [
-                'text' => $text,
-                'role_type' => $turn['role_type'],
-                'language' => $turn['language'],
-                'inline' => $inline,
-                'engine' => $engine,
-            ]);
-
-            if (! $response->successful()) {
-                return null;
+            if ($exception instanceof ConnectionException) {
+                self::noteLocalDown('AI service unreachable');
             }
 
-            $data = $response->json('audio_data');
-            $file = $response->json('audio_file');
-
-            return $this->audioSource(is_string($data) ? $data : null, is_string($file) ? $file : null);
-        } catch (\Throwable) {
             return null;
         }
     }
 
     /**
-     * Speech in an ElevenLabs voice set up for this examiner (config exam.cloned_voices), as an inline
-     * MP3 data URI. Null when no voice is set for the role or the request fails.
+     * The local model is not running: the next turns go past it for LOCAL_DOWN_SECONDS.
      */
-    protected function clonedVoice(string $text, string $roleType): ?string
+    protected static function noteLocalDown(string $why): void
     {
-        $voiceId = trim((string) Config::get("exam.cloned_voices.{$roleType}", ''));
-        $key = (string) Config::get('services.elevenlabs.key', '');
-        if ($voiceId === '' || $key === '' || trim($text) === '') {
-            return null;
+        if (Cache::add(self::LOCAL_DOWN_KEY, true, self::LOCAL_DOWN_SECONDS)) {
+            Log::info('Local examiner not running ('.Str::limit($why, 120).'), skipped for '.self::LOCAL_DOWN_SECONDS.'s.');
         }
-
-        try {
-            $response = Http::connectTimeout(3)->timeout(10)
-                ->withHeaders(['xi-api-key' => $key, 'Accept' => 'audio/mpeg'])
-                ->post('https://api.elevenlabs.io/v1/text-to-speech/'.rawurlencode($voiceId).'?output_format=mp3_44100_64', [
-                    'text' => $text,
-                    // The model detects Indonesian or English from the text itself.
-                    'model_id' => (string) Config::get('services.elevenlabs.model', 'eleven_flash_v2_5'),
-                ]);
-            if ($response->successful() && str_starts_with((string) $response->header('Content-Type'), 'audio/')) {
-                return 'data:audio/mpeg;base64,'.base64_encode($response->body());
-            }
-            Log::warning("Cloned voice for {$roleType} failed: HTTP {$response->status()} ".Str::limit($response->body(), 200));
-        } catch (\Throwable $exception) {
-            Log::warning("Cloned voice for {$roleType} failed: ".$exception->getMessage());
-        }
-
-        return null;
-    }
-
-    /**
-     * Voice engine for the examiner: "edge" (natural, online) or "piper" (local, offline).
-     */
-    public function ttsEngine(): string
-    {
-        $engine = (string) Config::get('exam.tts_engine', '');
-        if (in_array($engine, ['edge', 'piper'], true)) {
-            return $engine;
-        }
-
-        return Config::get('exam.speed_mode') === 'online' ? 'edge' : 'piper';
-    }
-
-    /**
-     * Voiced backchannel clips for this examiner (audio sources, usually data URIs), synthesised once and
-     * cached. An empty list means the voice service is unavailable, so the room simply stays quiet.
-     *
-     * @return list<string>
-     */
-    public function backchannels(string $roleType, string $language): array
-    {
-        $isEn = $language === 'en';
-        $lines = (self::BACKCHANNELS[$roleType] ?? self::BACKCHANNELS['dosen_penguji'])[$isEn ? 'en' : 'id'];
-        $engine = $this->ttsEngine();
-        $key = "voic.backchannel.{$roleType}.".($isEn ? 'en' : 'id').".{$engine}";
-
-        $cached = Cache::get($key);
-        if (is_array($cached) && $cached !== []) {
-            return $cached;
-        }
-
-        $turn = ['role_type' => $roleType, 'language' => $isEn ? 'en' : 'id'];
-        $clips = array_values(array_filter(array_map(
-            fn (string $line) => $this->synthesize($this->baseUrl(), $line, $turn, inline: true),
-            $lines,
-        )));
-
-        // Cache only a full set in the configured voice: when the online voice is down, the service falls
-        // back to Piper (WAV), and those clips must not stick around once the online voice is back.
-        $fallbackVoice = $engine === 'edge' && array_filter($clips, fn (string $clip) => str_starts_with($clip, 'data:audio/wav')) !== [];
-        if (count($clips) === count($lines) && ! $fallbackVoice) {
-            Cache::put($key, $clips, now()->addDay());
-        }
-
-        return $clips;
     }
 
     /**
      * Whether a cloud key (Groq, Cerebras or OpenAI) is configured.
      */
-    public function cloudConfigured(): bool
+    public static function cloudConfigured(): bool
     {
         return (string) Config::get('services.groq.key', '') !== ''
             || (string) Config::get('services.cerebras.key', '') !== ''
@@ -2253,9 +2741,9 @@ class ExaminerService
     /**
      * Speed mode "online" (VOIC_SPEED_MODE=online) with a usable cloud key: the cloud model answers first.
      */
-    public function onlineFirst(): bool
+    public static function onlineFirst(): bool
     {
-        return Config::get('exam.speed_mode') === 'online' && $this->cloudConfigured();
+        return Config::get('exam.speed_mode') === 'online' && self::cloudConfigured();
     }
 
     /**
@@ -2265,161 +2753,21 @@ class ExaminerService
      */
     protected function sentences(string $text): array
     {
-        $parts = preg_split('/(?<=[.!?])\s+/u', trim($text)) ?: [];
+        return self::splitSentences($text);
+    }
+
+    /**
+     * Split a text into spoken sentences (also used for the opening greeting, voiced one sentence at a time).
+     *
+     * @return list<string>
+     */
+    public static function splitSentences(string $text): array
+    {
+        // Also after a closing quote: 'Btw, bisa juga bilang gini: "...naik." Terus...?' was one long piece,
+        // voiced in one go (10 s before the caller heard anything, booth rehearsal 2026-12-10).
+        $parts = preg_split('/(?<=[.!?]|[.!?]["”’])\s+/u', trim($text)) ?: [];
 
         return array_values(array_filter(array_map('trim', $parts), fn ($part) => $part !== '')) ?: [trim($text)];
-    }
-
-    /**
-     * How a stronger answer is built, per examiner. Same as IMPROVE_GUIDE in ai_service/exam_engine.py.
-     *
-     * @var array<string, array{id: string, en: string}>
-     */
-    public const IMPROVE_GUIDE = [
-        'hrd' => ['id' => 'Gunakan pola STAR (situasi, tugas, aksi, hasil terukur) dan nada percaya diri tapi rendah hati.', 'en' => 'Use the STAR pattern (situation, task, action, measurable result) with a confident but humble tone.'],
-        'dosen_penguji' => ['id' => 'Gunakan pola klaim, alasan, bukti/data, lalu batasan. Bahasa ilmiah yang lugas.', 'en' => 'Use claim, reason, evidence/data, then limitation. Clear academic language.'],
-        'investor' => ['id' => 'Buka dengan angka atau insight paling kuat, lalu keunggulan dan langkah berikutnya. Padat dan meyakinkan.', 'en' => 'Lead with the strongest number or insight, then the edge and next step. Tight and convincing.'],
-    ];
-
-    /**
-     * Rewrite a weak answer into a stronger spoken answer with the cloud model (the report uses this when the
-     * local AI service is not running, e.g. a laptop without a GPU in "online" mode). Keeps the candidate's facts;
-     * missing details become [placeholders]. Null when no cloud model answers.
-     */
-    public function improveWithCloud(string $question, string $answer, string $roleType, string $language): ?string
-    {
-        if (! $this->cloudConfigured() || self::cloudPaused() || count(preg_split('/\s+/u', trim($answer)) ?: []) < 3) {
-            return null;
-        }
-
-        $isEn = $language === 'en';
-        $raw = $this->callCloudModel([
-            ['role' => 'system', 'content' => $this->improvePrompt($roleType, $isEn)],
-            ['role' => 'user', 'content' => ($isEn ? "Question: {$question}\nOriginal answer: " : "Pertanyaan: {$question}\nJawaban asli: ").$answer],
-        ], timeout: 10, maxTokens: 320, temperature: 0.5, waitForQuota: false);
-
-        return $this->tidyImproved((string) $raw);
-    }
-
-    /**
-     * Rewrite several weak answers in ONE cloud request (one round trip instead of three, and the free
-     * per-minute token quota pays for the instructions once). Returns key => rewrite for the answers it
-     * managed; the caller rewrites the rest one by one.
-     *
-     * @param  array<int, array{question: string, answer: string}>  $items
-     * @return array<int, string>|null null when no cloud model answered
-     */
-    public function improveManyWithCloud(array $items, string $roleType, string $language): ?array
-    {
-        $items = array_filter($items, fn ($item) => count(preg_split('/\s+/u', trim((string) $item['answer'])) ?: []) >= 3);
-        if ($items === [] || ! $this->cloudConfigured() || self::cloudPaused()) {
-            return [];
-        }
-
-        $isEn = $language === 'en';
-        $numbered = [];
-        $blocks = [];
-        foreach (array_values(array_keys($items)) as $i => $key) {
-            $numbered[(string) ($i + 1)] = $key;
-            $blocks[] = '['.($i + 1)."]\n".($isEn ? 'Question: ' : 'Pertanyaan: ').$items[$key]['question']."\n".($isEn ? 'Original answer: ' : 'Jawaban asli: ').$items[$key]['answer'];
-        }
-        $format = $isEn
-            ? ' There are several numbered answers below. Rewrite each one separately and reply with JSON only, mapping each number to its rewrite: {"1": "...", "2": "..."}.'
-            : ' Di bawah ada beberapa jawaban bernomor. Tulis ulang masing-masing secara terpisah dan balas HANYA dengan JSON yang memetakan nomor ke hasilnya: {"1": "...", "2": "..."}.';
-
-        $raw = $this->callCloudModel([
-            // The single-answer prompt ends with "reply with the rewritten answer only": here the reply is JSON.
-            ['role' => 'system', 'content' => str_replace(['Reply with the rewritten answer only, in English.', 'Balas hanya dengan jawaban hasil tulis ulang, dalam Bahasa Indonesia.'], $isEn ? 'Write in English.' : 'Tulis dalam Bahasa Indonesia.', $this->improvePrompt($roleType, $isEn)).$format],
-            ['role' => 'user', 'content' => implode("\n\n", $blocks)],
-        ], timeout: 12, maxTokens: 180 * count($items), temperature: 0.5, waitForQuota: false);
-
-        if ($raw === null) {
-            return null; // No cloud answer at all (quota, network): the caller does not try each answer either.
-        }
-
-        $json = json_decode(trim(preg_replace('/^```(?:json)?|```$/m', '', $raw) ?? $raw), true);
-        $result = [];
-        foreach (is_array($json) ? $json : [] as $number => $text) {
-            if (isset($numbered[(string) $number]) && is_string($text) && ($tidy = $this->tidyImproved($text)) !== null) {
-                $result[$numbered[(string) $number]] = $tidy;
-            }
-        }
-
-        return $result;
-    }
-
-    /**
-     * Notes for the coaching report from the cloud model, when the local AI service cannot write them: what went
-     * well, what to practise, sentences to reuse. Same format as /exam/coach-summary in ai_service/exam_engine.py.
-     * Empty lists when no cloud model answers; never waits for the quota.
-     *
-     * @param  list<array{role: string, content: string}>  $transcript  role "user" or "coach"
-     * @return array{strengths: list<string>, practice: list<string>, phrases: list<string>}
-     */
-    public function coachSummaryWithCloud(array $transcript, string $language): array
-    {
-        $empty = ['strengths' => [], 'practice' => [], 'phrases' => []];
-        if ($transcript === [] || ! $this->cloudConfigured() || self::cloudPaused()) {
-            return $empty;
-        }
-
-        $isEn = $language === 'en';
-        $convo = implode("\n", array_map(fn ($turn) => ($turn['role'] === 'user' ? 'PESERTA' : 'COACH').': '.Str::limit((string) $turn['content'], 600), array_slice($transcript, -30)));
-        $instruction = $isEn
-            ? "Summarise this coaching chat for the participant. Use exactly this format, max 3 lines each, short and specific to what they said:\nBAGUS:\n- ...\nLATIH:\n- ...\nKALIMAT:\n- (a better sentence they can reuse, built only from their own facts: no invented numbers, say \"a certain amount\" instead)\nWrite in English."
-            : "Ringkas sesi coaching ini untuk peserta. Pakai format persis ini, maksimal 3 baris per bagian, singkat dan spesifik pada yang dia katakan:\nBAGUS:\n- ...\nLATIH:\n- ...\nKALIMAT:\n- (contoh kalimat lebih baik yang bisa dia pakai, hanya dari fakta yang dia sebut sendiri: jangan mengarang angka, pakai \"sekian\")\nTulis dalam Bahasa Indonesia, sapa peserta dengan 'kamu'.";
-
-        $raw = $this->callCloudModel([
-            ['role' => 'system', 'content' => $isEn ? 'You are a concise, honest communication coach.' : 'Kamu pelatih komunikasi yang ringkas dan jujur.'],
-            ['role' => 'user', 'content' => $convo."\n\n".$instruction],
-        ], timeout: 10, maxTokens: 400, temperature: 0.4, waitForQuota: false);
-        if ($raw === null) {
-            return $empty;
-        }
-
-        // "BAGUS:\n- a\n- b\nLATIH:\n- c" -> lists per heading.
-        $sections = $empty;
-        $current = null;
-        foreach (preg_split('/\R/u', $raw) ?: [] as $line) {
-            $line = trim(preg_replace('/[\*#_`]+/u', '', $line) ?? $line);
-            if (preg_match('/^(BAGUS|LATIH|KALIMAT)\s*:\s*(.*)$/iu', $line, $heading)) {
-                $current = ['BAGUS' => 'strengths', 'LATIH' => 'practice', 'KALIMAT' => 'phrases'][mb_strtoupper($heading[1])];
-                $line = $heading[2];
-            }
-            $item = trim(preg_replace('/^[\-•\d\.\)\s]+/u', '', $line) ?? $line, ' "“”');
-            if ($current !== null && $item !== '' && mb_strlen($item) <= 240 && count($sections[$current]) < 3) {
-                $sections[$current][] = $item;
-            }
-        }
-
-        return $sections;
-    }
-
-    /**
-     * Instructions for rewriting an answer (same rules as /exam/improve in ai_service/exam_engine.py).
-     */
-    protected function improvePrompt(string $roleType, bool $isEn): string
-    {
-        $guide = (self::IMPROVE_GUIDE[$roleType] ?? self::IMPROVE_GUIDE['hrd'])[$isEn ? 'en' : 'id'];
-
-        return $isEn
-            ? "You are a speaking coach. Rewrite the candidate's spoken answer into a stronger answer they could say out loud: 3-4 natural sentences, at most about 70 words, in the first person. Keep every fact the candidate gave, do not invent numbers, names, experiences, projects or achievements they did not mention; where a detail is missing, use a short placeholder in square brackets (for example [your project]). Leave out fillers such as \"um\". {$guide} Never write labels such as \"Situation:\" or \"(Action)\", the pattern should be felt from the order of the sentences. If the question is not about a past experience (a plan, a motivation, an opinion), do not force the pattern: answer directly, give a reason and one example. Reply with the rewritten answer only, in English."
-            : "Kamu adalah pelatih public speaking. Tulis ulang jawaban lisan peserta menjadi jawaban yang lebih kuat dan enak diucapkan: 3-4 kalimat lisan yang natural, paling banyak sekitar 70 kata, sebagai orang pertama (saya). Pertahankan semua fakta dari peserta, jangan mengarang angka, nama, pengalaman, proyek, atau pencapaian yang tidak dia sebut; jika ada detail yang kurang, pakai placeholder singkat dalam kurung siku (misalnya [contoh proyekmu]). Buang kata pengisi seperti \"eh\". {$guide} Jangan pernah menulis label seperti \"Situasi:\" atau \"(Aksi)\", polanya cukup terasa dari urutan kalimat. Kalau pertanyaannya bukan soal pengalaman (rencana, motivasi, pendapat), jangan paksakan pola itu: jawab langsung, beri alasan, dan satu contoh. Hindari kata kaku seperti \"menyadari bahwa\", \"mengenai\", \"tersebut\". Balas hanya dengan jawaban hasil tulis ulang, dalam Bahasa Indonesia.";
-    }
-
-    /**
-     * A rewritten answer ready to show, or null when it is too short or too long to be one.
-     */
-    public function tidyImproved(string $raw): ?string
-    {
-        // Placeholders in [brackets] belong here, so not clean(), which removes them.
-        $text = trim(trim(preg_replace('/\s+/u', ' ', preg_replace('/[\*#_`~]+/u', '', $raw) ?? '') ?? ''), '"“”');
-        // A spoken answer has no "Situasi:" / "(Aksi)" labels, even when the model writes them anyway.
-        $labels = 'Situasi|Tugas|Aksi|Tindakan|Hasil|Situation|Task|Action|Result';
-        $text = preg_replace(['/\s*\((?:'.$labels.')\)/iu', '/(^|[.!?]\s+)(?:'.$labels.')\s*:\s*/iu'], ['', '$1'], $text) ?? $text;
-        $words = count(preg_split('/\s+/u', $text) ?: []);
-
-        return $text !== '' && $words >= 12 && $words <= 120 ? $text : null;
     }
 
     /**
@@ -2427,7 +2775,7 @@ class ExaminerService
      *
      * @param  list<array{role: string, content: string}>  $messages
      */
-    protected function callCloudModel(array $messages, int $timeout = 12, int $maxTokens = 140, float $temperature = 0.75, bool $waitForQuota = true): ?string
+    public function callCloudModel(array $messages, int $timeout = 12, int $maxTokens = 140, float $temperature = 0.75, bool $waitForQuota = true): ?string
     {
         if (self::cloudPaused()) {
             return null;
@@ -2444,6 +2792,8 @@ class ExaminerService
             ['key' => (string) Config::get('services.openai.key', ''), 'url' => 'https://api.openai.com/v1/chat/completions', 'model' => (string) Config::get('services.openai.model', 'gpt-4o-mini')],
         ];
 
+        // Models whose free per-minute quota is full: [seconds until free, provider, body].
+        $busy = [];
         foreach ($providers as $provider) {
             if ($provider['key'] === '' || $provider['model'] === '') {
                 continue;
@@ -2459,42 +2809,16 @@ class ExaminerService
                 $body = ['reasoning_effort' => 'low', 'max_tokens' => $maxTokens + 240] + $body;
             }
 
+            // Another visitor's turn just found this model's quota full: go straight to the next model.
+            $freeAt = (float) Cache::get(self::cloudBusyKey($provider), 0);
+            if ($freeAt > microtime(true)) {
+                $busy[] = [$freeAt - microtime(true), $provider, $body];
+
+                continue;
+            }
+
             try {
-                $send = fn () => Http::connectTimeout(3)->timeout($timeout)->withToken($provider['key'])->post($provider['url'], $body);
-                $response = $send();
-                if ($response->status() === 429) {
-                    self::noteQuotaFull();
-                }
-                // Free tiers limit tokens per minute (Groq: 8000, about three turns). When the quota frees up
-                // within a few seconds, waiting is far quicker than the local model on a laptop CPU.
-                $retryAfter = (float) $response->header('retry-after');
-                // Not for extras such as the report's rewrites: finishing a session never waits for the quota.
-                if ($waitForQuota && $response->status() === 429 && $retryAfter > 0 && $retryAfter <= self::CLOUD_RETRY_WAIT) {
-                    Sleep::for((int) ceil($retryAfter * 1000))->milliseconds();
-                    $response = $send();
-                }
-
-                $reply = trim((string) $response->json('choices.0.message.content', ''));
-                // Out of tokens (a reasoning model can spend most of them thinking): the reply stops mid-word,
-                // "...itu kan jawaban buat to". Keep the sentences that are complete, or ask the next model.
-                if ($response->json('choices.0.finish_reason') === 'length') {
-                    $complete = preg_match('/^.*[.!?…]["”]?/us', $reply, $match) ? trim($match[0]) : '';
-                    if ($complete === '') {
-                        Log::warning("Cloud examiner model {$provider['model']} ran out of tokens before one full sentence.");
-
-                        continue;
-                    }
-                    $reply = $complete;
-                }
-                if ($response->successful() && $reply !== '') {
-                    Cache::forget(self::CLOUD_FAILS_KEY);
-
-                    return $reply;
-                }
-                // Without this the app silently falls back to the (slow) local model, e.g. when the
-                // provider retired the model or the free per-minute token quota ran out (429).
-                Log::warning("Cloud examiner model {$provider['model']} failed: HTTP {$response->status()} "
-                    .Str::limit((string) $response->json('error.message', $response->body()), 200));
+                $result = $this->askCloud($provider, $body, $timeout);
             } catch (ConnectionException $exception) {
                 // One slow connection is often a blip of the venue's Wi-Fi: pausing the cloud for every visitor at
                 // the booth would send them all to the slow local AI. Try the next model at once; a second failure
@@ -2512,10 +2836,107 @@ class ExaminerService
                 return null;
             } catch (\Throwable $exception) {
                 Log::warning('Cloud examiner model failed: '.$exception->getMessage());
+
+                continue;
+            }
+
+            if (is_string($result)) {
+                return $result;
+            }
+            if ($result !== null) {
+                $busy[] = [$result, $provider, $body];
+            }
+        }
+
+        // Every model's quota is full. Free tiers limit tokens per minute (Groq: 8000, about three turns);
+        // when one frees up within a few seconds, waiting is far quicker than the local model on a laptop CPU.
+        // Not for extras such as the report's rewrites: finishing a session never waits for the quota.
+        // Before, a turn waited for the first model even while the second one was free (load test with
+        // ten callers at once: 6-12 s to the first sentence).
+        usort($busy, fn ($a, $b) => $a[0] <=> $b[0]);
+        if ($waitForQuota && $busy !== [] && $busy[0][0] <= self::CLOUD_RETRY_WAIT) {
+            [$wait, $provider, $body] = $busy[0];
+            Sleep::for((int) ceil(max(0, $wait) * 1000))->milliseconds();
+            try {
+                $result = $this->askCloud($provider, $body, $timeout);
+
+                return is_string($result) ? $result : null;
+            } catch (\Throwable $exception) {
+                Log::warning('Cloud examiner model failed after waiting for its quota: '.$exception->getMessage());
             }
         }
 
         return null;
+    }
+
+    /**
+     * Ask one cloud model. The reply, or the seconds until its quota is free again (HTTP 429), or null.
+     *
+     * @param  array{key: string, url: string, model: string}  $provider
+     * @param  array<string, mixed>  $body
+     */
+    protected function askCloud(array $provider, array $body, int $timeout): string|float|null
+    {
+        $response = Http::connectTimeout(3)->timeout($timeout)->withToken($provider['key'])->post($provider['url'], $body);
+
+        if ($response->status() === 429) {
+            self::noteQuotaFull();
+            $message = (string) $response->json('error.message', $response->body());
+            // Groq sends retry-after in seconds; its message says "Please try again in 1m2.5s" or "in 850ms".
+            $seconds = (float) $response->header('retry-after');
+            if ($seconds <= 0 && preg_match('/try again in (?:(\d+)h)?(?:(\d+)m)?([\d.]+)(ms|s)/', $message, $match)) {
+                $seconds = (int) $match[1] * 3600 + (int) $match[2] * 60 + (float) $match[3] / ($match[4] === 'ms' ? 1000 : 1);
+            }
+            // The free daily quota (200,000 tokens for gpt-oss-120b, about 100 turns) ran out: the booth operator is told,
+            // since from now on a smaller model answers until it frees up again.
+            if (preg_match('/per day|\((TPD|RPD)\)/i', $message)) {
+                $until = now()->addSeconds((int) max(600, min($seconds, 6 * 3600)));
+                if (! Cache::has(self::dailyFullKey($provider['model']))) {
+                    Log::warning("Daily free quota of cloud model {$provider['model']} used up until about {$until->format('H:i')}.");
+                }
+                Cache::put(self::dailyFullKey($provider['model']), $until->toIso8601String(), $until);
+            }
+            $seconds = $seconds > 0 ? min($seconds, 120.0) : 5.0;
+            // Shared by every visitor: the next turn skips this model instead of asking it again.
+            Cache::put(self::cloudBusyKey($provider), microtime(true) + $seconds, (int) ceil($seconds) + 1);
+            Log::warning("Cloud examiner model {$provider['model']} failed: HTTP 429 ".Str::limit($message, 200));
+
+            return $seconds;
+        }
+
+        $reply = trim((string) $response->json('choices.0.message.content', ''));
+        // Out of tokens (a reasoning model can spend most of them thinking): the reply stops mid-word,
+        // "...itu kan jawaban buat to". Keep the sentences that are complete, or ask the next model.
+        if ($response->json('choices.0.finish_reason') === 'length') {
+            $complete = preg_match('/^.*[.!?…]["”]?/us', $reply, $match) ? trim($match[0]) : '';
+            if ($complete === '') {
+                Log::warning("Cloud examiner model {$provider['model']} ran out of tokens before one full sentence.");
+
+                return null;
+            }
+            $reply = $complete;
+        }
+        if ($response->successful() && $reply !== '') {
+            Cache::forget(self::CLOUD_FAILS_KEY);
+            // Kept with the turn's timings: a smaller fallback model answers when the main one is out of quota.
+            $this->lastTimings['cloud_model'] = $provider['model'];
+
+            return $reply;
+        }
+        // Without this the app silently falls back to the (slow) local model, e.g. when the
+        // provider retired the model.
+        Log::warning("Cloud examiner model {$provider['model']} failed: HTTP {$response->status()} "
+            .Str::limit((string) $response->json('error.message', $response->body()), 200));
+
+        return null;
+    }
+
+    /**
+     * @param  array{url: string, model: string}  $provider
+     */
+    protected static function cloudBusyKey(array $provider): string
+    {
+        return 'voic.cloud.busy.'.md5($provider['url'].'|'.$provider['model']);
     }
 
     /**
@@ -2527,6 +2948,23 @@ class ExaminerService
         $key = 'voic.cloud.quota_full.'.intdiv(time(), 60);
         Cache::add($key, 0, 900);
         Cache::increment($key);
+    }
+
+    protected static function dailyFullKey(string $model): string
+    {
+        return 'voic.cloud.daily_full.'.md5($model);
+    }
+
+    /**
+     * The configured cloud models whose free daily quota is used up, with the time it frees up again (ISO 8601).
+     *
+     * @return array<string, string>
+     */
+    public static function dailyQuotaFull(): array
+    {
+        $models = array_filter([Config::get('services.groq.model', 'openai/gpt-oss-120b'), Config::get('services.groq.fallback_model'), Config::get('services.groq.third_model')]);
+
+        return array_filter(array_combine($models, array_map(fn ($model) => Cache::get(self::dailyFullKey((string) $model)), $models)));
     }
 
     /**

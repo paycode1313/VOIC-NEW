@@ -10,17 +10,22 @@ use App\Models\AiRole;
 use App\Models\PracticeSession;
 use App\Models\SessionMessage;
 use App\Models\StudySurvey;
+use App\Services\Exam\CallAllowance;
 use App\Services\Exam\ExamBlueprint;
 use App\Services\Exam\ExamFlowService;
 use App\Services\Exam\ExaminerService;
+use App\Services\Exam\ExaminerVoice;
 use App\Services\Exam\ExamProgressService;
 use App\Services\Exam\ExamReportService;
+use App\Services\PublicUrl;
 use App\Services\Study\UserStudy;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -44,15 +49,11 @@ class ExamController extends Controller
             ? $request->user()->practiceSessions()->whereNotNull('exam_mode')->latest()->take(4)->get()
             : collect();
 
-        $progress = $request->user() ? app(ExamProgressService::class)->forUser($request->user()) : null;
-
         return view('exam.index', [
             'modes' => $this->blueprint->modes(),
             'blueprint' => $this->blueprint,
             'language' => $language,
             'recentSessions' => $recent,
-            'progress' => $progress && $progress['points'] !== [] ? $progress : null,
-            'lastMode' => $recent->first()?->exam_mode ?? 'wawancara',
         ]);
     }
 
@@ -64,21 +65,13 @@ class ExamController extends Controller
         abort_unless($this->blueprint->hasMode($mode), 404);
         $this->rememberStudyCode($request);
 
-        $parts = array_values(array_intersect([1, 2, 3], array_map('intval', (array) $request->query('parts', [1, 2, 3]))));
-        $focus = in_array($request->query('focus'), ExamReportService::CRITERIA, true) ? $request->query('focus') : null;
-
+        // Every session from here is a call with the examiner in its role (a coaching conversation): no mock exam,
+        // no parts to pick. The API still starts the mock exam for clients that ask for it.
         return view('exam.setup', [
             'modeKey' => $mode,
             'mode' => $this->blueprint->mode($mode),
             'blueprint' => $this->blueprint,
             'language' => $this->language($request),
-            'selectedParts' => $parts === [] ? [1, 2, 3] : $parts,
-            'focus' => $focus,
-            // Coaching is the default; drills, explicit ?type=exam and trial participants (they are scored)
-            // open the mock exam.
-            'sessionType' => $focus !== null || $request->query('type') === 'exam'
-                || ($request->session()->has('study_code') && $request->query('type') !== 'coach')
-                ? ExamFlowService::TYPE_EXAM : ExamFlowService::TYPE_COACH,
         ]);
     }
 
@@ -97,12 +90,23 @@ class ExamController extends Controller
     /**
      * Create the session and open the exam room.
      */
-    public function start(StartExamRequest $request, string $mode, ExamFlowService $flow): RedirectResponse
+    public function start(StartExamRequest $request, string $mode, ExamFlowService $flow, CallAllowance $allowance): RedirectResponse
     {
         abort_unless($this->blueprint->hasMode($mode), 404);
 
         $definition = $this->blueprint->mode($mode);
         $language = $request->validated('language') ?? 'id';
+
+        // Today's call minutes (per account, or per IP for guests) are used up.
+        // A guest's minutes are counted per browser: a first visit gets a new id (kept for a year).
+        $device = $request->user() ? null : ($allowance->deviceId($request) ?? Str::random(32));
+        if ($device !== null) {
+            Cookie::queue(CallAllowance::DEVICE_COOKIE, $device, 60 * 24 * 365);
+        }
+        $remaining = $allowance->remainingSeconds($request, $device);
+        if ($remaining !== null && $remaining < CallAllowance::MIN_CALL_SECONDS) {
+            return back()->withInput()->withErrors(['quota' => $allowance->message($language)]);
+        }
         $topic = $request->filled('topic') ? trim((string) $request->validated('topic')) : null;
         $user = $request->user();
 
@@ -135,6 +139,8 @@ class ExamController extends Controller
                 'is_guest' => true,
                 'guest_name' => $request->filled('guest_name') ? trim((string) $request->validated('guest_name')) : 'Pengunjung',
                 'guest_token' => $guestToken,
+                'guest_ip' => $request->ip(),
+                'guest_device' => $device,
             ];
         }
 
@@ -157,7 +163,7 @@ class ExamController extends Controller
         }
 
         if ($request->validated('session_type') === ExamFlowService::TYPE_COACH) {
-            $flow->startCoach($session, $mode, $language, $topic);
+            $flow->startCoach($session, $mode, $language, $topic, $allowance->callSeconds($remaining));
         } else {
             $flow->start($session, $mode, $request->parts(), $language, $topic, focus: $request->validated('focus'));
         }
@@ -210,6 +216,7 @@ class ExamController extends Controller
             $request->validated('facial'),
             (int) $request->validated('timestamp_seconds'),
             timeUp: (bool) $request->validated('time_up', false),
+            help: (bool) $request->validated('help', false),
         );
 
         return response()->json($payload);
@@ -221,7 +228,7 @@ class ExamController extends Controller
      *
      * Events: transcript, sentence (text + audio_url), done (exam state), retry, error.
      */
-    public function answerStream(ExamStreamAnswerRequest $request, PracticeSession $practiceSession, ExamFlowService $flow, ExaminerService $examiner): StreamedResponse|JsonResponse
+    public function answerStream(ExamStreamAnswerRequest $request, PracticeSession $practiceSession, ExamFlowService $flow, ExaminerVoice $voice): StreamedResponse|JsonResponse
     {
         abort_unless($practiceSession->isExam(), 404);
 
@@ -240,7 +247,7 @@ class ExamController extends Controller
         );
         $audioPath = $pending ? Storage::disk('local')->path($pending) : null;
 
-        return response()->stream(function () use ($request, $practiceSession, $flow, $examiner, $audioPath, $pending, $typed, $state) {
+        return response()->stream(function () use ($request, $practiceSession, $flow, $voice, $audioPath, $pending, $typed, $state) {
             // Latency per turn (ms since the answer arrived), for voic:latency and the pitch deck.
             $startedAt = hrtime(true);
             $elapsed = fn (): int => (int) round((hrtime(true) - $startedAt) / 1e6);
@@ -262,7 +269,7 @@ class ExamController extends Controller
 
             $answer = $typed;
             if ($audioPath !== null && $answer === '') {
-                $transcript = $examiner->transcribe($audioPath, $state['language'] ?? 'id', $state['topic'] ?? null);
+                $transcript = $voice->transcribe($audioPath, $state['language'] ?? 'id', $state['topic'] ?? null);
                 if ($transcript === null) {
                     Storage::disk('local')->delete($pending);
                     $send(['type' => 'error', 'code' => 'stt_unavailable', 'message' => 'Pengenal suara lokal tidak aktif.']);
@@ -289,6 +296,7 @@ class ExamController extends Controller
                 (int) $request->validated('timestamp_seconds'),
                 fn (string $text, ?string $audioUrl) => $send(['type' => 'sentence', 'text' => $text, 'audio_url' => $audioUrl]),
                 (bool) $request->validated('time_up', false),
+                (bool) $request->validated('help', false),
             );
 
             if ($pending !== null) {
@@ -340,10 +348,89 @@ class ExamController extends Controller
     }
 
     /**
+     * Where the exam stands (same shape as the answer's "done" event). After a dropped connection the room
+     * compares the examiner's latest message with its own: moved on means the answer arrived, so it is not sent twice.
+     */
+    public function state(PracticeSession $practiceSession, ExamFlowService $flow): JsonResponse
+    {
+        abort_unless($practiceSession->isExam(), 404);
+        Gate::authorize('update', $practiceSession);
+
+        $lastMessage = $practiceSession->messages()->where('sender', 'ai')->latest('id')->first();
+
+        return response()->json($flow->payload($practiceSession, $lastMessage));
+    }
+
+    /**
+     * The visitor picked up the call: its clock starts now (see ExamFlowService::pickUp()).
+     */
+    public function pickUp(PracticeSession $practiceSession, ExamFlowService $flow): JsonResponse
+    {
+        abort_unless($practiceSession->isExam(), 404);
+        Gate::authorize('update', $practiceSession);
+
+        return response()->json(['remaining_seconds' => $flow->pickUp($practiceSession)]);
+    }
+
+    /**
+     * The voice of one sentence of the opening greeting. The room asks for them in order as soon as
+     * it loads, so the call opens at once and the examiner starts talking after the first sentence.
+     */
+    public function opening(PracticeSession $practiceSession, int $index, ExaminerVoice $voice): JsonResponse
+    {
+        abort_unless($practiceSession->isExam(), 404);
+        Gate::authorize('update', $practiceSession);
+
+        $message = $practiceSession->messages()->where('sender', 'ai')->orderBy('id')->first();
+        abort_unless($message !== null && ($message->meta['kind'] ?? null) === 'opening', 404);
+        $sentence = ExaminerService::splitSentences($message->message)[$index] ?? null;
+        abort_if($sentence === null, 404);
+
+        $roleType = (string) ($this->blueprint->mode($practiceSession->exam_mode)['role_type'] ?? 'dosen_penguji');
+        $language = (string) ($practiceSession->exam_state['language'] ?? 'id');
+        $synthesize = fn (): ?string => $voice->synthesize($sentence, ['role_type' => $roleType, 'language' => $language]);
+
+        // A reload replays the greeting: reuse the file instead of voicing it again. Not inline audio (cloned voices).
+        $key = "voic.opening.{$message->id}.{$index}";
+        $audioUrl = Cache::get($key) ?? $synthesize();
+        if ($audioUrl !== null && ! str_starts_with($audioUrl, 'data:')) {
+            Cache::put($key, $audioUrl, now()->addMinutes(30));
+        }
+
+        return response()->json(['audio_url' => $audioUrl]);
+    }
+
+    /**
+     * One of the sentences in the notes after a call ("Kalimat yang bisa kamu pakai"), said in the examiner's voice,
+     * so the caller can hear how to say it (an English sentence in an English voice). Only sentences from this
+     * call's notes, so the route cannot voice any text. audio_url is null when no voice answers: the page then
+     * lets the browser say it, in the language given.
+     */
+    public function phrase(PracticeSession $practiceSession, int $index, ExaminerVoice $voice): JsonResponse
+    {
+        abort_unless($practiceSession->isExam(), 404);
+        Gate::authorize('view', $practiceSession);
+
+        $phrase = $practiceSession->feedback_notes['coach_report']['phrases'][$index] ?? null;
+        abort_unless(is_string($phrase) && trim($phrase) !== '', 404);
+
+        $language = ExaminerVoice::looksEnglish($phrase) ? 'en' : (string) ($practiceSession->exam_state['language'] ?? 'id');
+        $roleType = (string) ($this->blueprint->mode($practiceSession->exam_mode)['role_type'] ?? 'dosen_penguji');
+
+        $key = 'voic.phrase.'.$practiceSession->id.'.'.md5($phrase);
+        $audioUrl = Cache::get($key) ?? $voice->synthesize($phrase, ['role_type' => $roleType, 'language' => $language]);
+        if ($audioUrl !== null && ! str_starts_with($audioUrl, 'data:')) {
+            Cache::put($key, $audioUrl, now()->addMinutes(30));
+        }
+
+        return response()->json(['audio_url' => $audioUrl, 'language' => $language]);
+    }
+
+    /**
      * Short voiced reactions ("Hmm…", "Oke, oke.") the room plays the moment the candidate stops
      * talking, so the examiner reacts instantly while the real reply is still being prepared.
      */
-    public function backchannels(PracticeSession $practiceSession, ExaminerService $examiner): JsonResponse
+    public function backchannels(PracticeSession $practiceSession, ExaminerVoice $voice): JsonResponse
     {
         abort_unless($practiceSession->isExam(), 404);
         Gate::authorize('update', $practiceSession);
@@ -351,7 +438,7 @@ class ExamController extends Controller
         $roleType = (string) ($this->blueprint->mode($practiceSession->exam_mode)['role_type'] ?? 'dosen_penguji');
         $language = (string) ($practiceSession->exam_state['language'] ?? 'id');
 
-        return response()->json(['clips' => $examiner->backchannels($roleType, $language)]);
+        return response()->json(['clips' => $voice->backchannels($roleType, $language)]);
     }
 
     /**
@@ -428,7 +515,7 @@ class ExamController extends Controller
             $report = $reports->completeCoachSummary($practiceSession);
             $language = $report['language'] ?? 'id';
 
-            return response()->json(['notes' => view('exam.partials.coach-notes', ['report' => $report, 'isEn' => $language === 'en', 'loadable' => false])->render()]);
+            return response()->json(['notes' => view('exam.partials.coach-notes', ['report' => $report, 'isEn' => $language === 'en', 'loadable' => false, 'hearable' => true, 'session' => $practiceSession])->render()]);
         }
 
         $language = $practiceSession->feedback_notes['exam_report']['language'] ?? 'id';
@@ -460,7 +547,7 @@ class ExamController extends Controller
         abort_unless($practiceSession->isExam(), 404);
         Gate::authorize('update', $practiceSession);
 
-        $practiceSession->deleteWithRecordings();
+        $practiceSession->delete();
 
         return redirect()->route('exam.index')->with('status', 'Data sesi latihan sudah dihapus.');
     }
@@ -481,7 +568,9 @@ class ExamController extends Controller
                 'canRate' => $canManage,
                 'canManage' => $canManage,
                 'shared' => $shared,
-                'shareUrl' => $practiceSession->shareUrl(),
+                'shareUrl' => $canManage && ! $shared ? $practiceSession->shareUrl() : null, // sharing outside VOIC is the owner's call, not a mentor's
+                'phoneQr' => PublicUrl::reachableFromPhone(),
+                'study' => $this->studyState($practiceSession, $canManage && ! $shared),
             ]);
         }
 
@@ -498,7 +587,8 @@ class ExamController extends Controller
             'canRate' => $canManage,
             'canManage' => $canManage,
             'shared' => $shared,
-            'shareUrl' => $practiceSession->shareUrl(),
+            'shareUrl' => $canManage && ! $shared ? $practiceSession->shareUrl() : null, // sharing outside VOIC is the owner's call, not a mentor's
+            'phoneQr' => PublicUrl::reachableFromPhone(),
             'drill' => fn (string $criterion) => app(ExamProgressService::class)->drillUrl($practiceSession->exam_mode, $criterion),
             'previousBand' => $this->previousBand($practiceSession),
             'study' => $this->studyState($practiceSession, $canManage && ! $shared),

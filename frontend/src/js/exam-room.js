@@ -22,17 +22,46 @@
 import { speechText } from './pronunciation';
 
 import TalkingAvatar from './avatar';
+import { cameraMethods } from './exam-room/camera';
 
-const MEDIAPIPE_VERSION = '0.10.14';
-const LOCAL_MEDIAPIPE = '/vendor/mediapipe';
 const MIN_SPEECH_MS = 250; // ignore clicks and coughs
 const MAX_ANSWER_MS = 90000;
+
+// The thesis examiner and the investor are men, the HR recruiter a woman. Browser voices carry no gender
+// field, so it is read from the voice name (Windows/Edge: Ardi, Andika, Gadis; macOS/iOS: Damayanti; ...).
+const MALE_ROLES = ['dosen_penguji', 'investor'];
+const MALE_VOICE = /\b(male|pria|laki|ardi|andika|guy|andrew|brian|christopher|eric|roger|steffan|david|mark|daniel|george|james|alex|fred|tom|aaron|arthur)\b/i;
+const FEMALE_VOICE = /\b(female|wanita|perempuan|gadis|damayanti|ava|aria|jenny|emma|michelle|zira|hazel|susan|samantha|karen|moira|tessa|victoria|allison|ana)\b/i;
+
+export function pickBrowserVoice(voices, lang, roleType) {
+    const male = MALE_ROLES.includes(roleType);
+    const wanted = male ? MALE_VOICE : FEMALE_VOICE;
+    const unwanted = male ? FEMALE_VOICE : MALE_VOICE;
+    const exact = voices.filter((v) => v.lang.replace('_', '-') === lang);
+    const family = voices.filter((v) => v.lang.toLowerCase().startsWith(lang.slice(0, 2)));
+    const natural = (v) => /natural|online|google|neural/i.test(v.name);
+    for (const pool of [exact, family]) {
+        const right = pool.filter((v) => wanted.test(v.name));
+        if (right.length) return right.find(natural) || right[0];
+    }
+    // No voice known to have the right gender: at least avoid one known to have the wrong one.
+    const neutral = family.filter((v) => !unwanted.test(v.name));
+    return neutral.find(natural) || neutral[0] || exact.find(natural) || exact[0] || family[0] || null;
+}
+
+/** Chrome or Edge (desktop or Android): the browsers whose speech recognition really returns text. */
+export function trustedBrowserStt(nav = navigator) {
+    const brands = (nav.userAgentData?.brands || []).map((b) => b.brand);
+    return brands.some((brand) => brand === 'Google Chrome' || brand === 'Microsoft Edge');
+}
 
 export default function examRoom(config) {
     // Kept outside Alpine's reactive state: canvas and Web Audio objects must not be proxied.
     let avatar = null;
     let playbackContext = null;
     let voiceAnalyser = null;
+    // The opening greeting's voice, one promise per sentence, fetched while the start screen is shown.
+    let openingVoice = null;
 
     const moodFor = (status) => ({
         speaking: 'speaking',
@@ -64,6 +93,8 @@ export default function examRoom(config) {
         countdownTimer: null,
         notes: '',
         errorMessage: '',
+        // The answer whose turn failed, kept so "Send again" resends it (recording included).
+        failedForm: null,
         hint: '',
         micLevel: 0,
         micReady: false,
@@ -83,12 +114,13 @@ export default function examRoom(config) {
         releasing: false,
         holdToTalk: window.matchMedia?.('(hover: none) and (pointer: coarse)').matches ?? false,
         cameraOn: false,
+        cameraStarting: false,
         cameraStream: null,
-        faceLandmarker: null,
         faceSamples: { total: 0, visible: 0, looking: 0, smiling: 0, tense: 0 },
         faceLoop: null,
-        // Live label under the camera: 'relaxed' | 'smiling' | 'tense' | 'away' | null
+        // Live label under the camera: 'relaxed' | 'smiling' | 'surprised' | 'tense' | 'away' | null
         expression: null,
+        lastMoodRead: null,
         currentAudio: null,
         playToken: 0,
         // Instant "Hmm…" reactions played while the reply is being prepared (see playBackchannel).
@@ -96,6 +128,7 @@ export default function examRoom(config) {
         lastBackchannel: -1,
         backchannelPlaying: null,
         engine: null,
+        emptyBrowserTurns: 0,
         aiStatus: null,
         firstSentenceMs: null,
         coachRemaining: config.initialState?.remaining_seconds ?? null,
@@ -122,10 +155,12 @@ export default function examRoom(config) {
             return this.state.session_type === 'coach';
         },
 
+        // A call counts up like any phone call; the limit is only a safety cap (config exam.coach_minutes).
         get coachClock() {
-            const left = Math.max(0, this.coachRemaining ?? 0);
-            const m = Math.floor(left / 60);
-            const s = left % 60;
+            const limit = this.state?.limit_seconds ?? 0;
+            const talked = Math.max(0, limit - (this.coachRemaining ?? limit));
+            const m = Math.floor(talked / 60);
+            const s = talked % 60;
             return `${m}:${s < 10 ? '0' : ''}${s}`;
         },
 
@@ -152,6 +187,8 @@ export default function examRoom(config) {
             this.$watch('status', (status) => avatar?.setMood(moodFor(status)));
             this.$watch('vad.speaking', (speaking) => avatar?.setUserTalking(Boolean(speaking)));
             this.$nextTick(() => this.startAvatar());
+            this.prefetchOpening();
+            this.preloadFaceModel();
             window.addEventListener('beforeunload', () => this.teardown());
             const typingTarget = (e) => !('ptt' in (e.target?.dataset || {})) && (/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target?.tagName || '') || e.target?.isContentEditable);
             // Space works like a click on the mic: once to turn it on, once more to send.
@@ -221,6 +258,18 @@ export default function examRoom(config) {
             return this.isEn ? en : id;
         },
 
+        /** Recordings can be transcribed on the server (local Whisper or Groq/OpenAI Whisper). */
+        serverSttAvailable() {
+            return Boolean((this.aiStatus?.stt_local || this.aiStatus?.stt_cloud) && window.MediaRecorder);
+        },
+
+        /** The browser's recogniser does not work here: record and let the server transcribe from now on. */
+        switchToServerStt() {
+            this.voiceMode = 'local';
+            this.emptyBrowserTurns = 0;
+            this.hint = this.t('Pengenal suara di browser ini tidak jalan, jadi suaramu sekarang direkam. Ulangi jawabanmu ya.', "This browser's speech recognition does not work, so your voice is recorded now. Please say it again.");
+        },
+
         async checkEngine() {
             try {
                 const response = await fetch(this.config.statusUrl, { headers: { Accept: 'application/json' } });
@@ -229,8 +278,10 @@ export default function examRoom(config) {
                 this.engine = this.aiStatus.engine;
                 // Prefer fully local speech recognition when the AI laptop has Whisper ready.
                 // Speed mode "online": the browser's own recognition is instant, local Whisper takes seconds on a CPU.
-                const browserFirst = this.aiStatus.prefer_browser_stt && this.speechSupported;
-                if ((this.aiStatus.stt_local || this.aiStatus.stt_cloud) && window.MediaRecorder && !browserFirst) this.voiceMode = 'local';
+                // Only Chrome and Edge themselves: other Android browsers (Vivo, Samsung Internet, Mi, in-app
+                // browsers of WhatsApp or Instagram) offer the API but never return any text.
+                const browserFirst = this.aiStatus.prefer_browser_stt && this.speechSupported && trustedBrowserStt();
+                if (this.serverSttAvailable() && !browserFirst) this.voiceMode = 'local';
             } catch (e) { /* badges stay hidden */ }
         },
 
@@ -335,10 +386,46 @@ export default function examRoom(config) {
             this.startVoiceAnalyser();
             this.loadBackchannels();
             if (this.voiceMode !== 'typing') await this.ensureMic();
-            if (this.isCoach) this.startCoachTimer();
+            // It is a video call: the camera comes on by itself (after the microphone, so phones ask one at a
+            // time) and the face is read on this device. Not awaited, so the greeting is not held up.
+            this.startCamera(true);
+            if (this.isCoach) {
+                this.pickUp();
+                this.startCoachTimer();
+            }
             const opening = this.state.examiner_message;
+            const sentences = opening?.sentences?.length && openingVoice
+                ? opening.sentences.map((text, i) => ({ text, audio: openingVoice[i] }))
+                : [{ text: opening?.text || '', audio_url: opening?.audio_url || null }];
             // Cut off (mic held): pressMic already handed the turn over.
-            if (await this.playSentences([{ text: opening?.text || '', audio_url: opening?.audio_url || null }])) this.afterExaminerTurn();
+            if (await this.playSentences(sentences)) this.afterExaminerTurn();
+        },
+
+        // The call clock starts now, not when the session was made (time spent on the waiting screen is the
+        // visitor's own). The server answers with the full call length; offline, the room keeps its count.
+        async pickUp() {
+            if (!this.config.pickupUrl) return;
+            try {
+                const response = await fetch(this.config.pickupUrl, {
+                    method: 'POST',
+                    headers: { Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
+                });
+                const data = response.ok ? await response.json() : null;
+                if (typeof data?.remaining_seconds === 'number') this.coachRemaining = data.remaining_seconds;
+            } catch (e) { /* keep counting from the page's own value */ }
+        },
+
+        // Voice the greeting's sentences before the candidate presses start, so the call opens at once.
+        prefetchOpening() {
+            const sentences = this.state?.examiner_message?.sentences;
+            if (!sentences?.length || !this.config.openingUrl) return;
+            const fetchOne = (i) => fetch(this.config.openingUrl.replace(/\/0$/, `/${i}`), { headers: { Accept: 'application/json' } })
+                .then((r) => (r.ok ? r.json() : null))
+                .then((data) => data?.audio_url || null)
+                .catch(() => null); // no voice: the browser reads the sentence
+            // All at once: the online voice takes 1-5 s per sentence, so one after the other left gaps
+            // between the greeting's sentences (they are still played in order).
+            openingVoice = sentences.map((_, i) => fetchOne(i));
         },
 
         // ----- Examiner voice: a queue of sentences -----------------------
@@ -358,30 +445,35 @@ export default function examRoom(config) {
         async playOne(sentence) {
             if (!sentence.text) return;
             try {
-                if (sentence.audio_url) {
-                    await this.playAudio(sentence.audio_url);
+                const url = sentence.audio_url || (sentence.audio ? await sentence.audio : null);
+                if (url) {
+                    await this.playAudio(url, sentence.text);
                     return;
                 }
             } catch (e) { /* fall back to the browser voice */ }
             await this.speakBrowser(sentence.text);
         },
 
-        playAudio(url) {
+        playAudio(url, text = '') {
             return new Promise((resolve, reject) => {
                 const audio = new Audio(url);
                 this.currentAudio = audio;
                 this.connectVoice(audio, url);
-                audio.onended = () => resolve();
-                audio.onpause = () => resolve();
-                audio.onerror = () => reject(new Error('audio failed'));
-                audio.play().catch(reject);
+                const personaRate = { dosen_penguji: 0.92, hrd: 1.04, investor: 1.15 }[this.config.roleType] || 1.0;
+                if (text) avatar?.setUtterance(text, personaRate, audio);
+                const ended = () => avatar?.voiceEnded();
+                audio.onended = () => { ended(); resolve(); };
+                audio.onpause = () => { ended(); resolve(); };
+                audio.onerror = () => { ended(); reject(new Error('audio failed')); };
+                audio.play().catch((e) => { ended(); reject(e); });
             });
         },
 
         speakBrowser(text) {
             return new Promise((resolve) => {
                 if (!window.speechSynthesis) return resolve();
-                const utterance = new SpeechSynthesisUtterance(speechText(text, this.isEn ? 'en' : 'id'));
+                const spoken = speechText(text, this.isEn ? 'en' : 'id');
+                const utterance = new SpeechSynthesisUtterance(spoken);
                 const lang = this.isEn ? 'en-US' : 'id-ID';
                 utterance.lang = lang;
                 // Same character as the server voices: the thesis examiner slow and low, the interviewer
@@ -389,13 +481,22 @@ export default function examRoom(config) {
                 const persona = { dosen_penguji: [0.92, 0.85], hrd: [1.04, 1.15], investor: [1.15, 1.0] }[this.config.roleType] || [1.0, 1.0];
                 utterance.rate = persona[0] * (this.isEn ? 1.0 : 1.04);
                 utterance.pitch = persona[1];
-                const voices = window.speechSynthesis.getVoices();
-                const voice = voices.find((v) => v.lang === lang && /natural|google|online/i.test(v.name)) || voices.find((v) => v.lang.startsWith(lang.slice(0, 2)));
+                const voice = pickBrowserVoice(window.speechSynthesis.getVoices(), lang, this.config.roleType);
                 if (voice) utterance.voice = voice;
                 // Chrome sometimes never fires onend; guard with a length-based timeout.
-                // The browser voice exposes no audio signal: move the lips on a speech-like rhythm.
-                avatar?.simulate(true);
-                const done = () => { clearTimeout(guard); avatar?.simulate(false); resolve(); };
+                // Sync text visemes to actual browser speech boundaries when available.
+                avatar?.setUtterance(spoken, utterance.rate, null);
+                avatar?.simulate(false);
+                utterance.onstart = () => {
+                    avatar?.setUtterance(spoken, utterance.rate, null);
+                    avatar?.simulate(true);
+                };
+                utterance.onboundary = (ev) => {
+                    if (typeof ev?.charIndex === 'number') {
+                        avatar?.setBoundaryChar(ev.charIndex);
+                    }
+                };
+                const done = () => { clearTimeout(guard); avatar?.voiceEnded(); resolve(); };
                 const guard = setTimeout(done, Math.max(3000, text.length * 85));
                 utterance.onend = done;
                 utterance.onerror = done;
@@ -537,12 +638,24 @@ export default function examRoom(config) {
             }, 1000);
         },
 
-        onCoachTimeUp() {
+        // The call is capped (config exam.coach_minutes, 10 minutes): at zero it closes on its own.
+        async onCoachTimeUp() {
             if (this.state.completed) return;
-            const silent = this.status === 'listening' && !this.holding && !this.liveAnswer.trim() && !this.typed.trim() && !(this.voiceMode === 'local' && this.vad.speaking);
-            // Mid-answer: let them finish; the server closes on that turn. Otherwise close now.
-            if (silent) return this.sendTimeUp();
             this.timeUpPending = true;
+            this.hint = this.t('Waktu panggilan habis, panggilan ditutup.', 'Time is up, the call is ending.');
+            // The goodbye is spoken first; if it never arrives (network), hang up anyway.
+            setTimeout(() => { if (!this.state.completed && this.status !== 'finishing') this.finish(); }, 30000);
+            // The examiner is talking or thinking: afterExaminerTurn closes once that turn is over.
+            if (!this.isListening) return;
+            // Mid-answer: send what they said so far right away (the server closes on that turn).
+            const talking = this.holding || this.liveAnswer.trim() || this.typed.trim() || (this.voiceMode === 'local' && this.vad.speaking);
+            if (talking) await this.submitAnswer();
+            if (this.isListening && !this.state.completed) this.sendTimeUp();
+        },
+
+        get coachRemainingLabel() {
+            const left = Math.max(0, this.coachRemaining ?? 0);
+            return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
         },
 
         async sendTimeUp() {
@@ -617,6 +730,11 @@ export default function examRoom(config) {
                 this.armSilenceTimer();
             };
             recognition.onerror = (event) => {
+                if (['service-not-allowed', 'network', 'language-not-supported', 'audio-capture'].includes(event.error) && this.serverSttAvailable()) {
+                    if (this.recognition === recognition) this.recognition = null;
+                    this.switchToServerStt();
+                    return;
+                }
                 if (event.error === 'not-allowed' || event.error === 'service-not-allowed' || event.error === 'network') {
                     this.voiceMode = 'typing';
                     this.errorMessage = event.error === 'network'
@@ -685,10 +803,12 @@ export default function examRoom(config) {
             this.clearCountdown();
             const durationSeconds = Math.min(900, Math.round((Date.now() - (this.answerStartedAt || Date.now())) / 1000));
             const form = new FormData();
-            form.append('duration_seconds', durationSeconds);
+            // A typed answer has no speaking time: the talking pace in the notes counts spoken words only.
+            form.append('duration_seconds', this.typingMode ? 0 : durationSeconds);
             form.append('timestamp_seconds', Math.round((Date.now() - this.sessionStartedAt) / 1000));
             const facial = this.facialSummary();
             if (facial) Object.entries(facial).forEach(([key, value]) => form.append(`facial[${key}]`, value));
+            if (this.isCoach && this.timeUpPending) form.append('time_up', '1');
 
             let pendingText = '';
             const wasLongTurn = this.status === 'long_turn';
@@ -705,9 +825,16 @@ export default function examRoom(config) {
                 pendingText = (this.typingMode ? this.typed : this.liveAnswer).trim();
                 this.stopListening();
                 if (!pendingText) {
-                    if (!this.typingMode) this.hint = this.noVoiceHint();
+                    if (this.typingMode) return;
+                    // They held the mic and talked, yet the recogniser gave no text (twice, or while the mic
+                    // level showed speech): it does not work in this browser.
+                    this.emptyBrowserTurns = (this.emptyBrowserTurns || 0) + 1;
+                    const talked = this.vad.speechMs > 600 || durationSeconds >= 2;
+                    if (talked && (this.vad.speechMs > 600 || this.emptyBrowserTurns >= 2) && this.serverSttAvailable()) return this.switchToServerStt();
+                    this.hint = this.noVoiceHint();
                     return;
                 }
+                this.emptyBrowserTurns = 0;
                 form.append('answer', pendingText);
                 this.status = 'thinking';
                 this.pushUser(pendingText);
@@ -758,13 +885,14 @@ export default function examRoom(config) {
                 return token === this.playToken;
             })();
 
+            let sawRetry = false;
             try {
                 const response = await fetch(this.config.streamUrl, {
                     method: 'POST',
                     headers: { Accept: 'application/x-ndjson', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
                     body: form,
                 });
-                if (!response.ok || !response.body) throw new Error('HTTP ' + response.status);
+                if (!response.ok || !response.body) throw Object.assign(new Error('HTTP ' + response.status), { httpStatus: response.status });
 
                 const reader = response.body.getReader();
                 const decoder = new TextDecoder();
@@ -794,6 +922,7 @@ export default function examRoom(config) {
                         } else if (event.type === 'done') {
                             done = event.state;
                         } else if (event.type === 'retry') {
+                            sawRetry = true;
                             this.hint = event.message;
                         } else if (event.type === 'error') {
                             throw new Error(event.code || event.message);
@@ -810,10 +939,7 @@ export default function examRoom(config) {
                     this.status = 'listening';
                     return this.startListening();
                 }
-                this.errorMessage = this.t('Koneksi terputus. Coba kirim ulang jawabanmu.', 'Connection lost. Please try sending again.');
-                this.typed = typedText;
-                this.voiceMode = 'typing';
-                return;
+                return this.recover(form, typedText, e.httpStatus);
             }
 
             finished = true;
@@ -821,7 +947,9 @@ export default function examRoom(config) {
 
             if (!done) {
                 // "retry": nothing usable was heard; listen again without changing the exam.
-                return this.startListening(this.state.phase === 'cue_card');
+                if (sawRetry) return this.startListening(this.state.phase === 'cue_card');
+                // The stream ended without its last event (server or connection died half-way).
+                return this.recover(form, typedText, null);
             }
 
             this.state = done;
@@ -831,11 +959,67 @@ export default function examRoom(config) {
             if (completedNaturally) this.afterExaminerTurn();
         },
 
-        retry() {
+        /**
+         * A turn failed half-way. Ask the server where the exam stands before doing anything: if the
+         * examiner already moved on, the answer arrived and is never sent twice; otherwise the same answer
+         * (the recording too) is kept for "Send again", and the candidate keeps answering by voice.
+         */
+        async recover(form, typedText, httpStatus) {
+            this.stopVoice();
+            this.status = 'error';
+            if (httpStatus === 409) return this.finish(); // the exam had already ended: go to the report
+            if (httpStatus === 419) {
+                this.failedForm = null;
+                this.errorMessage = this.t('Halaman ini terlalu lama terbuka. Muat ulang halaman untuk melanjutkan.', 'This page has been open too long. Reload it to continue.');
+                return;
+            }
+            if (await this.adoptServerTurn()) return;
+
+            this.failedForm = form;
+            this.typed = typedText;
+            this.errorMessage = this.t('Koneksi terputus. Jawabanmu masih tersimpan, ketuk "Kirim ulang".', 'Connection lost. Your answer is kept, tap "Send again".');
+        },
+
+        /**
+         * True (and the room carries on with the examiner's new turn) when the server already answered.
+         */
+        async adoptServerTurn() {
+            let fresh = null;
+            try {
+                const response = await fetch(this.config.stateUrl, { headers: { Accept: 'application/json' } });
+                if (response.ok) fresh = await response.json();
+            } catch (e) { /* still offline */ }
+
+            const message = fresh?.examiner_message;
+            if (!message || message.id === this.state?.examiner_message?.id) return false;
+
+            this.failedForm = null;
             this.errorMessage = '';
-            this.status = 'listening';
-            this.answerStartedAt = Date.now();
-            this.submitAnswer();
+            this.state = fresh;
+            if (typeof fresh.remaining_seconds === 'number') this.coachRemaining = fresh.remaining_seconds;
+            const last = this.transcript[this.transcript.length - 1];
+            if (last && last.sender === 'ai' && String(last.id).startsWith('a')) last.message = message.text;
+            else this.transcript.push({ id: message.id, sender: 'ai', message: message.text, exam_part: fresh.part });
+            if (await this.playSentences([{ text: message.text, audio_url: message.audio_url }])) this.afterExaminerTurn();
+
+            return true;
+        },
+
+        async retry() {
+            this.errorMessage = '';
+            const form = this.failedForm;
+            if (!form) {
+                this.status = 'listening';
+                this.answerStartedAt = Date.now();
+                return this.submitAnswer();
+            }
+
+            this.status = 'thinking';
+            if (await this.adoptServerTurn()) return;
+            this.failedForm = null;
+            // Typed answers can be corrected before sending again.
+            if (this.typingMode && this.typed.trim()) form.set('answer', this.typed.trim());
+            await this.streamTurn(form, form.get('answer') || '');
         },
 
         async finish() {
@@ -864,125 +1048,9 @@ export default function examRoom(config) {
             }
         },
 
-        // ----- Optional camera: eye contact (runs on this device) ---------
+        // ----- Optional camera: see exam-room/camera.js -------------------
 
-        async toggleCamera() {
-            if (this.cameraOn) return this.stopCamera();
-            try {
-                this.cameraStream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' } });
-                this.cameraOn = true;
-                await this.$nextTick();
-                this.$refs.video.srcObject = this.cameraStream;
-                await this.$refs.video.play();
-                this.loadFaceModel();
-            } catch (e) {
-                this.cameraOn = false;
-                this.errorMessage = this.t('Kamera tidak bisa diakses.', 'Camera unavailable.');
-            }
-        },
-
-        stopCamera() {
-            clearInterval(this.faceLoop);
-            this.cameraStream?.getTracks().forEach((track) => track.stop());
-            this.cameraStream = null;
-            this.cameraOn = false;
-            this.expression = null;
-        },
-
-        async mediapipeBase() {
-            // Prefer the copy downloaded by setup_models.py so the booth works offline.
-            try {
-                const probe = await fetch(`${LOCAL_MEDIAPIPE}/vision_bundle.mjs`, { method: 'HEAD' });
-                if (probe.ok) return { base: LOCAL_MEDIAPIPE, model: `${LOCAL_MEDIAPIPE}/face_landmarker.task` };
-            } catch (e) { /* use the CDN */ }
-            return {
-                base: `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}`,
-                model: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
-            };
-        },
-
-        async loadFaceModel() {
-            if (this.faceLandmarker) return this.startFaceLoop();
-            try {
-                const { base, model } = await this.mediapipeBase();
-                const vision = await import(/* @vite-ignore */ `${base}/vision_bundle.mjs`);
-                const fileset = await vision.FilesetResolver.forVisionTasks(`${base}/wasm`);
-                this.faceLandmarker = await vision.FaceLandmarker.createFromOptions(fileset, {
-                    baseOptions: { modelAssetPath: model, delegate: 'GPU' },
-                    runningMode: 'VIDEO',
-                    numFaces: 1,
-                    outputFacialTransformationMatrixes: true,
-                    outputFaceBlendshapes: true,
-                });
-                this.startFaceLoop();
-            } catch (e) {
-                console.warn('Face model unavailable', e);
-            }
-        },
-
-        startFaceLoop() {
-            clearInterval(this.faceLoop);
-            this.faceLoop = setInterval(() => {
-                const video = this.$refs.video;
-                if (!this.faceLandmarker || !video || video.readyState < 2) return;
-                if (!this.isListening) return;
-                const result = this.faceLandmarker.detectForVideo(video, performance.now());
-                this.faceSamples.total += 1;
-                const matrix = result.facialTransformationMatrixes?.[0]?.data;
-                if (!matrix) {
-                    this.expression = 'away';
-                    return;
-                }
-                this.faceSamples.visible += 1;
-                // Column-major 4x4: derive yaw and pitch of the head in degrees.
-                const yaw = Math.atan2(-matrix[2], Math.hypot(matrix[0], matrix[1])) * (180 / Math.PI);
-                const pitch = Math.atan2(matrix[6], matrix[10]) * (180 / Math.PI);
-                const looking = Math.abs(yaw) < 16 && Math.abs(pitch) < 16;
-                if (looking) this.faceSamples.looking += 1;
-
-                const mood = this.readExpression(result.faceBlendshapes?.[0]?.categories);
-                if (mood === 'smiling') this.faceSamples.smiling += 1;
-                if (mood === 'tense') this.faceSamples.tense += 1;
-                this.expression = looking ? mood : 'away';
-            }, 350);
-        },
-
-        /**
-         * Rough expression from MediaPipe blendshapes (0..1 each): a smile, or tension from
-         * lowered brows, pressed lips and a worried inner brow. A heuristic, not an emotion test.
-         */
-        readExpression(categories) {
-            if (!categories?.length) return 'relaxed';
-            const score = Object.fromEntries(categories.map((item) => [item.categoryName, item.score]));
-            const pair = (name) => ((score[`${name}Left`] ?? 0) + (score[`${name}Right`] ?? 0)) / 2;
-            const smile = pair('mouthSmile');
-            const tension = 0.45 * pair('browDown') + 0.35 * pair('mouthPress') + 0.2 * (score.browInnerUp ?? 0);
-            if (smile > 0.4) return 'smiling';
-            if (tension > 0.3) return 'tense';
-            return 'relaxed';
-        },
-
-        expressionLabel() {
-            return {
-                relaxed: this.t('Tenang', 'Relaxed'),
-                smiling: this.t('Tersenyum', 'Smiling'),
-                tense: this.t('Terlihat tegang', 'Looks tense'),
-                away: this.t('Tidak menatap kamera', 'Not facing the camera'),
-            }[this.expression] ?? '';
-        },
-
-        facialSummary() {
-            const { total, visible, looking, smiling, tense } = this.faceSamples;
-            if (!this.cameraOn || total < 3) return null;
-            const share = (count) => (visible > 0 ? Math.round((count / visible) * 100) : 0);
-            return {
-                eye_contact: Math.round((looking / total) * 100),
-                face_visible: Math.round((visible / total) * 100),
-                smile: share(smiling),
-                tension: share(tense),
-                samples: total,
-            };
-        },
+        ...cameraMethods,
 
         // ----- Misc ---------------------------------------------------------
 

@@ -25,12 +25,12 @@ class InteractivePracticeSessionTest extends TestCase
 
         $this->actingAs($user)->get(route('exam.index'))
             ->assertOk()
-            ->assertSee('VOIC-SIDANG')
-            ->assertSee('VOIC-INTERVIEW')
-            ->assertSee('VOIC-BISNIS')
-            ->assertSee('Interview dengan HRD')
-            ->assertSee('Sidang dengan Dosen Penguji')
-            ->assertSee('Pitching Bisnis dengan Investor');
+            ->assertSee('Dosen Penguji')
+            ->assertSee('HR Recruiter')
+            ->assertSee('Investor')
+            ->assertSee('Ngobrol dengan HR')
+            ->assertSee('Ngobrol dengan Dosen Penguji')
+            ->assertSee('Ngobrol dengan Investor');
     }
 
     /**
@@ -68,7 +68,7 @@ class InteractivePracticeSessionTest extends TestCase
         $response = $this->actingAs($user)->get(route('practice.show', $session));
 
         $response->assertOk();
-        $response->assertSee('VOIC-Investor');
+        $response->assertSee('Investor');
         $response->assertSee('Pitching persuasif dan berbobot.');
         $response->assertSee('Model bisnis kami adalah B2B SaaS');
         $response->assertSee('Bagaimana proyeksi churn rate');
@@ -154,7 +154,7 @@ class InteractivePracticeSessionTest extends TestCase
         $response->assertSee('Sertifikat Hasil Evaluasi AI Multimodal');
         $response->assertSee('Kredensial Sah');
         $response->assertSee('Peserta Unggulan');
-        $response->assertSee('VOIC-Dosen Penguji');
+        $response->assertSee('Dosen Penguji');
         $response->assertSee('VOIC-CERT-');
     }
 

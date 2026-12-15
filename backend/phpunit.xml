@@ -18,6 +18,9 @@
         </include>
     </source>
     <php>
+        <!-- Never read the app's cached config (php artisan config:cache, needed under Apache): it points at the real
+             MySQL database and RefreshDatabase would wipe it. This file is never written, so tests always use the values below. -->
+        <env name="APP_CONFIG_CACHE" value="bootstrap/cache/config.testing-never-cached.php" force="true"/>
         <env name="APP_ENV" value="testing"/>
         <env name="APP_LOCALE" value="id"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
@@ -35,6 +38,8 @@
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <!-- Tests must not use the real cloud keys or speed mode from .env; tests that need them set them. -->
         <env name="VOIC_SPEED_MODE" value="offline" force="true"/>
+        <!-- A tunnel jalankan_voic.bat runs on this laptop must not change the QR codes the tests expect. -->
+        <env name="VOIC_TUNNEL_LOG" value="" force="true"/>
         <env name="VOIC_AI_MODEL" value="" force="true"/>
         <env name="GROQ_API_KEY" value="" force="true"/>
         <env name="OPENAI_API_KEY" value="" force="true"/>
