@@ -150,7 +150,11 @@ export default function EvaluationReportScreen({ report, role, modeKey, onBackTo
 
             <View style={styles.chipsGrid}>
               <View style={styles.chipBox}>
+<<<<<<< HEAD
                 <Text style={styles.chipLabel}>Giliran ngobrol</Text>
+=======
+                <Text style={styles.chipLabel}>Giliran ngomong</Text>
+>>>>>>> 0e99bb21fbb667498fdbd1634426d08161fec37e
                 <Text style={[styles.chipValue, { color: heroColors.accentCyan }]}>
                   {`${stats?.turns ?? 0}x`}
                 </Text>

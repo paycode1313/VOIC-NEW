@@ -289,7 +289,10 @@ export default class TalkingAvatar {
     voiceEnded() {
         this.simulated = false;
         this.routedAt = null;
+<<<<<<< HEAD
         this.boundaryOffsetMs = null;
+=======
+>>>>>>> 0e99bb21fbb667498fdbd1634426d08161fec37e
     }
 
     setMood(mood) {
@@ -352,11 +355,15 @@ export default class TalkingAvatar {
                 sum += v * v;
             }
             const rms = Math.sqrt(sum / this.levels.length);
+<<<<<<< HEAD
             const rmsTarget = Math.min(1, Math.max(0, (rms - 0.015) * 5.5));
             if (rms > 0.01) this.heard = true;
             // The clip plays but the analyser hears nothing (the audio context was suspended, as on many
             // phones, or the sound went another way): move the lips on a speech rhythm instead of freezing.
             if (!this.heard && this.routedAt !== null && now - this.routedAt > 800) this.simulated = true;
+=======
+            const rmsTarget = Math.min(1, Math.max(0, (rms - 0.015) * 5.2));
+>>>>>>> 0e99bb21fbb667498fdbd1634426d08161fec37e
 
             // Hybrid RMS + text viseme: closes on bilabials (m/b/p) and pauses even when voiced.
             if (viseme) {
@@ -366,6 +373,13 @@ export default class TalkingAvatar {
             } else {
                 target = rmsTarget;
             }
+<<<<<<< HEAD
+=======
+            if (rms > 0.01) this.heard = true;
+            // The clip plays but the analyser hears nothing (the audio context was suspended, as on many
+            // phones, or the sound went another way): move the lips on a speech rhythm instead of freezing.
+            if (!this.heard && this.routedAt !== null && now - this.routedAt > 800) this.simulated = true;
+>>>>>>> 0e99bb21fbb667498fdbd1634426d08161fec37e
 
             // Spectral centroid: bright vowels (i, e) spread the lips, dark ones (o, u) round them.
             this.analyser.getByteFrequencyData(this.spectrum);

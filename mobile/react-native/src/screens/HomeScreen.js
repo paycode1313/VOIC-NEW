@@ -217,7 +217,7 @@ export default function HomeScreen({ user, onStartPractice }) {
           <View style={styles.errorIcon}>
             <Feather name="wifi-off" size={26} color={colors.warning} />
           </View>
-          <Text style={styles.errorTitle}>Daftar penguji belum bisa dimuat</Text>
+          <Text style={styles.errorTitle}>Daftar teman ngobrol belum bisa dimuat</Text>
           <Text style={styles.errorCopy}>
             Pastikan server Laravel aktif dan HP berada di Wi-Fi yang sama dengan laptop, lalu coba lagi.
           </Text>
@@ -248,9 +248,15 @@ export default function HomeScreen({ user, onStartPractice }) {
         <View style={[styles.stepDot, step === 2 && styles.stepDotActive]} />
       </View>
       <Text style={styles.stepIndicatorText}>
+<<<<<<< HEAD
         {step === 1
           ? (isEn ? 'STEP 1 OF 2 · WHO TO CALL' : 'LANGKAH 1 DARI 2 · PILIH TEMAN NGOBROL')
           : (isEn ? 'STEP 2 OF 2 · CALL SETUP' : 'LANGKAH 2 DARI 2 · ATUR TELEPON')}
+=======
+        {isEn
+          ? (step === 1 ? 'STEP 1 OF 2 · WHO TO CALL' : 'STEP 2 OF 2 · BEFORE THE CALL')
+          : (step === 1 ? 'LANGKAH 1 DARI 2 · MAU NELPON SIAPA' : 'LANGKAH 2 DARI 2 · SEBELUM NELPON')}
+>>>>>>> 0e99bb21fbb667498fdbd1634426d08161fec37e
       </Text>
     </View>
   );
@@ -283,7 +289,11 @@ export default function HomeScreen({ user, onStartPractice }) {
           </View>
           <View style={styles.heroFact}>
             <Feather name="file-text" size={12} color={heroColors.warningText} />
+<<<<<<< HEAD
             <Text style={styles.heroFactText}>{isEn ? 'Notes after call' : 'Catatan obrolan'}</Text>
+=======
+            <Text style={styles.heroFactText}>{isEn ? 'Notes, no score' : 'Catatan, tanpa nilai'}</Text>
+>>>>>>> 0e99bb21fbb667498fdbd1634426d08161fec37e
           </View>
         </View>
       </LinearGradient>
@@ -317,7 +327,7 @@ export default function HomeScreen({ user, onStartPractice }) {
             style={styles.modeCard}
             activeOpacity={0.85}
             accessibilityRole="button"
-            accessibilityLabel={`${localizedTitle} bersama ${mode.examiner?.name || 'penguji AI'}`}
+            accessibilityLabel={`${localizedTitle} bersama ${mode.examiner?.name || 'teman ngobrol'}`}
           >
             <View style={styles.modeCardTop}>
               <View style={styles.modeAvatarWrap}>
@@ -375,13 +385,13 @@ export default function HomeScreen({ user, onStartPractice }) {
         onPress={() => setStep(1)}
         activeOpacity={0.8}
         accessibilityRole="button"
-        accessibilityLabel={isEn ? 'Change examiner' : 'Ganti penguji'}
+        accessibilityLabel={isEn ? 'Call someone else' : 'Ganti teman ngobrol'}
       >
         <Feather name="chevron-left" size={18} color={colors.textSecondary} />
-        <Text style={styles.backText}>{isEn ? 'Change examiner' : 'Ganti penguji'}</Text>
+        <Text style={styles.backText}>{isEn ? 'Call someone else' : 'Ganti teman ngobrol'}</Text>
       </TouchableOpacity>
 
-      {/* Penguji terpilih */}
+      {/* Who is being called */}
       <View style={[styles.examinerCard, { borderColor: withAlpha(accent.rgb, 0.4) }]}>
         <View style={[styles.examinerGlow, { backgroundColor: withAlpha(accent.rgb, colors.mode === 'light' ? 0.1 : 0.16) }]} />
         <Image source={visual.avatar} style={[styles.examinerAvatar, { borderColor: accent.main }]} />
@@ -400,7 +410,11 @@ export default function HomeScreen({ user, onStartPractice }) {
 
       {renderStepIndicator()}
 
+<<<<<<< HEAD
       {/* Bahasa */}
+=======
+      {/* Bahasa (always a call, as on the web) */}
+>>>>>>> 0e99bb21fbb667498fdbd1634426d08161fec37e
       <View style={styles.sectionCard}>
         <Text style={styles.cardTitle}>
           {isEn ? 'Which language do you want to talk in?' : 'Mau ngobrol pakai bahasa apa?'}
@@ -409,7 +423,12 @@ export default function HomeScreen({ user, onStartPractice }) {
           {isEn ? 'Mixing in a few Indonesian words is fine.' : 'Boleh campur Indonesia-Inggris, kayak ngobrol biasa.'}
         </Text>
 
+<<<<<<< HEAD
         <View style={[styles.segmentedRow, { marginTop: 12 }]}>
+=======
+        <Text style={[styles.inputLabel, { marginTop: 16 }]}>{isEn ? 'LANGUAGE' : 'BAHASA'}</Text>
+        <View style={styles.segmentedRow}>
+>>>>>>> 0e99bb21fbb667498fdbd1634426d08161fec37e
           {[
             { key: 'id', code: 'ID', label: 'Bahasa Indonesia' },
             { key: 'en', code: 'EN', label: 'English' },
@@ -439,8 +458,8 @@ export default function HomeScreen({ user, onStartPractice }) {
         <Text style={styles.cardTitle}>{modeTopicLabel}</Text>
         <Text style={styles.cardSub}>
           {isEn
-            ? 'Pick a preset below or type your own so examiner questions stay relevant.'
-            : 'Pilih salah satu di bawah atau tulis sendiri agar pertanyaan penguji langsung nyambung.'}
+            ? 'Pick one below or type your own, so the conversation fits what you are preparing for.'
+            : 'Pilih salah satu di bawah atau tulis sendiri, biar obrolannya langsung nyambung.'}
         </Text>
 
         <View style={[styles.topicChipWrap, { marginTop: 12 }]}>
@@ -514,7 +533,7 @@ export default function HomeScreen({ user, onStartPractice }) {
           placeholder={
             isEn
               ? 'Optional: key points, abstract, or background to guide follow-up questions...'
-              : 'Opsional: ringkasan singkat agar penguji bisa bertanya lebih tajam...'
+              : 'Opsional: ringkasan singkat, biar lawan bicaramu bisa nanya lebih nyambung...'
           }
           placeholderTextColor={colors.textMuted}
           value={contextMaterial}

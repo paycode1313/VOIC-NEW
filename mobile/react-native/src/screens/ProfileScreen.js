@@ -209,7 +209,7 @@ export default function ProfileScreen({ user, onLogout }) {
         icon="log-out"
         tone="danger"
         title="Keluar dari VOIC?"
-        message="Anda perlu masuk kembali untuk melanjutkan latihan."
+        message="Kamu perlu masuk lagi buat lanjut latihan."
         cancelLabel="Batal"
         confirmLabel="Keluar"
         isLoading={isLoggingOut}

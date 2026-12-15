@@ -965,28 +965,20 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
         </View>
       </Modal>
 
-      {/* 7. Cross-Platform Confirmation Modal (Akhiri Sesi / Keluar Ruang) */}
+      {/* 7. Cross-Platform Confirmation Modal (tutup telepon / keluar) */}
       <ConfirmModal
         visible={confirmAction !== null}
         forceDark
         icon={confirmAction === 'exit' ? 'log-out' : 'phone-off'}
         tone={confirmAction === 'exit' ? 'danger' : 'primary'}
-        title={
-          confirmAction === 'exit'
-            ? 'Keluar dari Ruang Video Call?'
-            : isCoach
-              ? 'Akhiri Sesi Coaching?'
-              : 'Akhiri Sesi & Lihat Rapor?'
-        }
+        title={confirmAction === 'exit' ? 'Keluar dari telepon?' : 'Tutup telepon?'}
         message={
           confirmAction === 'exit'
-            ? 'Sesi yang sedang berjalan akan dijeda jika Anda kembali ke halaman utama.'
-            : isCoach
-              ? 'Catatan ringkasan coaching akan dibuat dari obrolan sejauh ini.'
-              : 'Rapor dan Band Score akan dihitung dari seluruh jawaban yang sudah kamu berikan.'
+            ? 'Teleponnya dijeda kalau kamu balik ke halaman utama.'
+            : 'Catatan dari obrolan tadi dibuat setelah kamu menutup telepon.'
         }
-        cancelLabel={confirmAction === 'exit' ? 'Batal' : 'Lanjut Bicara'}
-        confirmLabel={confirmAction === 'exit' ? 'Keluar' : 'Akhiri & Nilai'}
+        cancelLabel={confirmAction === 'exit' ? 'Batal' : 'Lanjut ngobrol'}
+        confirmLabel={confirmAction === 'exit' ? 'Keluar' : 'Tutup telepon'}
         isLoading={isFinishing}
         onCancel={() => setConfirmAction(null)}
         onConfirm={() => {
