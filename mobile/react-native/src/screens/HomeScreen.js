@@ -1,43 +1,49 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
+  AccessibilityInfo,
+  Animated,
   View,
   Text,
   Image,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  TextInput,
-  ActivityIndicator,
+  Pressable,
+  KeyboardAvoidingView,
   BackHandler,
   Platform,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Feather } from '@expo/vector-icons';
+import * as Speech from 'expo-speech';
+import { Asset } from 'expo-asset';
+import {
+  createAudioPlayer,
+  getRecordingPermissionsAsync,
+  requestRecordingPermissionsAsync,
+  setAudioModeAsync,
+} from 'expo-audio';
+import { useCameraPermissions } from 'expo-camera';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { getModeAccent, heroColors, withAlpha } from '../constants/theme';
 import { useTheme } from '../constants/ThemeContext';
 import { apiService } from '../services/apiService';
 import VoicLogo from '../components/VoicLogo';
+import HeroCard from '../components/HeroCard';
+import StepIndicator from '../components/StepIndicator';
+import ScenarioCard, { ScenarioCardSkeleton } from '../components/ScenarioCard';
+import PersonaSummaryBar from '../components/PersonaSummaryBar';
+import LanguageSwitcher from '../components/LanguageSwitcher';
+import PositionPicker from '../components/PositionPicker';
+import ContextForm from '../components/ContextForm';
+import DeviceReadinessCheck from '../components/DeviceReadinessCheck';
+import StickyActionBar from '../components/StickyActionBar';
+import {
+  SCENARIO_METADATA,
+  enrichScenarios,
+  formatContextMaterial,
+  getScenarioStepTwoConfig,
+} from '../data/scenarios';
 import { showAlert } from '../utils/dialog';
-
-// Warna tiap penguji (amber / indigo / violet) berasal dari getModeAccent, sama dengan web.
-const MODE_VISUALS = {
-  wawancara: {
-    icon: 'briefcase',
-    avatar: require('../../assets/avatars/hrd.jpg'),
-    badge: 'KARIR · HRD RECRUITER',
-  },
-  sidang: {
-    icon: 'book-open',
-    avatar: require('../../assets/avatars/dosen.jpg'),
-    badge: 'AKADEMIK · DOSEN PENGUJI',
-  },
-  pitching: {
-    icon: 'trending-up',
-    avatar: require('../../assets/avatars/investor.jpg'),
-    badge: 'VENTURE · INVESTOR VC',
-  },
-};
+import { getPersonaSpeechOptions } from '../utils/personaVoice';
 
 function getUserInitials(name) {
   if (!name) return 'V';
@@ -48,29 +54,107 @@ function getUserInitials(name) {
     .join('');
 }
 
-export default function HomeScreen({ user, onStartPractice }) {
+export default function HomeScreen({ user, onStartPractice, onStepChange }) {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const scrollRef = useRef(null);
+  const stepAnim = useRef(new Animated.Value(1)).current;
 
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [modes, setModes] = useState([]);
-  const [step, setStep] = useState(1); // 1 = pilih penguji, 2 = atur sesi
+  const [historySessions, setHistorySessions] = useState([]);
+  const [playingVoiceKey, setPlayingVoiceKey] = useState(null);
+  const previewPlayerRef = useRef(null);
+  const [micReady, setMicReady] = useState(true);
+  const [cameraPermission, requestCameraPermission] = useCameraPermissions();
+  const [permissionError, setPermissionError] = useState('');
+  const [reduceMotion, setReduceMotion] = useState(false);
+
+  const [step, setStep] = useState(1); // 1 = pilih skenario, 2 = atur telepon
   const [selectedModeKey, setSelectedModeKey] = useState('wawancara');
   // Always a call, as on the web; the three-part exam remains only in the API.
   const sessionType = 'coach';
   const [language, setLanguage] = useState('id'); // 'id' | 'en'
   const [selectedTopic, setSelectedTopic] = useState('');
   const [customTopic, setCustomTopic] = useState('');
-  const [contextMaterial, setContextMaterial] = useState('');
-  const [topicFocused, setTopicFocused] = useState(false);
-  const [contextFocused, setContextFocused] = useState(false);
+  const [isCustomTopicMode, setIsCustomTopicMode] = useState(false);
+  const [topicValidationError, setTopicValidationError] = useState('');
+  const [contextValues, setContextValues] = useState({});
+  const [contextErrors, setContextErrors] = useState({});
+  const [attachedFile, setAttachedFile] = useState(null);
   const [isStarting, setIsStarting] = useState(false);
+  const [startError, setStartError] = useState('');
 
   useEffect(() => {
     loadModes();
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((enabled) => {
+        if (mounted) setReduceMotion(Boolean(enabled));
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    onStepChange?.(step);
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+
+    if (reduceMotion) {
+      stepAnim.setValue(1);
+      return;
+    }
+    stepAnim.setValue(0);
+    Animated.timing(stepAnim, {
+      toValue: 1,
+      duration: 220,
+      useNativeDriver: true,
+    }).start();
+  }, [step, reduceMotion, onStepChange, stepAnim]);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') {
+      return undefined;
+    }
+    let mounted = true;
+    getRecordingPermissionsAsync()
+      .then((res) => {
+        if (mounted && res && typeof res.granted === 'boolean') {
+          setMicReady(res.granted);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const stopVoicePreview = () => {
+    Speech.stop();
+    if (previewPlayerRef.current) {
+      try {
+        previewPlayerRef.current.pause();
+        previewPlayerRef.current.remove?.();
+        if ('currentTime' in previewPlayerRef.current) {
+          previewPlayerRef.current.currentTime = 0;
+        }
+      } catch (e) {}
+      previewPlayerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      stopVoicePreview();
+      onStepChange?.(1);
+    };
   }, []);
 
   // Tombol back Android: dari langkah 2 kembali ke langkah 1, bukan keluar aplikasi.
@@ -85,19 +169,23 @@ export default function HomeScreen({ user, onStartPractice }) {
     return () => subscription.remove();
   }, [step]);
 
-  useEffect(() => {
-    scrollRef.current?.scrollTo({ y: 0, animated: false });
-  }, [step]);
-
   const loadModes = async () => {
     setIsLoading(true);
     setLoadError(false);
     try {
-      const res = await apiService.getExamModes('id');
-      if (res.success && Array.isArray(res.modes) && res.modes.length > 0) {
-        setModes(res.modes);
-        setSelectedModeKey(res.modes[0].key);
-        const firstTopics = res.modes[0].topics_i18n?.id || res.modes[0].topics || [];
+      const [modesRes, historyRes] = await Promise.all([
+        apiService.getExamModes('id'),
+        apiService.getPracticeHistory().catch(() => null),
+      ]);
+
+      if (historyRes?.success && Array.isArray(historyRes?.sessions?.data)) {
+        setHistorySessions(historyRes.sessions.data);
+      }
+
+      if (modesRes.success && Array.isArray(modesRes.modes) && modesRes.modes.length > 0) {
+        setModes(modesRes.modes);
+        setSelectedModeKey(modesRes.modes[0].key);
+        const firstTopics = modesRes.modes[0].topics_i18n?.id || modesRes.modes[0].topics || [];
         if (firstTopics.length > 0) {
           setSelectedTopic(firstTopics[0]);
         }
@@ -115,38 +203,209 @@ export default function HomeScreen({ user, onStartPractice }) {
   const selectedMode = modes.find((m) => m.key === selectedModeKey) || modes[0] || null;
   const isEn = language === 'en';
 
-  const handleSelectMode = (mode) => {
+  const stepTwoConfig = useMemo(
+    () => getScenarioStepTwoConfig(selectedMode, language),
+    [selectedMode, language]
+  );
+  const topicConfig = stepTwoConfig.positionPicker;
+
+  const enrichedScenarios = useMemo(
+    () => enrichScenarios(modes, historySessions, language),
+    [modes, historySessions, language]
+  );
+
+  const handleSelectMode = (mode, preferredTopic = null) => {
+    stopVoicePreview();
+    setPlayingVoiceKey(null);
     setSelectedModeKey(mode.key);
-    const nextTopics = mode.topics_i18n?.[language] || mode.topics || [];
-    setSelectedTopic(nextTopics[0] || '');
-    setCustomTopic('');
+    setStartError('');
+    setTopicValidationError('');
+    setContextValues({});
+    setContextErrors({});
+    setAttachedFile(null);
+    const pickerConfig = getScenarioStepTwoConfig(mode, language).positionPicker;
+    if (preferredTopic && pickerConfig.chips.includes(preferredTopic)) {
+      setSelectedTopic(preferredTopic);
+      setCustomTopic('');
+      setIsCustomTopicMode(false);
+    } else if (preferredTopic) {
+      setSelectedTopic('');
+      setCustomTopic(preferredTopic);
+      setIsCustomTopicMode(true);
+    } else {
+      setSelectedTopic(pickerConfig.chips[0] || '');
+      setCustomTopic('');
+      setIsCustomTopicMode(false);
+    }
     setStep(2);
+  };
+
+  const handleRequestMic = async () => {
+    setPermissionError('');
+    if (Platform.OS === 'web') {
+      setMicReady(true);
+      return;
+    }
+    try {
+      const res = await requestRecordingPermissionsAsync();
+      const granted = Boolean(res?.granted);
+      setMicReady(granted);
+      if (!granted) {
+        setPermissionError(
+          'Izin mikrofon ditolak. Buka Pengaturan perangkat > Aplikasi > VOIC lalu aktifkan izin Mikrofon.'
+        );
+      }
+    } catch (e) {
+      setPermissionError('Gagal memeriksa izin mikrofon. Coba aktifkan melalui Pengaturan perangkat.');
+    }
+  };
+
+  const handleRequestCamera = async () => {
+    setPermissionError('');
+    if (Platform.OS === 'web') {
+      return;
+    }
+    try {
+      const res = await requestCameraPermission();
+      if (!res?.granted) {
+        setPermissionError(
+          'Izin kamera ditolak. Buka Pengaturan perangkat > Aplikasi > VOIC lalu aktifkan izin Kamera.'
+        );
+      }
+    } catch (e) {
+      setPermissionError('Gagal memeriksa izin kamera. Coba aktifkan melalui Pengaturan perangkat.');
+    }
+  };
+
+  const handlePreviewVoice = async (scenario) => {
+    if (playingVoiceKey === scenario.key) {
+      stopVoicePreview();
+      setPlayingVoiceKey(null);
+      return;
+    }
+
+    stopVoicePreview();
+    setPlayingVoiceKey(scenario.key);
+
+    if (scenario.voiceSampleAudio) {
+      try {
+        if (Platform.OS === 'web' && typeof window !== 'undefined' && window.Audio) {
+          const asset =
+            typeof scenario.voiceSampleAudio === 'number'
+              ? Asset.fromModule(scenario.voiceSampleAudio)
+              : null;
+          const audioUri =
+            asset?.uri ||
+            (typeof scenario.voiceSampleAudio === 'string'
+              ? scenario.voiceSampleAudio
+              : scenario.voiceSampleAudio?.uri);
+
+          if (audioUri) {
+            const audio = new window.Audio(audioUri);
+            previewPlayerRef.current = audio;
+            audio.onended = () => {
+              setPlayingVoiceKey((prev) => (prev === scenario.key ? null : prev));
+            };
+            audio.onerror = () => {
+              setPlayingVoiceKey((prev) => (prev === scenario.key ? null : prev));
+            };
+            await audio.play();
+            return;
+          }
+        }
+
+        if (Platform.OS !== 'web') {
+          await setAudioModeAsync({
+            allowsRecording: false,
+            playsInSilentMode: true,
+          });
+        }
+        const player = createAudioPlayer(scenario.voiceSampleAudio);
+        previewPlayerRef.current = player;
+        player.addListener?.('playbackStatusUpdate', (status) => {
+          if (status?.didJustFinish) {
+            setPlayingVoiceKey((prev) => (prev === scenario.key ? null : prev));
+          }
+        });
+        player.play();
+        return;
+      } catch (e) {
+        setPlayingVoiceKey(null);
+        return;
+      }
+    }
+
+    const speakOpts = await getPersonaSpeechOptions(scenario.key, language);
+    Speech.speak(scenario.voiceSample, {
+      ...speakOpts,
+      onDone: () => setPlayingVoiceKey(null),
+      onStopped: () => setPlayingVoiceKey(null),
+      onError: () => setPlayingVoiceKey(null),
+    });
   };
 
   const handleChangeLanguage = (nextLang) => {
     setLanguage(nextLang);
-    if (selectedMode) {
-      const currentList = selectedMode.topics_i18n?.[language] || selectedMode.topics || [];
-      const nextList = selectedMode.topics_i18n?.[nextLang] || selectedMode.topics || [];
-      const currentIdx = currentList.indexOf(selectedTopic);
-      if (currentIdx >= 0 && nextList[currentIdx]) {
-        setSelectedTopic(nextList[currentIdx]);
-      } else if (nextList.length > 0 && selectedTopic !== '') {
-        setSelectedTopic(nextList[0]);
+    if (selectedMode && !isCustomTopicMode) {
+      const currentConfig = getScenarioStepTwoConfig(selectedMode, language).positionPicker;
+      const nextConfig = getScenarioStepTwoConfig(selectedMode, nextLang).positionPicker;
+      const currentIdx = currentConfig.chips.indexOf(selectedTopic);
+      if (currentIdx >= 0 && nextConfig.chips[currentIdx]) {
+        setSelectedTopic(nextConfig.chips[currentIdx]);
+      } else if (nextConfig.chips.length > 0 && selectedTopic !== '') {
+        setSelectedTopic(nextConfig.chips[0]);
       }
     }
   };
 
-  const resolvedTopic = customTopic.trim() || selectedTopic || null;
+  const resolvedTopic = isCustomTopicMode ? customTopic.trim() : selectedTopic.trim();
+
+  const missingRequiredField = useMemo(() => {
+    for (const field of stepTwoConfig.contextFields) {
+      if (field.required && !String(contextValues[field.id] || '').trim()) {
+        return field;
+      }
+    }
+    return null;
+  }, [stepTwoConfig.contextFields, contextValues]);
+
+  const disabledReason = !resolvedTopic
+    ? (isEn ? 'Choose or enter a topic first' : 'Pilih atau tulis pilihanmu dulu')
+    : missingRequiredField
+      ? (missingRequiredField.requiredMessage || `Isi ${missingRequiredField.label.toLowerCase()} dulu`)
+      : '';
 
   const handleStart = async () => {
     if (!selectedMode) return;
+    if (!resolvedTopic) {
+      setTopicValidationError(isEn ? 'Choose or enter a topic first.' : 'Pilih salah satu opsi atau tulis pilihanmu dulu.');
+      return;
+    }
+
+    if (missingRequiredField) {
+      setContextErrors((prev) => ({
+        ...prev,
+        [missingRequiredField.id]: missingRequiredField.requiredMessage || 'Wajib diisi',
+      }));
+      return;
+    }
+
+    setTopicValidationError('');
+    setContextErrors({});
+    setStartError('');
     setIsStarting(true);
+
+    const combinedContext = formatContextMaterial(
+      stepTwoConfig.contextFields,
+      contextValues,
+      attachedFile
+    );
+
     try {
       const res = await apiService.startExam(selectedMode.key, {
         topic: resolvedTopic,
         language,
-        contextMaterial: contextMaterial.trim() || null,
+        contextMaterial: combinedContext || null,
         sessionType,
       });
 
@@ -170,41 +429,65 @@ export default function HomeScreen({ user, onStartPractice }) {
           initialPayload: res,
         });
       } else if (res.message && !String(res.message).toLowerCase().includes('unauthenticated')) {
-        showAlert('Teleponnya belum nyambung', res.message || 'Coba periksa lagi pilihanmu.');
+        setStartError(res.message || 'Telepon belum tersambung. Periksa lagi pilihanmu.');
       }
     } catch (err) {
-      showAlert('Teleponnya belum nyambung', 'Pastikan server Laravel aktif dan koneksi Wi-Fi stabil.');
+      setStartError('Gagal menghubungkan. Pastikan server aktif dan Wi-Fi stabil.');
     } finally {
       setIsStarting(false);
     }
   };
 
   const renderTopBar = () => (
-    <View style={[styles.topBar, { paddingTop: Math.max(insets.top, 14) }]}>
+    <View style={[styles.topBar, { paddingTop: Math.max(insets.top + 8, 16) }]}>
       <View style={styles.brandRow}>
-        <VoicLogo width={84} height={24} wordmarkColor={colors.textStrong} />
-        <View style={styles.liveChip}>
-          <View style={styles.liveChipDot} />
-          <Text style={styles.liveChipText}>ONLINE</Text>
+        <View style={styles.logoWrap}>
+          <VoicLogo width={88} height={25} wordmarkColor={colors.textStrong} />
+        </View>
+        <View style={[styles.micStatusChip, !micReady && styles.micStatusChipWarn]}>
+          <Feather
+            name={micReady ? 'mic' : 'mic-off'}
+            size={12}
+            color={micReady ? colors.successText : colors.warningText}
+          />
+          <Text style={[styles.micStatusText, !micReady && styles.micStatusTextWarn]}>
+            {micReady ? 'Mikrofon Siap' : 'Perlu Izin'}
+          </Text>
         </View>
       </View>
 
-      <View style={styles.userProfilePill}>
-        <View style={styles.userAvatarCircle}>
-          <Text style={styles.userAvatarInitials}>{getUserInitials(user?.name)}</Text>
-        </View>
-        <Text style={styles.userGreeting} numberOfLines={1}>
-          {user?.name?.split(' ')[0] || 'Peserta'}
-        </Text>
+      <View
+        style={styles.userAvatarCircle}
+        accessible
+        accessibilityLabel={`Profil ${user?.name || 'Peserta'}`}
+      >
+        <Text style={styles.userAvatarInitials}>{getUserInitials(user?.name)}</Text>
       </View>
     </View>
   );
 
   if (isLoading) {
     return (
-      <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" color={colors.primary} />
-        <Text style={styles.loadingText}>Menyiapkan teman ngobrolmu...</Text>
+      <View style={styles.container}>
+        {renderTopBar()}
+        <ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: Math.max(insets.bottom, 16) + 84 },
+          ]}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.stepOneWrap}>
+            <HeroCard />
+            <StepIndicator currentStep={1} totalSteps={2} />
+            <View style={styles.skeletonList}>
+              <ScenarioCardSkeleton />
+              <ScenarioCardSkeleton />
+              <ScenarioCardSkeleton />
+            </View>
+          </View>
+        </ScrollView>
       </View>
     );
   }
@@ -230,364 +513,163 @@ export default function HomeScreen({ user, onStartPractice }) {
     );
   }
 
-  const accent = getModeAccent(selectedMode?.key);
-  const accentText = colors.mode === 'light' ? accent.dark : accent.light;
-  const visual = MODE_VISUALS[selectedMode?.key] || MODE_VISUALS.sidang;
+  const visual = SCENARIO_METADATA[selectedMode?.key] || SCENARIO_METADATA.sidang;
+  const cameraGranted = Platform.OS === 'web' ? true : Boolean(cameraPermission?.granted);
 
   const modeTitle = selectedMode?.title_i18n?.[language] || selectedMode?.title || 'Telepon';
-  const modeTopicLabel = selectedMode?.topic_label_i18n?.[language] || selectedMode?.topic_label || 'Topik Latihan';
-  const modeTopicPlaceholder = selectedMode?.topic_placeholder_i18n?.[language] || selectedMode?.topic_placeholder || 'Tulis topik spesifik...';
-  const modeContextLabel = selectedMode?.context_label_i18n?.[language] || selectedMode?.context_label || 'Catatan konteks tambahan (opsional)';
-  const modeTopics = selectedMode?.topics_i18n?.[language] || selectedMode?.topics || [];
   const examinerTitle = selectedMode?.examiner?.title_i18n?.[language] || selectedMode?.examiner?.title || '';
 
-  const renderStepIndicator = () => (
-    <View style={styles.stepIndicator} accessibilityLabel={`Langkah ${step} dari 2`}>
-      <View style={styles.stepDots}>
-        <View style={[styles.stepDot, styles.stepDotActive]} />
-        <View style={[styles.stepDot, step === 2 && styles.stepDotActive]} />
-      </View>
-      <Text style={styles.stepIndicatorText}>
-        {step === 1
-          ? (isEn ? 'STEP 1 OF 2 · WHO TO CALL' : 'LANGKAH 1 DARI 2 · PILIH TEMAN NGOBROL')
-          : (isEn ? 'STEP 2 OF 2 · CALL SETUP' : 'LANGKAH 2 DARI 2 · ATUR TELEPON')}
-      </Text>
-    </View>
-  );
-
   const renderStepOne = () => (
-    <>
-      {/* Hero ringkas: selalu gelap di kedua tema, seperti panel navy di web */}
-      <LinearGradient
-        colors={heroColors.heroCardGradient}
-        style={styles.heroBanner}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-      >
-        <View style={styles.heroGlowAccent} />
-        <View style={styles.heroTag}>
-          <Feather name="cpu" size={11} color={heroColors.accentCyan} />
-          <Text style={styles.heroTagText}>{isEn ? 'PRACTICE CALL' : 'TELEPON LATIHAN'}</Text>
-        </View>
-        <Text style={styles.heroTitle}>
-          {isEn ? 'Who do you want to call first?' : 'Mau nelpon siapa duluan?'}
-        </Text>
-        <View style={styles.heroFacts}>
-          <View style={styles.heroFact}>
-            <Feather name="clock" size={12} color={heroColors.accentCyan} />
-            <Text style={styles.heroFactText}>{isEn ? 'Max 10 min' : 'Maks 10 menit'}</Text>
-          </View>
-          <View style={styles.heroFact}>
-            <Feather name="mic" size={12} color={heroColors.success} />
-            <Text style={styles.heroFactText}>{isEn ? 'Voice & camera' : 'Suara & kamera'}</Text>
-          </View>
-          <View style={styles.heroFact}>
-            <Feather name="file-text" size={12} color={heroColors.warningText} />
-            <Text style={styles.heroFactText}>{isEn ? 'Notes after call' : 'Catatan obrolan'}</Text>
-          </View>
-        </View>
-      </LinearGradient>
+    <View style={styles.stepOneWrap}>
+      <HeroCard
+        title={isEn ? 'Who do you want to call first?' : 'Mau nelpon siapa duluan?'}
+        subtitle={isEn ? '10 min · Voice & camera · With notes' : '10 menit · Suara & kamera · Ada catatan'}
+      />
 
-      {renderStepIndicator()}
+      <StepIndicator currentStep={1} totalSteps={2} />
 
       <View style={styles.sectionHeaderRow}>
         <Text style={styles.sectionTitle}>
-          {isEn ? 'Pick who to talk to' : 'Pilih teman ngobrol'}
+          {isEn ? 'Choose a scenario' : 'Pilih skenario'}
         </Text>
         <View style={styles.sectionCountPill}>
-          <Text style={styles.sectionCountText}>{modes.length} {isEn ? 'people' : 'orang'}</Text>
+          <Text style={styles.sectionCountText}>
+            {enrichedScenarios.length} {isEn ? 'scenarios' : 'skenario'}
+          </Text>
         </View>
       </View>
 
-      {modes.map((mode) => {
-        const modeAccent = getModeAccent(mode.key);
-        const modeAccentText = colors.mode === 'light' ? modeAccent.dark : modeAccent.light;
-        const modeVisual = MODE_VISUALS[mode.key] || MODE_VISUALS.sidang;
-        const localizedTitle = mode.title_i18n?.[language] || mode.title;
-        const localizedTagline = mode.tagline_i18n?.[language] || mode.tagline;
-        const localizedExaminerTitle = mode.examiner?.title_i18n?.[language] || mode.examiner?.title;
-        const partsLabel = (mode.parts || [])
-          .map((p) => p.title_i18n?.[language] || p.title)
-          .join(' · ');
-
-        return (
-          <TouchableOpacity
-            key={mode.key}
-            onPress={() => handleSelectMode(mode)}
-            style={styles.modeCard}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-            accessibilityLabel={`${localizedTitle} bersama ${mode.examiner?.name || 'teman ngobrol'}`}
-          >
-            <View style={styles.modeCardTop}>
-              <View style={styles.modeAvatarWrap}>
-                <Image
-                  source={modeVisual.avatar}
-                  style={[styles.modeAvatarImg, { borderColor: withAlpha(modeAccent.rgb, 0.55) }]}
-                />
-                <View style={styles.modeOnlineDot} />
-              </View>
-
-              <View style={styles.modeMetaCol}>
-                <View
-                  style={[
-                    styles.modeBadge,
-                    {
-                      backgroundColor: withAlpha(modeAccent.rgb, 0.14),
-                      borderColor: withAlpha(modeAccent.rgb, 0.35),
-                    },
-                  ]}
-                >
-                  <Feather name={modeVisual.icon} size={10} color={modeAccentText} />
-                  <Text style={[styles.modeBadgeText, { color: modeAccentText }]}>{modeVisual.badge}</Text>
-                </View>
-                <Text style={styles.modeTitle}>{localizedTitle}</Text>
-                <Text style={styles.modeExaminer}>
-                  {mode.examiner?.name} · {localizedExaminerTitle}
-                </Text>
-              </View>
-
-              <View style={[styles.modeChevron, { backgroundColor: modeAccent.main }]}>
-                <Feather name="arrow-right" size={16} color={colors.onPrimary} />
-              </View>
-            </View>
-
-            <Text style={styles.modeTagline}>{localizedTagline}</Text>
-
-            {partsLabel ? (
-              <View style={styles.modePartsStrip}>
-                <Feather name="list" size={12} color={colors.textMuted} />
-                <Text style={styles.modePartsText} numberOfLines={1}>
-                  {partsLabel}
-                </Text>
-              </View>
-            ) : null}
-          </TouchableOpacity>
-        );
-      })}
-    </>
+      {enrichedScenarios.length === 0 ? (
+        <View style={styles.emptyState}>
+          <View style={styles.emptyIconBox}>
+            <Feather name="inbox" size={22} color={colors.textSecondary} />
+          </View>
+          <Text style={styles.emptyTitle}>Belum ada skenario</Text>
+          <Text style={styles.emptySubtitle}>
+            Skenario latihan akan muncul di sini setelah dimuat dari server.
+          </Text>
+        </View>
+      ) : (
+        <View style={styles.scenarioList}>
+          {enrichedScenarios.map((scenario) => (
+            <ScenarioCard
+              key={scenario.key}
+              scenario={scenario}
+              onPress={(item) => handleSelectMode(item.rawMode)}
+              onPreviewVoice={handlePreviewVoice}
+              isPlayingVoice={playingVoiceKey === scenario.key}
+            />
+          ))}
+        </View>
+      )}
+    </View>
   );
 
   const renderStepTwo = () => (
-    <>
-      <TouchableOpacity
-        style={styles.backRow}
-        onPress={() => setStep(1)}
-        activeOpacity={0.8}
-        accessibilityRole="button"
-        accessibilityLabel={isEn ? 'Call someone else' : 'Ganti teman ngobrol'}
-      >
-        <Feather name="chevron-left" size={18} color={colors.textSecondary} />
-        <Text style={styles.backText}>{isEn ? 'Call someone else' : 'Ganti teman ngobrol'}</Text>
-      </TouchableOpacity>
+    <View style={styles.stepTwoWrap}>
+      <StepIndicator currentStep={2} />
 
-      {/* Who is being called */}
-      <View style={[styles.examinerCard, { borderColor: withAlpha(accent.rgb, 0.4) }]}>
-        <View style={[styles.examinerGlow, { backgroundColor: withAlpha(accent.rgb, colors.mode === 'light' ? 0.1 : 0.16) }]} />
-        <Image source={visual.avatar} style={[styles.examinerAvatar, { borderColor: accent.main }]} />
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.examinerEyebrow, { color: accentText }]}>{visual.badge}</Text>
-          <Text style={styles.examinerName}>{selectedMode?.examiner?.name}</Text>
-          <Text style={styles.examinerRole} numberOfLines={1}>
-            {modeTitle}{examinerTitle ? ` · ${examinerTitle}` : ''}
-          </Text>
-        </View>
-        <View style={styles.examinerOnline}>
-          <View style={styles.examinerOnlineDot} />
-          <Text style={styles.examinerOnlineText}>Online</Text>
-        </View>
-      </View>
+      <PersonaSummaryBar
+        avatar={visual.avatar}
+        roleName={examinerTitle || selectedMode?.examiner?.name || 'VOIC AI'}
+        scenarioTitle={modeTitle}
+        onChangePersona={() => setStep(1)}
+      />
 
-      {renderStepIndicator()}
+      <LanguageSwitcher value={language} onChange={handleChangeLanguage} />
 
-      {/* Bahasa */}
-      <View style={styles.sectionCard}>
-        <Text style={styles.cardTitle}>
-          {isEn ? 'Which language do you want to talk in?' : 'Mau ngobrol pakai bahasa apa?'}
-        </Text>
-        <Text style={styles.cardSub}>
-          {isEn ? 'Mixing in a few Indonesian words is fine.' : 'Boleh campur Indonesia-Inggris, kayak ngobrol biasa.'}
-        </Text>
-
-        <View style={[styles.segmentedRow, { marginTop: 12 }]}>
-          {[
-            { key: 'id', code: 'ID', label: 'Bahasa Indonesia' },
-            { key: 'en', code: 'EN', label: 'English' },
-          ].map((lang) => {
-            const isActive = language === lang.key;
-            return (
-              <TouchableOpacity
-                key={lang.key}
-                style={[styles.segmentBtn, isActive && styles.segmentBtnActive]}
-                onPress={() => handleChangeLanguage(lang.key)}
-                activeOpacity={0.85}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: isActive }}
-              >
-                <Text style={[styles.segmentCode, isActive && { backgroundColor: accent.main, color: colors.onPrimary }]}>
-                  {lang.code}
-                </Text>
-                <Text style={[styles.segmentText, isActive && styles.segmentTextActive]}>{lang.label}</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      </View>
-
-      {/* Topik */}
-      <View style={styles.sectionCard}>
-        <Text style={styles.cardTitle}>{modeTopicLabel}</Text>
-        <Text style={styles.cardSub}>
-          {isEn
-            ? 'Pick one below or type your own, so the conversation fits what you are preparing for.'
-            : 'Pilih salah satu di bawah atau tulis sendiri, biar obrolannya langsung nyambung.'}
-        </Text>
-
-        <View style={[styles.topicChipWrap, { marginTop: 12 }]}>
-          {modeTopics.map((topic) => {
-            const isPicked = !customTopic.trim() && selectedTopic === topic;
-            return (
-              <TouchableOpacity
-                key={topic}
-                onPress={() => {
-                  setCustomTopic('');
-                  setSelectedTopic(topic);
-                }}
-                style={[
-                  styles.topicChip,
-                  isPicked && {
-                    backgroundColor: withAlpha(accent.rgb, 0.16),
-                    borderColor: accent.main,
-                  },
-                ]}
-                activeOpacity={0.85}
-              >
-                <Text style={[styles.topicChipText, isPicked && styles.topicChipTextActive]}>{topic}</Text>
-              </TouchableOpacity>
-            );
-          })}
-          {(() => {
-            const isGeneral = !customTopic.trim() && selectedTopic === '';
-            return (
-              <TouchableOpacity
-                onPress={() => {
-                  setCustomTopic('');
-                  setSelectedTopic('');
-                }}
-                style={[
-                  styles.topicChip,
-                  isGeneral && {
-                    backgroundColor: withAlpha(accent.rgb, 0.16),
-                    borderColor: accent.main,
-                  },
-                ]}
-                activeOpacity={0.85}
-              >
-                <Text style={[styles.topicChipText, isGeneral && styles.topicChipTextActive]}>
-                  {isEn ? 'General / Any' : 'Bebas / Umum'}
-                </Text>
-              </TouchableOpacity>
-            );
-          })()}
-        </View>
-
-        <Text style={[styles.inputLabel, { marginTop: 16 }]}>
-          {isEn ? 'OR TYPE YOUR EXACT TOPIC' : 'ATAU TULIS TOPIK SPESIFIKMU'}
-        </Text>
-        <TextInput
-          style={[styles.textInput, topicFocused && { borderColor: accent.main }]}
-          placeholder={modeTopicPlaceholder}
-          placeholderTextColor={colors.textMuted}
-          value={customTopic}
-          onChangeText={setCustomTopic}
-          onFocus={() => setTopicFocused(true)}
-          onBlur={() => setTopicFocused(false)}
-          maxLength={150}
-        />
-
-        <View style={styles.contextLabelRow}>
-          <Text style={styles.inputLabelFlat} numberOfLines={1}>{modeContextLabel.toUpperCase()}</Text>
-          <Text style={styles.charCounter}>{contextMaterial.length}/300</Text>
-        </View>
-        <TextInput
-          style={[styles.textInput, styles.textArea, contextFocused && { borderColor: accent.main }]}
-          placeholder={
-            isEn
-              ? 'Optional: key points, abstract, or background to guide follow-up questions...'
-              : 'Opsional: ringkasan singkat, biar lawan bicaramu bisa nanya lebih nyambung...'
+      <PositionPicker
+        label={topicConfig.title}
+        subtitle={topicConfig.subtitle}
+        placeholder={topicConfig.placeholder}
+        chips={topicConfig.chips}
+        selectedTopic={selectedTopic}
+        customTopic={customTopic}
+        isCustomMode={isCustomTopicMode}
+        validationError={topicValidationError}
+        onSelectChip={(chip) => {
+          setIsCustomTopicMode(false);
+          setSelectedTopic(chip);
+          setTopicValidationError('');
+        }}
+        onSelectCustom={() => {
+          setIsCustomTopicMode(true);
+          setTopicValidationError('');
+        }}
+        onChangeCustomTopic={(text) => {
+          setCustomTopic(text);
+          if (text.trim()) {
+            setTopicValidationError('');
           }
-          placeholderTextColor={colors.textMuted}
-          value={contextMaterial}
-          onChangeText={setContextMaterial}
-          onFocus={() => setContextFocused(true)}
-          onBlur={() => setContextFocused(false)}
-          multiline
-          maxLength={300}
-        />
-      </View>
-    </>
+        }}
+      />
+
+      <ContextForm
+        fields={stepTwoConfig.contextFields}
+        values={contextValues}
+        uploadOption={stepTwoConfig.uploadOption}
+        attachedFile={attachedFile}
+        errors={contextErrors}
+        onChangeValue={(fieldId, text) => {
+          setContextValues((prev) => ({ ...prev, [fieldId]: text }));
+          if (text.trim()) {
+            setContextErrors((prev) => ({ ...prev, [fieldId]: '' }));
+          }
+        }}
+        onAttachFile={setAttachedFile}
+        onRemoveFile={() => setAttachedFile(null)}
+      />
+
+      <DeviceReadinessCheck
+        micGranted={micReady}
+        cameraGranted={cameraGranted}
+        permissionError={permissionError}
+        onRequestMic={handleRequestMic}
+        onRequestCamera={handleRequestCamera}
+      />
+    </View>
   );
 
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
       {renderTopBar()}
 
       <ScrollView
         ref={scrollRef}
-        contentContainerStyle={styles.scrollContent}
+        style={styles.scrollView}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingBottom:
+              step === 1
+                ? Math.max(insets.bottom, 16) + 84
+                : Math.max(insets.bottom, 12) + 128,
+          },
+        ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {step === 1 ? renderStepOne() : renderStepTwo()}
-        <View style={{ height: step === 2 ? 24 : 32 + Math.max(insets.bottom, 0) }} />
+        <Animated.View style={{ opacity: stepAnim }}>
+          {step === 1 ? renderStepOne() : renderStepTwo()}
+        </Animated.View>
       </ScrollView>
 
-      {/* Aksi utama menempel di bawah supaya selalu terlihat tanpa menggulir */}
       {step === 2 && (
-        <View style={styles.footer}>
-          <View style={styles.summaryStrip}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.summaryEyebrow}>{isEn ? 'READY TO CALL' : 'SIAP NELPON'}</Text>
-              <Text style={styles.summaryStripText} numberOfLines={1}>
-                {modeTitle} ({selectedMode?.examiner?.name}) · {resolvedTopic || (isEn ? 'General topic' : 'Topik umum')}
-              </Text>
-            </View>
-            <Text style={[styles.summaryStripBadge, { color: accentText, backgroundColor: withAlpha(accent.rgb, 0.14) }]}>
-              {isEn ? 'MAX 10 MIN' : 'MAKS 10 MNT'}
-            </Text>
-          </View>
-
-          <TouchableOpacity
-            style={[styles.startButton, { shadowColor: accent.main }]}
-            onPress={handleStart}
-            disabled={isStarting || !selectedMode}
-            activeOpacity={0.88}
-            accessibilityRole="button"
-          >
-            <LinearGradient
-              colors={accent.gradient}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              style={styles.buttonGradient}
-            >
-              {isStarting ? (
-                <ActivityIndicator color={colors.onPrimary} />
-              ) : (
-                <View style={styles.ctaContent}>
-                  <Feather name="video" size={18} color={colors.onPrimary} />
-                  <Text style={styles.startButtonText}>
-                    {isEn
-                      ? `Call ${selectedMode?.examiner?.name || modeTitle}`
-                      : `Telepon ${selectedMode?.examiner?.name || modeTitle}`}
-                  </Text>
-                  <Feather name="arrow-right" size={17} color="rgba(255, 255, 255, 0.85)" />
-                </View>
-              )}
-            </LinearGradient>
-          </TouchableOpacity>
-        </View>
+        <StickyActionBar
+          summaryTopic={resolvedTopic}
+          durationText="Maks 10 menit"
+          disabled={!resolvedTopic || !selectedMode || Boolean(missingRequiredField)}
+          disabledReason={disabledReason}
+          isLoading={isStarting}
+          errorMessage={startError}
+          onStart={handleStart}
+          onRetry={handleStart}
+        />
       )}
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -672,172 +754,146 @@ const createStyles = (colors) => {
       justifyContent: 'space-between',
       alignItems: 'center',
       paddingHorizontal: 20,
-      paddingBottom: 14,
+      paddingBottom: 12,
       backgroundColor: colors.surface,
       borderBottomWidth: 1,
       borderBottomColor: colors.border,
+      zIndex: 10,
     },
     brandRow: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 10,
+      flex: 1,
+      minWidth: 0,
     },
-    liveChip: {
+    logoWrap: {
+      flexShrink: 0,
+      justifyContent: 'center',
+    },
+    micStatusChip: {
       flexDirection: 'row',
       alignItems: 'center',
+      gap: 5,
       backgroundColor: colors.successSoft,
       borderWidth: 1,
       borderColor: colors.successBorder,
       paddingHorizontal: 8,
-      paddingVertical: 3,
-      borderRadius: 999,
-    },
-    liveChipDot: {
-      width: 6,
-      height: 6,
-      borderRadius: 3,
-      backgroundColor: colors.success,
-      marginRight: 5,
-    },
-    liveChipText: {
-      fontSize: 9.5,
-      fontWeight: '800',
-      color: colors.successText,
-      letterSpacing: 0.6,
-    },
-    userProfilePill: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingLeft: 4,
-      paddingRight: 11,
       paddingVertical: 4,
       borderRadius: 999,
-      backgroundColor: colors.card,
-      borderWidth: 1,
-      borderColor: colors.border,
+      flexShrink: 0,
+    },
+    micStatusChipWarn: {
+      backgroundColor: colors.warningSoft,
+      borderColor: colors.warningBorder,
+    },
+    micStatusText: {
+      fontSize: 11,
+      fontWeight: '700',
+      color: colors.successText,
+    },
+    micStatusTextWarn: {
+      color: colors.warningText,
     },
     userAvatarCircle: {
-      width: 26,
-      height: 26,
-      borderRadius: 13,
+      width: 34,
+      height: 34,
+      borderRadius: 12,
       backgroundColor: colors.primary,
+      borderWidth: 1,
+      borderColor: colors.tintBorder,
       justifyContent: 'center',
       alignItems: 'center',
-      marginRight: 7,
+      flexShrink: 0,
     },
     userAvatarInitials: {
-      fontSize: 10.5,
+      fontSize: 12,
       fontWeight: '800',
       color: colors.onPrimary,
     },
-    userGreeting: {
-      fontSize: 12,
-      fontWeight: '700',
-      color: colors.textPrimary,
-      maxWidth: 100,
-    },
 
-    scrollContent: {
-      padding: 18,
-    },
-
-    heroBanner: {
-      padding: 18,
-      borderRadius: 22,
-      borderWidth: 1,
-      borderColor: heroColors.cardBorder,
-      marginBottom: 18,
+    scrollView: {
+      flex: 1,
       overflow: 'hidden',
     },
-    heroGlowAccent: {
-      position: 'absolute',
-      top: -50,
-      right: -40,
-      width: 160,
-      height: 160,
-      borderRadius: 80,
-      backgroundColor: withAlpha('37, 99, 235', 0.18),
+    scrollContent: {
+      paddingHorizontal: 16,
+      paddingTop: 16,
     },
-    heroTag: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      alignSelf: 'flex-start',
-      gap: 6,
-      paddingHorizontal: 10,
-      paddingVertical: 4,
-      borderRadius: 999,
-      backgroundColor: heroColors.tint,
-      borderWidth: 1,
-      borderColor: heroColors.tintBorder,
-      marginBottom: 10,
+    stepOneWrap: {
+      width: '100%',
+      maxWidth: 480,
+      alignSelf: 'center',
+      gap: 12,
     },
-    heroTagText: {
-      fontSize: 10,
-      fontWeight: '800',
-      color: heroColors.accentCyan,
-      letterSpacing: 0.7,
+    stepTwoWrap: {
+      width: '100%',
+      maxWidth: 480,
+      alignSelf: 'center',
+      gap: 12,
     },
-    heroTitle: {
-      fontSize: 20,
-      fontWeight: '800',
-      color: heroColors.textStrong,
-      letterSpacing: -0.3,
-    },
-    heroFacts: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: 8,
-      marginTop: 12,
-    },
-    heroFact: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      paddingHorizontal: 10,
-      paddingVertical: 6,
-      borderRadius: 999,
-      backgroundColor: heroColors.fill,
-      borderWidth: 1,
-      borderColor: heroColors.border,
-    },
-    heroFactText: {
-      fontSize: 11,
-      fontWeight: '700',
-      color: heroColors.textPrimary,
+    skeletonList: {
+      gap: 12,
     },
 
-    stepIndicator: {
+    resumeCard: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 10,
-      marginBottom: 14,
+      gap: 12,
+      padding: 12,
+      borderRadius: 16,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.tintBorder,
     },
-    stepDots: {
-      flexDirection: 'row',
-      gap: 5,
+    resumeCardHovered: {
+      backgroundColor: colors.surfaceElevated,
+      borderColor: colors.primaryLight,
     },
-    stepDot: {
-      width: 22,
-      height: 4,
-      borderRadius: 2,
-      backgroundColor: colors.borderStrong,
+    resumeCardPressed: {
+      transform: [{ scale: 0.98 }],
     },
-    stepDotActive: {
-      backgroundColor: colors.primaryLight,
+    resumeCardFocused: {
+      borderColor: colors.accentCyan,
     },
-    stepIndicatorText: {
-      fontSize: 10,
-      fontWeight: '800',
+    resumeAvatar: {
+      width: 40,
+      height: 40,
+      borderRadius: 12,
+      backgroundColor: colors.inset,
+      flexShrink: 0,
+    },
+    resumeBody: {
+      flex: 1,
+      minWidth: 0,
+    },
+    resumeEyebrow: {
+      fontSize: 11,
+      fontWeight: '600',
       color: colors.accentCyan,
-      letterSpacing: 0.9,
+    },
+    resumeTitle: {
+      fontSize: 14,
+      fontWeight: '700',
+      color: colors.textStrong,
+      marginTop: 2,
+    },
+    resumeAction: {
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      backgroundColor: colors.tint,
+      alignItems: 'center',
+      justifyContent: 'center',
+      flexShrink: 0,
     },
 
     sectionHeaderRow: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
-      marginBottom: 12,
-      gap: 10,
+      marginTop: 4,
+      gap: 8,
     },
     sectionTitle: {
       flex: 1,
@@ -850,109 +906,49 @@ const createStyles = (colors) => {
       backgroundColor: colors.tint,
       borderWidth: 1,
       borderColor: colors.tintBorder,
-      paddingHorizontal: 9,
+      paddingHorizontal: 10,
       paddingVertical: 4,
       borderRadius: 999,
     },
     sectionCountText: {
-      fontSize: 11,
+      fontSize: 12,
       fontWeight: '700',
-      color: colors.textAccent,
+      color: colors.accentCyan,
     },
 
-    modeCard: {
-      backgroundColor: colors.card,
-      borderRadius: 20,
-      borderWidth: 1,
-      borderColor: colors.border,
-      padding: 16,
-      marginBottom: 12,
-      ...cardShadow,
+    scenarioList: {
+      gap: 12,
     },
-    modeCardTop: {
-      flexDirection: 'row',
-      alignItems: 'center',
-    },
-    modeAvatarWrap: {
-      position: 'relative',
-      marginRight: 13,
-    },
-    modeAvatarImg: {
-      width: 56,
-      height: 56,
-      borderRadius: 17,
-      borderWidth: 2,
-      backgroundColor: colors.inset,
-    },
-    modeOnlineDot: {
-      position: 'absolute',
-      bottom: -2,
-      right: -2,
-      width: 13,
-      height: 13,
-      borderRadius: 7,
-      backgroundColor: colors.success,
-      borderWidth: 2,
-      borderColor: colors.card,
-    },
-    modeMetaCol: {
-      flex: 1,
-      marginRight: 8,
-    },
-    modeBadge: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      alignSelf: 'flex-start',
-      gap: 5,
-      paddingHorizontal: 8,
-      paddingVertical: 3,
-      borderRadius: 999,
-      borderWidth: 1,
-      marginBottom: 5,
-    },
-    modeBadgeText: {
-      fontSize: 9.5,
-      fontWeight: '800',
-      letterSpacing: 0.6,
-    },
-    modeTitle: {
-      fontSize: 16,
-      fontWeight: '800',
-      color: colors.textStrong,
-    },
-    modeExaminer: {
-      fontSize: 11.5,
-      color: colors.textSecondary,
-      fontWeight: '600',
-      marginTop: 2,
-    },
-    modeChevron: {
-      width: 34,
-      height: 34,
-      borderRadius: 17,
+    emptyState: {
       alignItems: 'center',
       justifyContent: 'center',
+      paddingVertical: 32,
+      paddingHorizontal: 20,
+      borderRadius: 20,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      gap: 8,
     },
-    modeTagline: {
-      fontSize: 12.5,
-      color: colors.textSecondary,
-      lineHeight: 18,
-      marginTop: 11,
-    },
-    modePartsStrip: {
-      flexDirection: 'row',
+    emptyIconBox: {
+      width: 48,
+      height: 48,
+      borderRadius: 16,
+      backgroundColor: colors.tint,
       alignItems: 'center',
-      gap: 6,
-      marginTop: 10,
-      paddingTop: 10,
-      borderTopWidth: 1,
-      borderTopColor: colors.hairline,
+      justifyContent: 'center',
+      marginBottom: 4,
     },
-    modePartsText: {
-      flex: 1,
-      fontSize: 11,
-      fontWeight: '600',
-      color: colors.textMuted,
+    emptyTitle: {
+      fontSize: 15,
+      fontWeight: '700',
+      color: colors.textStrong,
+    },
+    emptySubtitle: {
+      fontSize: 13,
+      color: colors.textSecondary,
+      textAlign: 'center',
+      lineHeight: 18,
     },
 
     backRow: {

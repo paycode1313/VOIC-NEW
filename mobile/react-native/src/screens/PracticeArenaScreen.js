@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Speech from 'expo-speech';
+import { getPersonaSpeechOptions } from '../utils/personaVoice';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import {
   useAudioRecorder,
@@ -267,39 +268,12 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
     }
 
     if (!text) return;
-    const isEn = sessionData?.language === 'en';
-    const langPrefix = isEn ? 'en' : 'id';
     const roleType = role?.role_type || 'dosen_penguji';
-    const fallbackPersona = {
-      hrd: { pitch: 1.08, rate: 0.98, wantFemale: true },
-      dosen_penguji: { pitch: 0.78, rate: 0.9, wantFemale: false },
-      investor: { pitch: 0.86, rate: 1.06, wantFemale: false },
-    }[roleType] || { pitch: 0.85, rate: 0.96, wantFemale: false };
-
-    let chosenVoiceId;
-    try {
-      const voices = await Speech.getAvailableVoicesAsync();
-      const matching = voices.filter((v) =>
-        String(v.language || '').toLowerCase().startsWith(langPrefix)
-      );
-      const maleHints = /(ardi|brian|andrew|david|daniel|alex|male|pria|man)/i;
-      const femaleHints = /(gadis|ava|zira|siti|female|wanita|woman|samantha)/i;
-      const preferred = matching.find((v) => {
-        const label = `${v.name || ''} ${v.identifier || ''}`;
-        return fallbackPersona.wantFemale ? femaleHints.test(label) : maleHints.test(label);
-      });
-      chosenVoiceId = preferred?.identifier;
-    } catch (e) {}
+    const speakOpts = await getPersonaSpeechOptions(roleType, sessionData?.language || 'id');
 
     if (myToken !== speechTokenRef.current) return;
 
     const sentences = splitSpokenSentences(text);
-    const speakOpts = {
-      language: isEn ? 'en-US' : 'id-ID',
-      voice: chosenVoiceId,
-      rate: fallbackPersona.rate,
-      pitch: fallbackPersona.pitch,
-    };
 
     for (let i = 0; i < sentences.length; i += 1) {
       if (myToken !== speechTokenRef.current) break;

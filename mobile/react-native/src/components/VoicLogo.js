@@ -5,7 +5,14 @@ const emblemPath = 'M 86.0 46.5 A 4.5 4.5 0 0 0 81.5 42.0 L 81.5 33.0 A 5.0 5.0 
 
 export default function VoicLogo({ width = 112, height = 32, wordmarkColor = '#FFFFFF' }) {
   return (
-    <Svg width={width} height={height} viewBox="0 0 355 100" fill="none" accessibilityLabel="VOIC AI">
+    <Svg
+      width={width}
+      height={height}
+      viewBox="-2 -2 360 104"
+      preserveAspectRatio="xMinYMid meet"
+      fill="none"
+      accessibilityLabel="VOIC AI"
+    >
       <Defs>
         <LinearGradient id="voicLogoGradient" x1="0" y1="0" x2="0" y2="100" gradientUnits="userSpaceOnUse">
           <Stop offset="0" stopColor="#256FE6" />

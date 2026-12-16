@@ -18,6 +18,7 @@ function AppContent() {
   const { colors } = useTheme();
   const [currentScreen, setCurrentScreen] = useState('login'); // 'login' | 'home' | 'practice' | 'report'
   const [activeTab, setActiveTab] = useState('practice');
+  const [homeStep, setHomeStep] = useState(1);
   const [currentUser, setCurrentUser] = useState(null);
   const [activeSession, setActiveSession] = useState(null);
   const [finalReport, setFinalReport] = useState(null);
@@ -56,6 +57,8 @@ function AppContent() {
   const handleBackToHome = () => {
     setActiveSession(null);
     setFinalReport(null);
+    setActiveTab('practice');
+    setHomeStep(1);
     setCurrentScreen('home');
   };
 
@@ -65,6 +68,7 @@ function AppContent() {
     setActiveSession(null);
     setFinalReport(null);
     setActiveTab('practice');
+    setHomeStep(1);
     setCurrentScreen('login');
   };
 
@@ -107,6 +111,7 @@ function AppContent() {
           <HomeScreen
             user={currentUser}
             onStartPractice={handleStartPractice}
+            onStepChange={setHomeStep}
           />
         )}
         {currentScreen === 'home' && activeTab === 'history' && (
@@ -129,11 +134,15 @@ function AppContent() {
           <EvaluationReportScreen
             report={finalReport}
             role={activeSession?.role}
+            scenario={activeSession?.scenario}
+            language={activeSession?.language || finalReport?.language || finalReport?.coach_report?.language}
             modeKey={reportModeKey}
+            onPracticeAgain={handleBackToHome}
+            onTryOtherScenario={handleBackToHome}
             onBackToHome={handleBackToHome}
           />
         )}
-        {currentScreen === 'home' && (
+        {currentScreen === 'home' && !(activeTab === 'practice' && homeStep === 2) && (
           <MobileTabBar activeTab={activeTab} onSelectTab={setActiveTab} />
         )}
       </View>

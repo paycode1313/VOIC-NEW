@@ -1,34 +1,70 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
+  Modal,
+  Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
+  TextInput,
   View,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Feather } from '@expo/vector-icons';
+import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from 'expo-audio';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { heroColors } from '../constants/theme';
+import appConfig from '../../app.json';
 import { useTheme } from '../constants/ThemeContext';
 import { apiService } from '../services/apiService';
+import { showAlert } from '../utils/dialog';
 import VoicLogo from '../components/VoicLogo';
 import ConfirmModal from '../components/ConfirmModal';
+import ProfileCard from '../components/ProfileCard';
+import ThemeSwitcher from '../components/ThemeSwitcher';
+import SettingsList from '../components/SettingsList';
 
-const THEME_OPTIONS = [
-  { key: 'system', label: 'Sistem', icon: 'smartphone' },
-  { key: 'light', label: 'Terang', icon: 'sun' },
-  { key: 'dark', label: 'Gelap', icon: 'moon' },
-];
+const APP_VERSION = appConfig?.expo?.version || '1.0.0';
+const AUDIO_QUALITY_OPTIONS = ['Otomatis', 'Tinggi', 'Hemat Data'];
 
 export default function ProfileScreen({ user, onLogout }) {
   const insets = useSafeAreaInsets();
-  const { colors, preference, setPreference } = useTheme();
+  const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+
+  const scrollRef = useRef(null);
+  const settingsOffsetY = useRef(0);
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const slideAnim = useRef(new Animated.Value(10)).current;
+
   const [profile, setProfile] = useState(user || {});
+  const [isLoadingStats, setIsLoadingStats] = useState(true);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+
+  // State pengaturan lokal
+  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
+  const [micPermissionGranted, setMicPermissionGranted] = useState(true);
+  const [audioQualityIndex, setAudioQualityIndex] = useState(0);
+
+  // State modal Edit Profil
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [draftName, setDraftName] = useState('');
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 260,
+        useNativeDriver: true,
+      }),
+      Animated.timing(slideAnim, {
+        toValue: 0,
+        duration: 260,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [fadeAnim, slideAnim]);
 
   useEffect(() => {
     let isMounted = true;
@@ -38,6 +74,31 @@ export default function ProfileScreen({ user, onLogout }) {
       .then((response) => {
         if (isMounted && response.success && response.user) {
           setProfile(response.user);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (isMounted) {
+          setIsLoadingStats(false);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    if (Platform.OS === 'web') {
+      return undefined;
+    }
+
+    getRecordingPermissionsAsync()
+      .then((status) => {
+        if (isMounted && status && typeof status.granted === 'boolean') {
+          setMicPermissionGranted(status.granted);
         }
       })
       .catch(() => {});
@@ -63,145 +124,214 @@ export default function ProfileScreen({ user, onLogout }) {
     }
   };
 
-  const stats = profile.stats || {};
+  const handleScrollToSettings = () => {
+    scrollRef.current?.scrollTo({
+      y: Math.max(0, settingsOffsetY.current - 12),
+      animated: true,
+    });
+  };
+
+  const handleOpenEditProfile = () => {
+    setDraftName(profile.name || '');
+    setShowEditModal(true);
+  };
+
+  const handleSaveEditProfile = () => {
+    const trimmed = draftName.trim();
+    if (!trimmed) {
+      showAlert('Nama tidak boleh kosong', 'Masukkan nama tampilan yang ingin digunakan.');
+      return;
+    }
+    setProfile((prev) => ({ ...prev, name: trimmed }));
+    setShowEditModal(false);
+  };
+
+  const handleMicPermissionPress = async () => {
+    if (Platform.OS === 'web') {
+      showAlert('Izin Mikrofon', 'Izin mikrofon dikelola langsung melalui pengaturan browser Anda.');
+      return;
+    }
+
+    try {
+      const result = await requestRecordingPermissionsAsync();
+      if (result && typeof result.granted === 'boolean') {
+        setMicPermissionGranted(result.granted);
+        showAlert(
+          'Izin Mikrofon',
+          result.granted
+            ? 'Mikrofon sudah diizinkan untuk sesi latihan suara.'
+            : 'Izin mikrofon ditolak. Aktifkan melalui pengaturan perangkat.'
+        );
+      }
+    } catch (error) {
+      showAlert('Izin Mikrofon', 'Tidak dapat memeriksa status izin mikrofon saat ini.');
+    }
+  };
+
+  const handleCycleAudioQuality = () => {
+    setAudioQualityIndex((prev) => (prev + 1) % AUDIO_QUALITY_OPTIONS.length);
+  };
+
+  const settingsItems = [
+    {
+      key: 'notifications',
+      icon: 'bell',
+      label: 'Notifikasi',
+      type: 'toggle',
+      value: notificationsEnabled,
+      onValueChange: setNotificationsEnabled,
+    },
+    {
+      key: 'language',
+      icon: 'globe',
+      label: 'Bahasa',
+      type: 'link',
+      value: 'Indonesia',
+      onPress: () =>
+        showAlert('Bahasa Aplikasi', 'Saat ini antarmuka aplikasi VOIC menggunakan Bahasa Indonesia.'),
+    },
+    {
+      key: 'mic-permission',
+      icon: 'mic',
+      label: 'Izin Mikrofon',
+      type: 'link',
+      value: micPermissionGranted ? 'Diizinkan' : 'Perlu Izin',
+      statusTone: micPermissionGranted ? 'success' : 'warning',
+      onPress: handleMicPermissionPress,
+    },
+    {
+      key: 'audio-quality',
+      icon: 'sliders',
+      label: 'Kualitas Audio',
+      type: 'link',
+      value: AUDIO_QUALITY_OPTIONS[audioQualityIndex],
+      onPress: handleCycleAudioQuality,
+    },
+  ];
+
+  const helpItems = [
+    {
+      key: 'help-center',
+      icon: 'help-circle',
+      label: 'Pusat Bantuan',
+      type: 'link',
+      onPress: () =>
+        showAlert(
+          'Pusat Bantuan VOIC',
+          'Butuh bantuan terkait simulasi atau akun? Hubungi tim dukungan VOIC melalui halaman bantuan resmi.'
+        ),
+    },
+    {
+      key: 'privacy-policy',
+      icon: 'shield',
+      label: 'Kebijakan Privasi',
+      type: 'link',
+      onPress: () =>
+        showAlert(
+          'Kebijakan Privasi',
+          'Rekaman dan catatan latihan tersimpan aman di akunmu. Kamera diproses langsung di perangkat dan video tidak dikirim ke server.'
+        ),
+    },
+    {
+      key: 'terms',
+      icon: 'file-text',
+      label: 'Syarat & Ketentuan',
+      type: 'link',
+      onPress: () =>
+        showAlert(
+          'Syarat & Ketentuan',
+          'Penggunaan layanan VOIC tunduk pada ketentuan layanan dan etika penggunaan platform latihan AI.'
+        ),
+    },
+  ];
+
+  const bottomPadding = Math.max(insets.bottom, 16) + 84;
 
   return (
     <View style={styles.container}>
-      <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) }]}>
-        <VoicLogo width={84} height={24} wordmarkColor={colors.textStrong} />
-        <View style={styles.headerBadge}>
-          <Text style={styles.headerLabel}>PROFIL</Text>
+      <View style={[styles.header, { paddingTop: Math.max(insets.top + 8, 16) }]}>
+        <View style={styles.headerLeft}>
+          <View style={styles.logoWrap}>
+            <VoicLogo width={88} height={25} wordmarkColor={colors.textStrong} />
+          </View>
+          <View style={styles.headerDivider} />
+          <Text style={styles.headerTitle} numberOfLines={1}>
+            Profil
+          </Text>
         </View>
+
+        <Pressable
+          onPress={handleScrollToSettings}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel="Buka Pengaturan"
+          style={({ pressed, hovered, focused }) => [
+            styles.headerIconButton,
+            hovered && styles.headerIconButtonHovered,
+            pressed && styles.headerIconButtonPressed,
+            focused && styles.headerIconButtonFocused,
+          ]}
+        >
+          <Feather name="settings" size={20} color={colors.textPrimary} />
+        </Pressable>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        {/* Identity card: selalu gelap di kedua tema, seperti panel navy di web */}
-        <LinearGradient
-          colors={heroColors.heroCardGradient}
-          style={styles.identityCard}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
+      <ScrollView
+        ref={scrollRef}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPadding }]}
+        showsVerticalScrollIndicator={false}
+      >
+        <Animated.View
+          style={[
+            styles.innerContent,
+            {
+              opacity: fadeAnim,
+              transform: [{ translateY: slideAnim }],
+            },
+          ]}
         >
-          <View style={styles.profileRow}>
-            <LinearGradient
-              colors={heroColors.buttonGradient}
-              style={styles.avatar}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-            >
-              <Text style={styles.avatarText}>
-                {(profile.name || 'V').trim().charAt(0).toUpperCase()}
-              </Text>
-            </LinearGradient>
+          <ProfileCard
+            profile={profile}
+            isLoadingStats={isLoadingStats}
+            onEditProfile={handleOpenEditProfile}
+          />
 
-            <View style={styles.profileInfo}>
-              <View style={styles.verifiedRow}>
-                <Text style={styles.name} numberOfLines={1}>
-                  {profile.name || 'Pengguna VOIC'}
-                </Text>
-                <View style={styles.verifiedBadge}>
-                  <Feather name="check-circle" size={12} color={heroColors.success} />
-                  <Text style={styles.verifiedText}>Aktif</Text>
-                </View>
-              </View>
-              <Text style={styles.email} numberOfLines={1}>
-                {profile.email || 'Email belum tersedia'}
-              </Text>
-            </View>
+          <ThemeSwitcher />
+
+          <View
+            onLayout={(event) => {
+              settingsOffsetY.current = event.nativeEvent.layout.y;
+            }}
+          >
+            <SettingsList title="Pengaturan" items={settingsItems} />
           </View>
 
-          <View style={styles.statsGrid}>
-            <View style={styles.statBox}>
-              <View style={styles.statIconWrap}>
-                <Feather name="layers" size={14} color={heroColors.accentCyan} />
-              </View>
-              <Text style={styles.statValue}>
-                {stats.completed_sessions ?? stats.total_sessions ?? 0}
-              </Text>
-              <Text style={styles.statLabel}>TELEPON SELESAI</Text>
-            </View>
+          <SettingsList title="Bantuan & Tentang" items={helpItems} />
 
-            <View style={styles.statBox}>
-              <View style={styles.statIconWrap}>
-                <Feather name="clock" size={14} color={heroColors.warningText} />
-              </View>
-              <Text style={styles.statValue}>{stats.total_minutes ?? 0}</Text>
-              <Text style={styles.statLabel}>MENIT NGOBROL</Text>
-            </View>
-          </View>
-        </LinearGradient>
-
-        {/* Tampilan: Sistem / Terang / Gelap */}
-        <View style={styles.settingCard}>
-          <View style={styles.settingHeader}>
-            <View style={styles.infoIconBox}>
-              <Feather name="droplet" size={18} color={colors.accentCyan} />
-            </View>
-            <View style={styles.noteCopy}>
-              <Text style={styles.noteTitle}>Tampilan Aplikasi</Text>
-              <Text style={styles.noteText}>
-                Pilih tema terang seperti versi web, tema gelap, atau ikuti pengaturan perangkat.
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.themeSegment} accessibilityRole="radiogroup">
-            {THEME_OPTIONS.map((option) => {
-              const isActive = preference === option.key;
-              return (
-                <TouchableOpacity
-                  key={option.key}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: isActive }}
-                  accessibilityLabel={`Tema ${option.label}`}
-                  onPress={() => setPreference(option.key)}
-                  style={[styles.themeOption, isActive && styles.themeOptionActive]}
-                  activeOpacity={0.85}
-                >
-                  <Feather
-                    name={option.icon}
-                    size={15}
-                    color={isActive ? colors.primaryLight : colors.textMuted}
-                  />
-                  <Text style={[styles.themeOptionText, isActive && styles.themeOptionTextActive]}>
-                    {option.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </View>
-
-        {/* Security & Privacy Card */}
-        <View style={styles.infoCard}>
-          <View style={styles.infoIconBox}>
-            <Feather name="shield" size={18} color={colors.accentCyan} />
-          </View>
-          <View style={styles.noteCopy}>
-            <Text style={styles.noteTitle}>Privasi & Keamanan Data VOIC</Text>
-            <Text style={styles.noteText}>
-              Rekaman dan catatan telepon tersimpan di akunmu. Kamera dibaca langsung di HP, videonya tidak dikirim ke server.
+          <Pressable
+            onPress={confirmLogout}
+            disabled={isLoggingOut}
+            accessibilityRole="button"
+            accessibilityLabel="Keluar dari akun VOIC"
+            style={({ pressed, hovered, focused }) => [
+              styles.logoutButton,
+              hovered && styles.logoutButtonHovered,
+              pressed && styles.logoutButtonPressed,
+              focused && styles.logoutButtonFocused,
+            ]}
+          >
+            {isLoggingOut ? (
+              <ActivityIndicator size="small" color={colors.dangerText} />
+            ) : (
+              <Feather name="log-out" size={18} color={colors.dangerText} />
+            )}
+            <Text style={styles.logoutText}>
+              {isLoggingOut ? 'Mengakhiri sesi...' : 'Keluar'}
             </Text>
-          </View>
-        </View>
+          </Pressable>
 
-        <TouchableOpacity
-          style={styles.logoutButton}
-          onPress={confirmLogout}
-          disabled={isLoggingOut}
-          activeOpacity={0.85}
-        >
-          {isLoggingOut ? (
-            <ActivityIndicator color={colors.danger} />
-          ) : (
-            <Feather name="log-out" size={17} color={colors.dangerText} />
-          )}
-          <Text style={styles.logoutText}>
-            {isLoggingOut ? 'Mengakhiri sesi...' : 'Keluar dari Akun VOIC'}
-          </Text>
-        </TouchableOpacity>
-
-        <View style={{ height: 90 }} />
+          <Text style={styles.versionText}>VOIC Mobile v{APP_VERSION}</Text>
+        </Animated.View>
       </ScrollView>
 
       <ConfirmModal
@@ -209,20 +339,70 @@ export default function ProfileScreen({ user, onLogout }) {
         icon="log-out"
         tone="danger"
         title="Keluar dari VOIC?"
-        message="Kamu perlu masuk lagi buat lanjut latihan."
+        message="Kamu perlu masuk lagi untuk melanjutkan latihan."
         cancelLabel="Batal"
         confirmLabel="Keluar"
         isLoading={isLoggingOut}
         onCancel={() => setShowLogoutConfirm(false)}
         onConfirm={handleLogout}
       />
+
+      <Modal
+        visible={showEditModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowEditModal(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Edit Profil</Text>
+            <Text style={styles.modalSubtitle}>Perbarui nama tampilan akun VOIC kamu.</Text>
+
+            <TextInput
+              value={draftName}
+              onChangeText={setDraftName}
+              placeholder="Nama lengkap"
+              placeholderTextColor={colors.textSecondary}
+              style={styles.modalInput}
+              autoFocus
+              maxLength={60}
+            />
+
+            <View style={styles.modalActions}>
+              <Pressable
+                onPress={() => setShowEditModal(false)}
+                accessibilityRole="button"
+                style={({ pressed, hovered }) => [
+                  styles.modalCancelBtn,
+                  (hovered || pressed) && styles.modalBtnActive,
+                ]}
+              >
+                <Text style={styles.modalCancelText}>Batal</Text>
+              </Pressable>
+              <Pressable
+                onPress={handleSaveEditProfile}
+                accessibilityRole="button"
+                style={({ pressed, hovered }) => [
+                  styles.modalSaveBtn,
+                  (hovered || pressed) && styles.modalSaveBtnActive,
+                ]}
+              >
+                <Text style={styles.modalSaveText}>Simpan</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
 
 const createStyles = (colors) =>
   StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.background },
+    container: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
     header: {
       paddingHorizontal: 20,
       paddingBottom: 14,
@@ -233,158 +413,172 @@ const createStyles = (colors) =>
       borderBottomWidth: 1,
       borderBottomColor: colors.border,
     },
-    headerBadge: {
-      backgroundColor: colors.tint,
-      borderWidth: 1,
-      borderColor: colors.tintBorder,
-      paddingHorizontal: 10,
-      paddingVertical: 4,
-      borderRadius: 999,
-    },
-    headerLabel: { color: colors.accentCyan, fontSize: 10, fontWeight: '800', letterSpacing: 0.8 },
-    content: { padding: 18 },
-
-    identityCard: {
-      borderRadius: 24,
-      borderWidth: 1,
-      borderColor: heroColors.cardBorder,
-      padding: 20,
-      marginBottom: 16,
-    },
-    profileRow: {
+    headerLeft: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 14,
-      paddingBottom: 18,
-      borderBottomWidth: 1,
-      borderBottomColor: heroColors.border,
-    },
-    avatar: {
-      width: 58,
-      height: 58,
-      borderRadius: 18,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    avatarText: { color: heroColors.onPrimary, fontSize: 22, fontWeight: '800' },
-    profileInfo: { flex: 1, minWidth: 0 },
-    verifiedRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    name: { color: heroColors.textStrong, fontSize: 17, fontWeight: '800', flexShrink: 1 },
-    verifiedBadge: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      backgroundColor: heroColors.successSoft,
-      paddingHorizontal: 8,
-      paddingVertical: 2.5,
-      borderRadius: 999,
-    },
-    verifiedText: { color: heroColors.successText, fontSize: 10, fontWeight: '700' },
-    email: { color: heroColors.textSecondary, fontSize: 13, marginTop: 4 },
-    statsGrid: {
-      flexDirection: 'row',
       gap: 12,
-      marginTop: 18,
-    },
-    statBox: {
       flex: 1,
-      backgroundColor: heroColors.fill,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: heroColors.border,
-      padding: 14,
+      minWidth: 0,
     },
-    statIconWrap: {
-      width: 28,
-      height: 28,
-      borderRadius: 8,
-      backgroundColor: heroColors.hairline,
-      alignItems: 'center',
+    logoWrap: {
+      flexShrink: 0,
       justifyContent: 'center',
-      marginBottom: 8,
     },
-    statValue: { color: heroColors.textStrong, fontSize: 22, fontWeight: '800' },
-    statLabel: {
-      color: heroColors.textMuted,
-      fontSize: 9.5,
-      fontWeight: '800',
-      marginTop: 4,
-      letterSpacing: 0.5,
+    headerDivider: {
+      width: 1,
+      height: 18,
+      backgroundColor: colors.borderStrong,
     },
-
-    settingCard: {
-      padding: 16,
-      borderRadius: 20,
-      backgroundColor: colors.card,
-      borderWidth: 1,
-      borderColor: colors.border,
-      marginBottom: 14,
+    headerTitle: {
+      color: colors.textStrong,
+      fontSize: 16,
+      fontWeight: '700',
+      letterSpacing: 0.1,
     },
-    settingHeader: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: 12,
-    },
-    themeSegment: {
-      flexDirection: 'row',
-      gap: 6,
-      marginTop: 14,
-      padding: 4,
+    headerIconButton: {
+      width: 44,
+      height: 44,
       borderRadius: 14,
-      backgroundColor: colors.inset,
-      borderWidth: 1,
-      borderColor: colors.hairline,
-    },
-    themeOption: {
-      flex: 1,
-      minHeight: 44,
-      flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
-      gap: 7,
-      borderRadius: 10,
-      borderWidth: 1,
-      borderColor: 'transparent',
-    },
-    themeOptionActive: {
-      backgroundColor: colors.card,
-      borderColor: colors.tintBorder,
-    },
-    themeOptionText: { color: colors.textSecondary, fontSize: 12.5, fontWeight: '600' },
-    themeOptionTextActive: { color: colors.textStrong, fontWeight: '800' },
-
-    infoCard: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: 12,
-      padding: 16,
-      borderRadius: 20,
-      backgroundColor: colors.card,
+      backgroundColor: colors.fill,
       borderWidth: 1,
       borderColor: colors.border,
+      flexShrink: 0,
     },
-    infoIconBox: {
-      width: 36,
-      height: 36,
-      borderRadius: 12,
+    headerIconButtonHovered: {
       backgroundColor: colors.tint,
-      alignItems: 'center',
-      justifyContent: 'center',
+      borderColor: colors.tintBorder,
     },
-    noteCopy: { flex: 1 },
-    noteTitle: { color: colors.textPrimary, fontSize: 13.5, fontWeight: '800' },
-    noteText: { color: colors.textSecondary, fontSize: 12, lineHeight: 18, marginTop: 4 },
+    headerIconButtonPressed: {
+      backgroundColor: colors.tint,
+      transform: [{ scale: 0.96 }],
+    },
+    headerIconButtonFocused: {
+      borderColor: colors.primaryLight,
+    },
+    scrollContent: {
+      paddingHorizontal: 16,
+      paddingTop: 16,
+    },
+    innerContent: {
+      width: '100%',
+      maxWidth: 480,
+      alignSelf: 'center',
+      gap: 16,
+    },
     logoutButton: {
       minHeight: 52,
+      width: '100%',
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
       gap: 10,
-      marginTop: 20,
+      marginTop: 4,
       borderRadius: 16,
-      borderWidth: 1,
+      borderWidth: 1.5,
       borderColor: colors.dangerBorder,
       backgroundColor: colors.dangerSoft,
     },
-    logoutText: { color: colors.dangerText, fontSize: 14, fontWeight: '800' },
+    logoutButtonHovered: {
+      backgroundColor: 'rgba(239, 68, 68, 0.16)',
+      borderColor: colors.danger,
+    },
+    logoutButtonPressed: {
+      backgroundColor: 'rgba(239, 68, 68, 0.22)',
+      transform: [{ scale: 0.99 }],
+    },
+    logoutButtonFocused: {
+      borderColor: colors.dangerText,
+    },
+    logoutText: {
+      color: colors.dangerText,
+      fontSize: 15,
+      fontWeight: '700',
+    },
+    versionText: {
+      color: colors.textSecondary,
+      fontSize: 12,
+      fontWeight: '500',
+      textAlign: 'center',
+      marginTop: 4,
+      marginBottom: 8,
+    },
+    modalBackdrop: {
+      flex: 1,
+      backgroundColor: colors.scrim,
+      justifyContent: 'center',
+      alignItems: 'center',
+      paddingHorizontal: 24,
+    },
+    modalCard: {
+      width: '100%',
+      maxWidth: 380,
+      backgroundColor: colors.card,
+      borderRadius: 24,
+      borderWidth: 1,
+      borderColor: colors.cardBorder,
+      padding: 20,
+    },
+    modalTitle: {
+      color: colors.textStrong,
+      fontSize: 17,
+      fontWeight: '800',
+    },
+    modalSubtitle: {
+      color: colors.textSecondary,
+      fontSize: 13,
+      marginTop: 4,
+      marginBottom: 14,
+    },
+    modalInput: {
+      minHeight: 48,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      backgroundColor: colors.inset,
+      paddingHorizontal: 14,
+      color: colors.textPrimary,
+      fontSize: 14,
+      fontWeight: '600',
+    },
+    modalActions: {
+      flexDirection: 'row',
+      gap: 10,
+      marginTop: 18,
+    },
+    modalCancelBtn: {
+      flex: 1,
+      minHeight: 48,
+      borderRadius: 14,
+      backgroundColor: colors.inset,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    modalBtnActive: {
+      opacity: 0.85,
+    },
+    modalCancelText: {
+      color: colors.textSecondary,
+      fontSize: 14,
+      fontWeight: '700',
+    },
+    modalSaveBtn: {
+      flex: 1,
+      minHeight: 48,
+      borderRadius: 14,
+      backgroundColor: colors.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    modalSaveBtnActive: {
+      backgroundColor: colors.primaryHover,
+    },
+    modalSaveText: {
+      color: colors.onPrimary,
+      fontSize: 14,
+      fontWeight: '700',
+    },
   });

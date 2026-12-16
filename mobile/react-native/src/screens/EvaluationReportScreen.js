@@ -1,1016 +1,888 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
+  AccessibilityInfo,
+  Animated,
+  Pressable,
   ScrollView,
-  TouchableOpacity,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import QRCode from 'react-native-qrcode-svg';
 import { useTheme } from '../constants/ThemeContext';
-import { heroColors, getModeAccent, withAlpha, modeKeyForRoleType } from '../constants/theme';
+import { getModeAccent, heroColors, modeKeyForRoleType } from '../constants/theme';
+import { apiService } from '../services/apiService';
+import {
+  METRIC_TARGETS,
+  REPORT_LOADING_CONFIG,
+  SECTION_STATUS,
+  buildKeyMoments,
+  buildStructuredFeedback,
+  evaluateMetricStatus,
+  formatClockTimestamp,
+  getStrings,
+  isShortSession,
+} from '../data/reportConfig';
+import ConfirmModal from '../components/ConfirmModal';
+import SessionSummaryHeader from '../components/SessionSummaryHeader';
+import ShortSessionNotice from '../components/ShortSessionNotice';
+import MetricCard from '../components/MetricCard';
+import FeedbackSection from '../components/FeedbackSection';
+import KeyMomentList from '../components/KeyMomentList';
+import TranscriptSheet from '../components/TranscriptSheet';
+import NextStepActions from '../components/NextStepActions';
+import ShareNoteCard from '../components/ShareNoteCard';
 
-export default function EvaluationReportScreen({ report, role, modeKey, onBackToHome }) {
+const SCENARIO_TITLES = {
+  wawancara: { id: 'Wawancara Kerja', en: 'Job Interview' },
+  sidang: { id: 'Sidang Skripsi', en: 'Thesis Defense' },
+  pitching: { id: 'Pitching Startup', en: 'Startup Pitch' },
+};
+
+const TRACKED_SECTIONS = [
+  'summary',
+  'metrics',
+  'strengths',
+  'improvements',
+  'nextTarget',
+  'keyMoments',
+  'shareLink',
+];
+
+export default function EvaluationReportScreen({
+  report: initialReport,
+  role,
+  scenario,
+  language: propLanguage,
+  modeKey,
+  onPracticeAgain,
+  onTryOtherScenario,
+  onBackToHome,
+}) {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const accent = getModeAccent(
-    modeKey || modeKeyForRoleType(role?.role_type || report?.ai_role?.role_type || report?.aiRole?.role_type)
+
+  const [reportData, setReportData] = useState(initialReport);
+  useEffect(() => {
+    setReportData(initialReport);
+  }, [initialReport]);
+
+  const resolvedModeKey =
+    modeKey ||
+    modeKeyForRoleType(
+      role?.role_type || reportData?.ai_role?.role_type || reportData?.aiRole?.role_type
+    );
+  const accent = getModeAccent(resolvedModeKey);
+
+  const band = reportData?.report || reportData?.feedback_notes?.exam_report || null;
+  const coach = reportData?.coach_report || reportData?.feedback_notes?.coach_report || null;
+
+  const sessionLanguage =
+    propLanguage || coach?.language || band?.language || reportData?.language || 'id';
+  const lang = sessionLanguage === 'en' ? 'en' : 'id';
+  const t = useMemo(() => getStrings(lang), [lang]);
+
+  const stats = coach?.stats || band?.stats || {};
+  const durationSeconds = Number(reportData?.duration_seconds || stats?.speaking_seconds || 0);
+  const userTurns = Number(stats?.turns ?? stats?.answers ?? 0);
+  const totalWords = Number(stats?.total_words ?? 0);
+  const wpm = Number(stats?.average_wpm ?? 0);
+  const fillerCount = Number(stats?.filler_count ?? 0);
+
+  const shortSession = isShortSession(durationSeconds, userTurns);
+  const isCoachPendingOnServer = coach?.summary_source === 'pending';
+  const shareUrl = reportData?.share_url || reportData?.report_url || '';
+
+  const computeInitialStatuses = useCallback(
+    (isPendingServer, isShort, hasShare) => ({
+      summary: isShort
+        ? SECTION_STATUS.InsufficientData
+        : isPendingServer
+          ? SECTION_STATUS.Pending
+          : SECTION_STATUS.Ready,
+      metrics: isShort ? SECTION_STATUS.InsufficientData : SECTION_STATUS.Ready,
+      strengths: isShort
+        ? SECTION_STATUS.InsufficientData
+        : isPendingServer
+          ? SECTION_STATUS.Pending
+          : SECTION_STATUS.Ready,
+      improvements: isShort
+        ? SECTION_STATUS.InsufficientData
+        : isPendingServer
+          ? SECTION_STATUS.Pending
+          : SECTION_STATUS.Ready,
+      nextTarget: isShort
+        ? SECTION_STATUS.InsufficientData
+        : isPendingServer
+          ? SECTION_STATUS.Pending
+          : SECTION_STATUS.Ready,
+      keyMoments: isShort ? SECTION_STATUS.InsufficientData : SECTION_STATUS.Ready,
+      shareLink: hasShare ? SECTION_STATUS.Ready : SECTION_STATUS.InsufficientData,
+    }),
+    []
   );
-  const band = report?.report || report?.feedback_notes?.exam_report || null;
-  const coach = report?.coach_report || report?.feedback_notes?.coach_report || null;
-  const isCoach = (report?.session_type === 'coach' || Boolean(coach)) && !band;
 
-  const overallScore = Number(report?.overall_score || 0);
-  const faceScore = Number(report?.face_score || 0);
-  const voiceScore = Number(report?.voice_score || 0);
-  const durationSeconds = Number(report?.duration_seconds || 0);
-  const aiConclusion = report?.ai_conclusion || 'Belum ada jawaban yang dinilai.';
+  const [sectionStatus, setSectionStatus] = useState(() =>
+    computeInitialStatuses(isCoachPendingOnServer, shortSession, Boolean(shareUrl))
+  );
+  const [isSlowLoading, setIsSlowLoading] = useState(false);
+  const [previousStats, setPreviousStats] = useState(null);
+  const [showTranscript, setShowTranscript] = useState(false);
+  const [showUnsavedModal, setShowUnsavedModal] = useState(false);
+  const [reduceMotion, setReduceMotion] = useState(false);
 
-  const criteriaMap = band?.criteria || {};
-  const criteriaList = [
-    { key: 'fluency', fallbackLabel: 'Kelancaran & Alur', icon: 'waveform', iconType: 'mci', color: heroColors.primaryLight },
-    { key: 'vocabulary', fallbackLabel: 'Kosakata & Istilah', icon: 'text', iconType: 'ion', color: heroColors.textAccent },
-    { key: 'structure', fallbackLabel: 'Isi & Struktur', icon: 'git-branch-outline', iconType: 'ion', color: '#34D399' },
-    { key: 'delivery', fallbackLabel: 'Delivery & Kepercayaan Diri', icon: 'eye', iconType: 'ion', color: heroColors.accentCyan },
-  ].map((item) => {
-    const serverItem = criteriaMap[item.key];
-    return {
-      ...item,
-      label: serverItem?.label || item.fallbackLabel,
-      band: serverItem ? Number(serverItem.band || 0) : null,
-      description: serverItem?.description || '',
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const bannerAnim = useRef(new Animated.Value(1)).current;
+  const summaryPulseAnim = useRef(new Animated.Value(0.35)).current;
+
+  useEffect(() => {
+    let mounted = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((enabled) => {
+        if (!mounted) return;
+        setReduceMotion(Boolean(enabled));
+        if (enabled) {
+          fadeAnim.setValue(1);
+        } else {
+          Animated.timing(fadeAnim, {
+            toValue: 1,
+            duration: 240,
+            useNativeDriver: true,
+          }).start();
+        }
+      })
+      .catch(() => fadeAnim.setValue(1));
+    return () => {
+      mounted = false;
     };
-  });
+  }, [fadeAnim]);
 
-  const stats = band?.stats || coach?.stats || null;
-  const answers = Array.isArray(band?.answers) ? band.answers : [];
-  const fillerEntries = stats?.fillers ? Object.entries(stats.fillers) : [];
+  // Sinkronkan status bila reportData berubah dari server
+  useEffect(() => {
+    setSectionStatus(
+      computeInitialStatuses(
+        coach?.summary_source === 'pending',
+        shortSession,
+        Boolean(reportData?.share_url || reportData?.report_url)
+      )
+    );
+  }, [coach?.summary_source, shortSession, reportData?.share_url, reportData?.report_url, computeInitialStatuses]);
 
-  const strengths = isCoach
-    ? coach?.strengths || []
-    : band?.strengths || report?.feedback_notes?.strengths || [];
-  const improvements = isCoach
-    ? coach?.practice || []
-    : (band?.focus || []).map((item) => `${item.title}: ${item.drill}`);
-  const taughtPhrases = isCoach ? coach?.phrases || [] : [];
+  const pendingCount = useMemo(
+    () =>
+      TRACKED_SECTIONS.filter((key) => sectionStatus[key] === SECTION_STATUS.Pending).length,
+    [sectionStatus]
+  );
+  const completedCount = TRACKED_SECTIONS.length - pendingCount;
+  const hasAnyPending = pendingCount > 0;
 
-  const verificationUrl = report?.share_url || report?.report_url || '';
+  // Animasi skeleton ringkasan utama saat pending
+  useEffect(() => {
+    if (sectionStatus.summary !== SECTION_STATUS.Pending) return undefined;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(summaryPulseAnim, { toValue: 0.75, duration: 650, useNativeDriver: true }),
+        Animated.timing(summaryPulseAnim, { toValue: 0.35, duration: 650, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [sectionStatus.summary, summaryPulseAnim]);
 
-  const formatDuration = (totalSec) => {
+  // Transisi banner loading otomatis hilang saat semua bagian selesai/gagal
+  useEffect(() => {
+    if (reduceMotion) {
+      bannerAnim.setValue(hasAnyPending ? 1 : 0);
+      return;
+    }
+    Animated.timing(bannerAnim, {
+      toValue: hasAnyPending ? 1 : 0,
+      duration: 240,
+      useNativeDriver: true,
+    }).start();
+  }, [hasAnyPending, reduceMotion, bannerAnim]);
+
+  const refreshSessionFromHistory = useCallback(
+    async (targetSections = null) => {
+      try {
+        const res = await apiService.getPracticeHistory();
+        if (res?.success && Array.isArray(res?.sessions?.data)) {
+          const currentId = reportData?.id || reportData?.session_id;
+          const updatedSession = res.sessions.data.find((item) => item.id === currentId);
+          if (updatedSession) {
+            const updatedCoach =
+              updatedSession.feedback_notes?.coach_report || updatedSession.coach_report;
+            if (updatedCoach && updatedCoach.summary_source !== 'pending') {
+              setReportData((prev) => ({
+                ...prev,
+                ...updatedSession,
+                coach_report: updatedCoach,
+              }));
+              return true;
+            }
+          }
+
+          const previousSameMode = res.sessions.data.find((item) => {
+            const itemMode = modeKeyForRoleType(item?.ai_role?.role_type || item?.aiRole?.role_type);
+            return itemMode === resolvedModeKey && item.id !== currentId;
+          });
+          if (previousSameMode) {
+            const prevCoach =
+              previousSameMode.feedback_notes?.coach_report || previousSameMode.coach_report;
+            const prevBand =
+              previousSameMode.feedback_notes?.exam_report || previousSameMode.report;
+            const prevStats = prevCoach?.stats || prevBand?.stats || null;
+            if (prevStats) {
+              setPreviousStats(prevStats);
+            }
+          }
+        }
+      } catch (e) {
+        if (Array.isArray(targetSections)) {
+          setSectionStatus((prev) => {
+            const next = { ...prev };
+            targetSections.forEach((sec) => {
+              next[sec] = SECTION_STATUS.Failed;
+            });
+            return next;
+          });
+        }
+      }
+      return false;
+    },
+    [reportData?.id, reportData?.session_id, resolvedModeKey]
+  );
+
+  // Ambil riwayat perbandingan saat mount
+  useEffect(() => {
+    refreshSessionFromHistory();
+  }, [refreshSessionFromHistory]);
+
+  // Polling + timer slowWarningMs (15s) & timeoutMs (45s) selama ada bagian pending
+  useEffect(() => {
+    if (!hasAnyPending) {
+      setIsSlowLoading(false);
+      return undefined;
+    }
+
+    const slowTimer = setTimeout(() => {
+      setIsSlowLoading(true);
+    }, REPORT_LOADING_CONFIG.slowWarningMs);
+
+    const timeoutTimer = setTimeout(() => {
+      setSectionStatus((prev) => {
+        const next = { ...prev };
+        TRACKED_SECTIONS.forEach((key) => {
+          if (next[key] === SECTION_STATUS.Pending) {
+            next[key] = SECTION_STATUS.Failed;
+          }
+        });
+        return next;
+      });
+      setIsSlowLoading(false);
+    }, REPORT_LOADING_CONFIG.timeoutMs);
+
+    const pollTimer = setInterval(() => {
+      refreshSessionFromHistory();
+    }, REPORT_LOADING_CONFIG.pollIntervalMs);
+
+    return () => {
+      clearTimeout(slowTimer);
+      clearTimeout(timeoutTimer);
+      clearInterval(pollTimer);
+    };
+  }, [hasAnyPending, refreshSessionFromHistory]);
+
+  const handleRetrySection = useCallback(
+    async (sectionKey) => {
+      setSectionStatus((prev) => ({ ...prev, [sectionKey]: SECTION_STATUS.Pending }));
+      const resolved = await refreshSessionFromHistory([sectionKey]);
+      if (!resolved) {
+        setSectionStatus((prev) =>
+          prev[sectionKey] === SECTION_STATUS.Pending
+            ? { ...prev, [sectionKey]: SECTION_STATUS.Failed }
+            : prev
+        );
+      }
+    },
+    [refreshSessionFromHistory]
+  );
+
+  // Susun transkrip dari reportData.messages atau band.answers
+  const transcriptMessages = useMemo(() => {
+    const rawMessages = Array.isArray(reportData?.messages) ? reportData.messages : [];
+    if (rawMessages.length > 0) {
+      return rawMessages.map((msg, idx) => ({
+        id: msg.id || idx,
+        sender: msg.sender === 'user' ? 'user' : 'ai',
+        message: msg.message || msg.text || '',
+        timestamp:
+          msg.timestamp_seconds != null
+            ? formatClockTimestamp(msg.timestamp_seconds)
+            : msg.meta?.timestamp_seconds != null
+              ? formatClockTimestamp(msg.meta.timestamp_seconds)
+              : '',
+      }));
+    }
+
+    const answers = Array.isArray(band?.answers) ? band.answers : [];
+    const flattened = [];
+    answers.forEach((ans, idx) => {
+      if (ans.question) {
+        flattened.push({ id: `q-${idx}`, sender: 'ai', message: ans.question, timestamp: '' });
+      }
+      if (ans.answer) {
+        flattened.push({ id: `a-${idx}`, sender: 'user', message: ans.answer, timestamp: '' });
+      }
+    });
+    return flattened;
+  }, [reportData?.messages, band?.answers]);
+
+  const userMessages = useMemo(
+    () => transcriptMessages.filter((m) => m.sender === 'user'),
+    [transcriptMessages]
+  );
+
+  const scenarioTitle = SCENARIO_TITLES[resolvedModeKey]?.[lang] || SCENARIO_TITLES.wawancara[lang];
+  const roleTitle = role?.title || role?.name || reportData?.ai_role?.title || 'AI Coach';
+  const topicName = scenario?.name || reportData?.topic || '';
+  const roleSubtitle =
+    topicName && topicName.toLowerCase() !== scenarioTitle.toLowerCase()
+      ? `${roleTitle} · ${topicName}`
+      : roleTitle;
+
+  const rawStrengths =
+    coach?.strengths || band?.strengths || reportData?.feedback_notes?.strengths || [];
+  const rawImprovements =
+    coach?.practice ||
+    (band?.focus || []).map((f) => `${f.title}: ${f.drill}`) ||
+    reportData?.feedback_notes?.improvements ||
+    [];
+
+  const structuredStrengths = useMemo(
+    () => buildStructuredFeedback(rawStrengths, userMessages, 'strength', lang),
+    [rawStrengths, userMessages, lang]
+  );
+
+  const structuredImprovements = useMemo(
+    () => buildStructuredFeedback(rawImprovements, userMessages, 'improvement', lang),
+    [rawImprovements, userMessages, lang]
+  );
+
+  const keyMoments = useMemo(
+    () => buildKeyMoments(transcriptMessages, band?.answers || [], lang),
+    [transcriptMessages, band?.answers, lang]
+  );
+
+  // Ringkasan & target hanya diambil dari data percakapan saat status "ready"
+  const mainInsightText =
+    sectionStatus.summary === SECTION_STATUS.Ready
+      ? structuredStrengths[0]?.observation || reportData?.ai_conclusion || ''
+      : '';
+
+  const nextTargetText =
+    sectionStatus.nextTarget === SECTION_STATUS.Ready
+      ? structuredImprovements[0]?.observation || ''
+      : '';
+
+  const formatDelta = (currentVal, prevVal, unit = '') => {
+    if (prevVal == null || Number.isNaN(Number(prevVal))) return '';
+    const diff = Number(currentVal) - Number(prevVal);
+    if (diff === 0) return '';
+    const sign = diff > 0 ? '+' : '';
+    return `${sign}${diff}${unit ? ` ${unit}` : ''} ${t.vsPrevious}`;
+  };
+
+  const turnsStatus = evaluateMetricStatus('turns', userTurns, lang);
+  const wordsStatus = evaluateMetricStatus('words', totalWords, lang);
+  const wpmStatus = evaluateMetricStatus('wpm', wpm, lang);
+  const fillersStatus = evaluateMetricStatus('fillers', fillerCount, lang);
+
+  const formatDurationText = (totalSec) => {
     const m = Math.floor(totalSec / 60);
     const s = totalSec % 60;
-    return `${m > 0 ? `${m} menit ` : ''}${s} detik`;
+    if (m > 0 && s > 0) return `${m} ${t.minuteUnit} ${s} ${t.secondUnit}`;
+    if (m > 0) return `${m} ${t.minuteUnit}`;
+    return `${s} ${t.secondUnit}`;
   };
 
-  const getBandColor = (val, palette = colors) => {
-    const n = Number(val || 0);
-    if (n >= 6.5) return palette.success;
-    if (n >= 5.0) return palette.warning;
-    return palette.danger;
-  };
-
-  const getScoreColor = (score, palette = colors) => {
-    if (score >= 80) return palette.success;
-    if (score >= 65) return palette.warning;
-    return palette.danger;
-  };
-
-  const bandNumber = band ? Number(band.overall_band || 0).toFixed(1) : overallScore.toFixed(1);
-  const bandLevel = band?.level || (overallScore >= 80 ? 'Sangat Siap' : overallScore >= 55 ? 'Berkembang' : 'Perlu Latihan');
-  // Lingkaran skor berada di kartu hero (selalu gelap), jadi memakai palet hero.
-  const scoreColor = band ? getBandColor(band.overall_band, heroColors) : getScoreColor(overallScore, heroColors);
-
-  const renderCriterionIcon = (item) => {
-    if (item.iconType === 'mci') {
-      return <MaterialCommunityIcons name={item.icon} size={15} color={item.color} />;
+  const sessionDateText = useMemo(() => {
+    const rawDate = reportData?.created_at || reportData?.updated_at;
+    if (!rawDate) return '';
+    try {
+      return new Date(rawDate).toLocaleDateString(lang === 'en' ? 'en-US' : 'id-ID', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      });
+    } catch (e) {
+      return '';
     }
-    return <Ionicons name={item.icon} size={15} color={item.color} />;
+  }, [reportData?.created_at, reportData?.updated_at, lang]);
+
+  const handleRequestClose = () => {
+    if (hasAnyPending) {
+      setShowUnsavedModal(true);
+      return;
+    }
+    onBackToHome?.();
   };
 
-  const noteBadgeColor = (type) => {
-    if (type === 'good') return colors.success;
-    if (type === 'warn') return colors.warning;
-    return colors.accentCyan;
-  };
+  const progressText = t.loadingProgress
+    .replace('{done}', String(completedCount))
+    .replace('{total}', String(TRACKED_SECTIONS.length));
+
+  if (!reportData) {
+    return (
+      <View style={styles.container}>
+        <SessionSummaryHeader
+          accent={accent}
+          scenarioTitle={scenarioTitle}
+          roleSubtitle={roleSubtitle}
+          language={lang}
+          onClose={handleRequestClose}
+        />
+        <View style={styles.errorState}>
+          <View style={styles.errorIconBox}>
+            <Feather name="alert-circle" size={24} color={colors.warningText} />
+          </View>
+          <Text style={styles.errorTitle}>{t.errorTitle}</Text>
+          <Text style={styles.errorSubtitle}>{t.errorSubtitle}</Text>
+          <Pressable
+            onPress={() => refreshSessionFromHistory()}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.retryBtn, pressed && { transform: [{ scale: 0.98 }] }]}
+          >
+            <Feather name="refresh-cw" size={15} color={colors.onPrimary} />
+            <Text style={styles.retryBtnText}>{t.retry}</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
-      {/* Gradient Header */}
-      <LinearGradient
-        colors={accent.headerGradient}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={[styles.header, { paddingTop: Math.max(insets.top + 12, 46) }]}
+      <SessionSummaryHeader
+        accent={accent}
+        scenarioTitle={scenarioTitle}
+        roleSubtitle={roleSubtitle}
+        language={lang}
+        onClose={handleRequestClose}
+      />
+
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: Math.max(insets.bottom, 16) + 24 },
+        ]}
+        showsVerticalScrollIndicator={false}
       >
-        <View
-          style={[
-            styles.headerAwardIconWrapper,
-            {
-              backgroundColor: withAlpha(accent.rgb, 0.16),
-              borderColor: withAlpha(accent.rgb, 0.4),
-            },
-          ]}
-        >
-          <Feather name={isCoach ? 'message-circle' : 'award'} size={34} color={accent.light} />
-        </View>
-        <Text style={styles.headerTitle}>{isCoach ? 'Catatan telepon' : 'Rapor Anda'}</Text>
-        <Text style={styles.headerSubtitle}>
-          {isCoach ? (coach?.coach_title || 'Telepon latihan') : 'Ujian lama • Evaluasi AI Lengkap'}
-        </Text>
-        <TouchableOpacity
-          onPress={onBackToHome}
-          style={[styles.closeButton, { top: Math.max(insets.top + 12, 46) }]}
-        >
-          <Feather name="x" size={20} color="#FFFFFF" />
-        </TouchableOpacity>
-      </LinearGradient>
-
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        {/* Hero Score Card */}
-        {isCoach ? (
-          <LinearGradient
-            colors={heroColors.heroCardGradient}
-            style={[styles.scoreHeroCard, { shadowColor: accent.main }]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-          >
-            <View style={[styles.heroGlowOrb, { backgroundColor: withAlpha(accent.rgb, 0.22) }]} />
-            <View style={styles.coachHeroBadge}>
-              <MaterialCommunityIcons name="phone-outline" size={16} color={heroColors.accentCyan} />
-              <Text style={styles.coachHeroBadgeText}>DARI OBROLAN TADI</Text>
-            </View>
-            <Text style={styles.coachHeroTitle}>{coach?.coach_title || 'Telepon latihan'}</Text>
-            <Text style={styles.coachHeroSubtitle}>
-              Bukan nilai: cuma catatan dari yang kamu omongin tadi, biar telepon berikutnya makin enak.
-            </Text>
-
-            <View style={styles.chipsGrid}>
-              <View style={styles.chipBox}>
-                <Text style={styles.chipLabel}>Giliran ngobrol</Text>
-                <Text style={[styles.chipValue, { color: heroColors.accentCyan }]}>
-                  {`${stats?.turns ?? 0}x`}
+        <Animated.View style={[styles.innerWrap, { opacity: fadeAnim }]}>
+          {/* Banner loading bertahap: hanya tampil saat ada bagian "pending" */}
+          {hasAnyPending && (
+            <Animated.View style={[styles.loadingBanner, { opacity: bannerAnim }]}>
+              <View style={styles.loadingTopRow}>
+                <Feather name="loader" size={15} color={colors.accentCyan} />
+                <Text style={styles.loadingBannerText}>
+                  {isSlowLoading ? t.loadingSlowWarning : t.loadingText}
                 </Text>
               </View>
-              <View style={styles.chipBox}>
-                <Text style={styles.chipLabel}>Kata diucapkan</Text>
-                <Text style={[styles.chipValue, { color: heroColors.primaryLight }]}>
-                  {`${stats?.total_words ?? 0}`}
-                </Text>
-              </View>
-              <View style={styles.chipBox}>
-                <Text style={styles.chipLabel}>Tempo</Text>
-                <Text style={[styles.chipValue, { color: '#34D399' }]}>
-                  {stats?.average_wpm ? `${stats.average_wpm} kata/mnt` : '—'}
-                </Text>
-              </View>
-              <View style={styles.chipBox}>
-                <Text style={styles.chipLabel}>Kata pengisi</Text>
-                <Text style={[styles.chipValue, { color: '#FBBF24' }]}>
-                  {`${stats?.filler_count ?? 0}`}
-                </Text>
-              </View>
-            </View>
-          </LinearGradient>
-        ) : (
-          <LinearGradient
-            colors={heroColors.heroCardGradient}
-            style={[styles.scoreHeroCard, { shadowColor: accent.main }]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-          >
-            <View style={[styles.heroGlowOrb, { backgroundColor: withAlpha(accent.rgb, 0.22) }]} />
+              <Text style={styles.loadingProgressText}>{progressText}</Text>
+            </Animated.View>
+          )}
 
-            <View style={[styles.scoreCircle, { borderColor: scoreColor }]}>
-              <View style={styles.scoreCircleInner}>
-                <Text style={[styles.scoreCircleNumber, { color: scoreColor }]}>{bandNumber}</Text>
-                <Text style={styles.scoreCircleUnit}>{band ? '/ 9.0' : '/ 100'}</Text>
-              </View>
-              <Text style={styles.scoreCircleLevel}>{bandLevel}</Text>
-            </View>
-
-            {/* 4 Criteria Grid (2x2) matching backend fluency, vocabulary, structure, delivery */}
-            <View style={styles.chipsGrid}>
-              {criteriaList.map((item) => {
-                const valueText = item.band !== null
-                  ? item.band.toFixed(1)
-                  : item.key === 'delivery'
-                    ? `${Math.round(faceScore)}`
-                    : item.key === 'fluency'
-                      ? `${Math.round(voiceScore)}`
-                      : '—';
-                const valColor = item.band !== null ? getBandColor(item.band, heroColors) : item.color;
-                return (
-                  <View key={item.key} style={styles.chipBox}>
-                    <View style={styles.chipHeaderRow}>
-                      {renderCriterionIcon(item)}
-                      <Text style={styles.chipLabel} numberOfLines={1}>{item.label}</Text>
-                    </View>
-                    <Text style={[styles.chipValue, { color: valColor }]}>
-                      {valueText}
-                      {item.band !== null ? <Text style={styles.chipUnit}> / 9</Text> : null}
-                    </Text>
-                  </View>
-                );
-              })}
-            </View>
-          </LinearGradient>
-        )}
-
-        {/* Metadata Cards */}
-        <View style={styles.metaRow}>
-          <View style={[styles.metaCard, { flex: 1, marginRight: 6 }]}>
-            <View style={styles.metaCardIcon}>
-              <Feather name="clock" size={20} color={colors.accentCyan} />
-            </View>
-            <View style={styles.metaCardText}>
-              <Text style={styles.metaLabel}>{isCoach ? 'Lama telepon' : 'Durasi Latihan'}</Text>
-              <Text style={styles.metaValue} numberOfLines={1}>{formatDuration(durationSeconds)}</Text>
-            </View>
-          </View>
-
-          <View style={[styles.metaCard, { flex: 1, marginLeft: 6 }]}>
-            <View style={styles.metaCardIcon}>
-              <Feather name="user-check" size={20} color={colors.primaryLight} />
-            </View>
-            <View style={styles.metaCardText}>
-              <Text style={styles.metaLabel}>{isCoach ? 'Lawan bicara' : 'Penguji'}</Text>
-              <Text style={styles.metaValue} numberOfLines={1}>
-                {role?.name || role?.title || report?.scenario_type || 'AI Coach'}
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Real Speaking Stats (a call already shows the numbers above: only which fillers came up) */}
-        {stats && (!isCoach || fillerEntries.length > 0) && (
-          <View style={styles.sectionCard}>
-            <View style={styles.sectionTitleRow}>
-              <Ionicons name="analytics-outline" size={18} color={colors.accentCyan} />
-              <Text style={styles.sectionTitle}>{isCoach ? 'Kata pengisi yang muncul' : 'Statistik Bicara Anda'}</Text>
-            </View>
-            {!isCoach && (
-            <View style={styles.statsRow}>
-              <View style={styles.statPill}>
-                <Text style={styles.statValue}>{isCoach ? (stats.turns ?? 0) : (stats.answers ?? 0)}</Text>
-                <Text style={styles.statLabel}>Jawaban</Text>
-              </View>
-              <View style={styles.statPill}>
-                <Text style={styles.statValue}>{stats.total_words ?? 0}</Text>
-                <Text style={styles.statLabel}>Total Kata</Text>
-              </View>
-              <View style={styles.statPill}>
-                <Text style={styles.statValue}>{stats.average_wpm ? `${stats.average_wpm}` : '—'}</Text>
-                <Text style={styles.statLabel}>Kata/Menit</Text>
-              </View>
-              <View style={styles.statPill}>
-                <Text style={styles.statValue}>{stats.filler_count ?? 0}</Text>
-                <Text style={styles.statLabel}>Filler</Text>
-              </View>
-            </View>
-            )}
-            {fillerEntries.length > 0 && (
-              <Text style={styles.fillerDetailText}>
-                {isCoach ? '' : 'Kata pengisi terdeteksi: '}
-                {fillerEntries.slice(0, 5).map(([word, count]) => `"${word}" ×${count}`).join(', ')}
-              </Text>
-            )}
-          </View>
-        )}
-
-        {/* Detailed 4 Criteria Breakdown */}
-        {band && (
-          <View style={styles.conclusionCard}>
-            <View style={styles.sectionTitleRow}>
-              <MaterialCommunityIcons name="star-shooting" size={18} color={colors.accentCyan} />
-              <Text style={styles.sectionTitle}>Kesimpulan & Rincian Kriteria</Text>
-            </View>
-            <Text style={styles.conclusionText}>{aiConclusion}</Text>
-
-            <View style={styles.criteriaBarsWrapper}>
-              {criteriaList.map((item) => {
-                if (item.band === null) return null;
-                const pct = Math.min(100, Math.max(8, (item.band / 9) * 100));
-                const barColor = getBandColor(item.band);
-                return (
-                  <View key={item.key} style={styles.criterionBlock}>
-                    <View style={styles.criterionHeader}>
-                      <Text style={styles.criterionLabel}>{item.label}</Text>
-                      <Text style={[styles.criterionScore, { color: barColor }]}>
-                        {item.band.toFixed(1)} / 9
-                      </Text>
-                    </View>
-                    <View style={styles.progressTrack}>
-                      <View style={[styles.progressFill, { width: `${pct}%`, backgroundColor: barColor }]} />
-                    </View>
-                    {!!item.description && (
-                      <Text style={styles.criterionDesc}>{item.description}</Text>
-                    )}
-                  </View>
-                );
-              })}
-            </View>
-          </View>
-        )}
-
-        {/* Strengths */}
-        {strengths.length > 0 && (
-          <View style={styles.strengthsCard}>
-            <Text style={styles.feedbackSectionTitle}>{isCoach ? 'Yang udah oke' : 'Kekuatan Komunikasi Anda'}</Text>
-            {strengths.map((str, idx) => (
-              <View key={idx} style={styles.bulletRow}>
-                <Ionicons name="checkmark-circle" size={18} color={colors.success} style={{ marginTop: 1 }} />
-                <Text style={styles.bulletTextStrength}>{str}</Text>
-              </View>
-            ))}
-          </View>
-        )}
-
-        {/* Improvements / Next Drills */}
-        {improvements.length > 0 && (
-          <View style={styles.improvementsCard}>
-            <Text style={styles.feedbackSectionTitle}>{isCoach ? 'Yang perlu dilatih' : 'Fokus Latihan Berikutnya'}</Text>
-            {improvements.map((imp, idx) => (
-              <View key={idx} style={styles.bulletRow}>
-                <Ionicons name="bulb-outline" size={18} color={colors.warning} style={{ marginTop: 1 }} />
-                <Text style={styles.bulletTextImprovement}>{imp}</Text>
-              </View>
-            ))}
-          </View>
-        )}
-
-        {/* Coach Taught Phrases */}
-        {taughtPhrases.length > 0 && (
-          <View style={styles.sectionCard}>
-            <View style={styles.sectionTitleRow}>
-              <Feather name="bookmark" size={16} color={colors.accentCyan} />
-              <Text style={styles.sectionTitle}>Kalimat yang sempat kamu pelajari</Text>
-            </View>
-            {taughtPhrases.map((phrase, idx) => (
-              <View key={idx} style={styles.phraseBox}>
-                <Text style={styles.phraseText}>{`"${phrase}"`}</Text>
-              </View>
-            ))}
-          </View>
-        )}
-
-        {/* Per-Answer Analysis */}
-        {answers.length > 0 && (
-          <View style={styles.sectionCard}>
-            <View style={styles.sectionTitleRow}>
-              <Feather name="list" size={17} color={colors.accentCyan} />
-              <Text style={styles.sectionTitle}>{`Evaluasi Per Jawaban (${answers.length})`}</Text>
-            </View>
-
-            {answers.map((ans) => {
-              const ansBandColor = getBandColor(ans.band);
-              return (
-                <View key={ans.message_id || ans.index} style={styles.answerItemCard}>
-                  <View style={styles.answerItemHeader}>
-                    <View style={styles.partPill}>
-                      <Text style={styles.partPillText}>{`Part ${ans.part} • #${ans.index}`}</Text>
-                    </View>
-                    <View style={[styles.bandPill, { borderColor: ansBandColor }]}>
-                      <Text style={[styles.bandPillText, { color: ansBandColor }]}>
-                        {`Band ${Number(ans.band || 0).toFixed(1)}`}
-                      </Text>
-                    </View>
-                  </View>
-
-                  {!!ans.question && (
-                    <Text style={styles.answerQuestion}>{ans.question}</Text>
-                  )}
-
-                  <View style={styles.answerTranscriptBox}>
-                    <Text style={styles.answerTranscriptLabel}>Jawaban Anda:</Text>
-                    <Text style={styles.answerTranscript}>{ans.answer}</Text>
-                    <Text style={styles.answerMetricsText}>
-                      {`${ans.metrics?.word_count ?? 0} kata`}
-                      {ans.metrics?.wpm ? ` • ${ans.metrics.wpm} WPM` : ''}
-                      {ans.metrics?.filler_count ? ` • ${ans.metrics.filler_count} filler` : ''}
-                    </Text>
-                  </View>
-
-                  {Array.isArray(ans.notes) && ans.notes.map((note, nIdx) => (
-                    <View key={nIdx} style={styles.noteRow}>
-                      <View style={[styles.noteDot, { backgroundColor: noteBadgeColor(note.type) }]} />
-                      <Text style={styles.noteText}>{note.text}</Text>
-                    </View>
-                  ))}
-
-                  {!!ans.improved && (
-                    <View style={styles.improvedBox}>
-                      <Text style={styles.improvedLabel}>
-                        {ans.improved_source === 'ai' ? 'Contoh Jawaban Lebih Kuat:' : 'Pola Jawaban Disarankan:'}
-                      </Text>
-                      <Text style={styles.improvedText}>{ans.improved}</Text>
-                    </View>
-                  )}
+          {/* 1. Ringkasan sesi / State sesi pendek */}
+          {shortSession ? (
+            <ShortSessionNotice language={lang} />
+          ) : (
+            <LinearGradient
+              colors={heroColors.heroCardGradient}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.insightCard}
+            >
+              <View style={styles.insightTop}>
+                <View style={styles.insightTopLeft}>
+                  <Feather name="message-square" size={15} color={heroColors.accentCyan} />
+                  <Text style={styles.insightLabel}>{t.insightTitle}</Text>
                 </View>
-              );
-            })}
-          </View>
-        )}
+                {sectionStatus.summary === SECTION_STATUS.Pending && (
+                  <View style={styles.pendingPill}>
+                    <Text style={styles.pendingPillText}>{t.sectionComposing}</Text>
+                  </View>
+                )}
+              </View>
 
-        {/* Certificate Card */}
-        {!!verificationUrl && (
-          <LinearGradient
-            colors={['#0F172A', '#1E3A8A', '#0F172A']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.certificateCard}
-          >
-            <View style={styles.certBadge}>
-              <Feather name="shield" size={13} color={heroColors.accentCyan} style={{ marginRight: 5 }} />
-              <Text style={styles.certBadgeText}>{isCoach ? 'LINK CATATAN' : 'VERIFIED CREDENTIAL'}</Text>
+              {sectionStatus.summary === SECTION_STATUS.Pending && (
+                <View style={styles.insightSkeletonWrap}>
+                  <Animated.View style={[styles.insightSkelLine, { opacity: summaryPulseAnim }]} />
+                  <Animated.View style={[styles.insightSkelShort, { opacity: summaryPulseAnim }]} />
+                </View>
+              )}
+
+              {sectionStatus.summary === SECTION_STATUS.Failed && (
+                <View style={styles.insightFailedRow}>
+                  <Text style={styles.insightFailedText}>{t.sectionFailedTitle}</Text>
+                  <Pressable onPress={() => handleRetrySection('summary')} hitSlop={8}>
+                    <Text style={styles.insightRetryText}>{t.retry}</Text>
+                  </Pressable>
+                </View>
+              )}
+
+              {sectionStatus.summary === SECTION_STATUS.Ready && !!mainInsightText && (
+                <>
+                  <Text style={styles.insightMain}>{mainInsightText}</Text>
+                  <Text style={styles.insightNote}>{t.insightSubtitle}</Text>
+                </>
+              )}
+            </LinearGradient>
+          )}
+
+          {/* 2. Metrik bicara */}
+          <View style={styles.sectionBlock}>
+            <View style={styles.sectionHeader}>
+              <Feather name="bar-chart-2" size={16} color={colors.accentCyan} />
+              <Text style={styles.sectionTitle}>{t.metricsTitle}</Text>
             </View>
-            <Text style={styles.certTitle}>{isCoach ? 'Buka catatan ini di browser' : 'Sertifikat Digital Terverifikasi'}</Text>
-            <Text style={styles.certSubtitle}>
-              {isCoach
-                ? 'Pindai QR ini untuk membuka catatan telepon tadi di browser.'
-                : 'Pindai QR code ini untuk melihat rapor lengkap & verifikasi kompetensi di browser.'}
-            </Text>
 
-            <View style={styles.qrFrame}>
-              <QRCode
-                value={verificationUrl}
-                size={130}
-                color="#070B14"
-                backgroundColor="#FFFFFF"
+            <View style={styles.metricsGrid}>
+              <MetricCard
+                icon="message-circle"
+                label={t.turnsLabel}
+                valueText={`${userTurns}x`}
+                targetText={METRIC_TARGETS.turns.idealLabel[lang]}
+                statusLabel={turnsStatus.label}
+                statusTone={turnsStatus.tone}
+                deltaText={formatDelta(userTurns, previousStats?.turns ?? previousStats?.answers)}
+                sectionStatus={
+                  userTurns > 0 ? SECTION_STATUS.Ready : sectionStatus.metrics
+                }
+                language={lang}
+                onRetry={() => handleRetrySection('metrics')}
+              />
+
+              <MetricCard
+                icon="type"
+                label={t.wordsLabel}
+                valueText={`${totalWords}`}
+                targetText={METRIC_TARGETS.words.idealLabel[lang]}
+                statusLabel={wordsStatus.label}
+                statusTone={wordsStatus.tone}
+                deltaText={formatDelta(totalWords, previousStats?.total_words)}
+                sectionStatus={
+                  totalWords > 0 ? SECTION_STATUS.Ready : sectionStatus.metrics
+                }
+                language={lang}
+                onRetry={() => handleRetrySection('metrics')}
+              />
+
+              <MetricCard
+                icon="activity"
+                label={t.tempoLabel}
+                valueText={wpm > 0 ? `${wpm} ${t.tempoUnit}` : '—'}
+                targetText={METRIC_TARGETS.wpm.idealLabel[lang]}
+                statusLabel={wpmStatus.label}
+                statusTone={wpmStatus.tone}
+                deltaText={!shortSession ? formatDelta(wpm, previousStats?.average_wpm, t.tempoUnit) : ''}
+                sectionStatus={
+                  shortSession || wpm === 0
+                    ? SECTION_STATUS.InsufficientData
+                    : sectionStatus.metrics
+                }
+                language={lang}
+                onRetry={() => handleRetrySection('metrics')}
+              />
+
+              <MetricCard
+                icon="volume-2"
+                label={t.fillersLabel}
+                valueText={fillerCount === 0 ? t.fillerClean : `${fillerCount}`}
+                targetText={METRIC_TARGETS.fillers.idealLabel[lang]}
+                statusLabel={fillerCount === 0 ? t.statusGood : fillersStatus.label}
+                statusTone={fillersStatus.tone}
+                tooltipText={t.fillerTooltip}
+                sectionStatus={
+                  shortSession ? SECTION_STATUS.InsufficientData : sectionStatus.metrics
+                }
+                language={lang}
+                onRetry={() => handleRetrySection('metrics')}
               />
             </View>
+          </View>
 
-            <View style={styles.certWatermarkRow}>
-              <Feather name="award" size={12} color={accent.light} style={{ marginRight: 5 }} />
-              <Text style={[styles.certWatermark, { color: accent.light }]}>VOIC CERTIFIED</Text>
-            </View>
-          </LinearGradient>
-        )}
+          {/* 3. Yang udah oke & Yang perlu dilatih */}
+          <FeedbackSection
+            title={t.strengthsTitle}
+            icon="check-circle"
+            tone="success"
+            items={structuredStrengths}
+            status={sectionStatus.strengths}
+            language={lang}
+            onRetry={() => handleRetrySection('strengths')}
+          />
 
-        {/* CTA Button */}
-        <TouchableOpacity
-          style={styles.homeButton}
-          onPress={onBackToHome}
-          activeOpacity={0.85}
-        >
-          <LinearGradient
-            colors={accent.gradient}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={styles.homeGradient}
-          >
-            <Feather name="home" size={20} color={colors.onPrimary} style={{ marginRight: 10 }} />
-            <Text style={styles.homeButtonText}>Kembali ke Beranda VOIC</Text>
-          </LinearGradient>
-        </TouchableOpacity>
+          <FeedbackSection
+            title={t.improvementsTitle}
+            icon="zap"
+            tone="warning"
+            items={structuredImprovements}
+            status={sectionStatus.improvements}
+            language={lang}
+            onRetry={() => handleRetrySection('improvements')}
+          />
 
-        <View style={{ height: Math.max(insets.bottom + 24, 40) }} />
+          {/* 4. Momen kunci & transkrip */}
+          <KeyMomentList
+            moments={keyMoments}
+            status={sectionStatus.keyMoments}
+            language={lang}
+            hasTranscript={transcriptMessages.length > 0}
+            onOpenTranscript={() => setShowTranscript(true)}
+          />
+
+          {/* 5. Aksi lanjut */}
+          <NextStepActions
+            nextTarget={nextTargetText}
+            targetStatus={sectionStatus.nextTarget}
+            language={lang}
+            onRetryTarget={() => handleRetrySection('nextTarget')}
+            onPracticeAgain={onPracticeAgain || onBackToHome}
+            onTryOther={onTryOtherScenario || onBackToHome}
+            onBackHome={onBackToHome}
+          />
+
+          {/* 6. Bagikan & link catatan */}
+          {sectionStatus.shareLink === SECTION_STATUS.Ready && (
+            <ShareNoteCard
+              shareUrl={shareUrl}
+              sessionDateText={sessionDateText}
+              durationText={formatDurationText(durationSeconds)}
+              language={lang}
+            />
+          )}
+        </Animated.View>
       </ScrollView>
+
+      <TranscriptSheet
+        visible={showTranscript}
+        messages={transcriptMessages}
+        speakerCoachName={role?.name || t.speakerCoach}
+        language={lang}
+        onClose={() => setShowTranscript(false)}
+      />
+
+      <ConfirmModal
+        visible={showUnsavedModal}
+        icon="alert-circle"
+        tone="primary"
+        title={t.unsavedTitle}
+        message={t.unsavedMessage}
+        cancelLabel={t.cancel}
+        confirmLabel={t.confirmClose}
+        onCancel={() => setShowUnsavedModal(false)}
+        onConfirm={() => {
+          setShowUnsavedModal(false);
+          onBackToHome?.();
+        }}
+      />
     </View>
   );
 }
 
-const createStyles = (colors) => StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  header: {
-    alignItems: 'center',
-    paddingBottom: 22,
-    paddingHorizontal: 20,
-    position: 'relative',
-  },
-  headerAwardIconWrapper: {
-    width: 66,
-    height: 66,
-    borderRadius: 33,
-    borderWidth: 2,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  headerTitle: {
-    fontSize: 24,
-    fontWeight: '900',
-    color: '#FFFFFF',
-    letterSpacing: 0.4,
-  },
-  headerSubtitle: {
-    fontSize: 12,
-    color: 'rgba(203, 213, 225, 0.85)',
-    marginTop: 4,
-    letterSpacing: 0.3,
-  },
-  closeButton: {
-    position: 'absolute',
-    right: 20,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.2)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  scrollContent: {
-    padding: 16,
-    paddingTop: 18,
-  },
-  // Kartu hero: selalu gelap di kedua tema
-  scoreHeroCard: {
-    padding: 22,
-    borderRadius: 24,
-    borderWidth: 1.5,
-    borderColor: heroColors.cardBorder,
-    alignItems: 'center',
-    marginBottom: 14,
-    overflow: 'hidden',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.35,
-    shadowRadius: 24,
-    elevation: 10,
-  },
-  heroGlowOrb: {
-    position: 'absolute',
-    top: -50,
-    width: 200,
-    height: 200,
-    borderRadius: 100,
-  },
-  coachHeroBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 999,
-    backgroundColor: 'rgba(56, 189, 248, 0.14)',
-    borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.3)',
-    marginBottom: 12,
-  },
-  coachHeroBadgeText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: heroColors.accentCyan,
-    letterSpacing: 0.6,
-  },
-  coachHeroTitle: {
-    fontSize: 20,
-    fontWeight: '900',
-    color: '#FFFFFF',
-    textAlign: 'center',
-  },
-  coachHeroSubtitle: {
-    fontSize: 13,
-    color: heroColors.textSecondary,
-    textAlign: 'center',
-    lineHeight: 19,
-    marginTop: 6,
-    marginBottom: 16,
-  },
-  scoreCircle: {
-    width: 152,
-    height: 152,
-    borderRadius: 76,
-    borderWidth: 5,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.28)',
-    marginBottom: 18,
-  },
-  scoreCircleInner: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-  },
-  scoreCircleNumber: {
-    fontSize: 46,
-    fontWeight: '900',
-    letterSpacing: -1,
-    lineHeight: 54,
-  },
-  scoreCircleUnit: {
-    fontSize: 14,
-    color: 'rgba(255,255,255,0.55)',
-    fontWeight: '600',
-    marginBottom: 10,
-    marginLeft: 3,
-  },
-  scoreCircleLevel: {
-    fontSize: 12,
-    color: 'rgba(255,255,255,0.8)',
-    fontWeight: '700',
-    marginTop: 2,
-    letterSpacing: 0.4,
-  },
-  chipsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    width: '100%',
-    gap: 8,
-    paddingTop: 14,
-    borderTopWidth: 1,
-    borderTopColor: heroColors.cardBorderSubtle,
-  },
-  chipBox: {
-    width: '48.5%',
-    backgroundColor: 'rgba(15, 23, 42, 0.55)',
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(148, 163, 184, 0.16)',
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-  },
-  chipHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  chipLabel: {
-    fontSize: 11,
-    color: heroColors.textSecondary,
-    flex: 1,
-  },
-  chipValue: {
-    fontSize: 17,
-    fontWeight: '800',
-    marginTop: 4,
-  },
-  chipUnit: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: heroColors.textSecondary,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    marginBottom: 14,
-  },
-  metaCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.card,
-    padding: 13,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  metaCardIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.tint,
-    borderWidth: 1,
-    borderColor: colors.tintBorder,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 10,
-  },
-  metaCardText: {
-    flex: 1,
-  },
-  metaLabel: {
-    fontSize: 10,
-    color: colors.textSecondary,
-  },
-  metaValue: {
-    fontSize: 13,
-    fontWeight: 'bold',
-    color: colors.textStrong,
-    marginTop: 2,
-  },
-  sectionCard: {
-    backgroundColor: colors.card,
-    padding: 16,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginBottom: 14,
-  },
-  statsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  statPill: {
-    flex: 1,
-    alignItems: 'center',
-    backgroundColor: colors.inset,
-    borderRadius: 12,
-    paddingVertical: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  statValue: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: colors.textStrong,
-  },
-  statLabel: {
-    fontSize: 10,
-    color: colors.textSecondary,
-    marginTop: 2,
-  },
-  fillerDetailText: {
-    marginTop: 10,
-    fontSize: 12,
-    color: colors.warningText,
-    lineHeight: 18,
-  },
-  conclusionCard: {
-    backgroundColor: colors.card,
-    padding: 18,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderLeftWidth: 4,
-    borderLeftColor: colors.primaryLight,
-    marginBottom: 14,
-  },
-  sectionTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: 'bold',
-    color: colors.textStrong,
-    marginLeft: 7,
-  },
-  conclusionText: {
-    fontSize: 13.5,
-    color: colors.textSecondary,
-    lineHeight: 21,
-  },
-  criteriaBarsWrapper: {
-    marginTop: 14,
-    gap: 12,
-  },
-  criterionBlock: {
-    gap: 4,
-  },
-  criterionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  criterionLabel: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  criterionScore: {
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  progressTrack: {
-    height: 7,
-    borderRadius: 999,
-    backgroundColor: colors.border,
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: '100%',
-    borderRadius: 999,
-  },
-  criterionDesc: {
-    fontSize: 11.5,
-    color: colors.textSecondary,
-    lineHeight: 16,
-  },
-  strengthsCard: {
-    backgroundColor: colors.successSoft,
-    padding: 16,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.successBorder,
-    marginBottom: 14,
-  },
-  improvementsCard: {
-    backgroundColor: colors.warningSoft,
-    padding: 16,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.warningBorder,
-    marginBottom: 14,
-  },
-  feedbackSectionTitle: {
-    fontSize: 14.5,
-    fontWeight: 'bold',
-    color: colors.textStrong,
-    marginBottom: 10,
-  },
-  bulletRow: {
-    flexDirection: 'row',
-    marginBottom: 8,
-    alignItems: 'flex-start',
-  },
-  bulletTextStrength: {
-    fontSize: 13.5,
-    color: colors.textPrimary,
-    lineHeight: 20,
-    marginLeft: 10,
-    flex: 1,
-  },
-  bulletTextImprovement: {
-    fontSize: 13.5,
-    color: colors.textPrimary,
-    lineHeight: 20,
-    marginLeft: 10,
-    flex: 1,
-  },
-  phraseBox: {
-    backgroundColor: colors.tint,
-    borderLeftWidth: 3,
-    borderLeftColor: colors.accentCyan,
-    padding: 10,
-    borderRadius: 10,
-    marginBottom: 8,
-  },
-  phraseText: {
-    fontSize: 13,
-    color: colors.textPrimary,
-    lineHeight: 19,
-  },
-  answerItemCard: {
-    backgroundColor: colors.inset,
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginBottom: 12,
-  },
-  answerItemHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  partPill: {
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    borderRadius: 999,
-    backgroundColor: colors.tint,
-  },
-  partPillText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.textAccent,
-  },
-  bandPill: {
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    borderRadius: 999,
-    borderWidth: 1,
-    backgroundColor: colors.card,
-  },
-  bandPillText: {
-    fontSize: 11,
-    fontWeight: '800',
-  },
-  answerQuestion: {
-    fontSize: 12.5,
-    color: colors.textPrimary,
-    fontWeight: '600',
-    marginBottom: 8,
-    lineHeight: 18,
-  },
-  answerTranscriptBox: {
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.hairline,
-    borderRadius: 10,
-    padding: 10,
-    marginBottom: 8,
-  },
-  answerTranscriptLabel: {
-    fontSize: 10.5,
-    color: colors.textSecondary,
-    fontWeight: '700',
-    marginBottom: 3,
-  },
-  answerTranscript: {
-    fontSize: 13,
-    color: colors.textPrimary,
-    lineHeight: 19,
-  },
-  answerMetricsText: {
-    fontSize: 11,
-    color: colors.accentCyan,
-    marginTop: 6,
-    fontWeight: '600',
-  },
-  noteRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    marginTop: 5,
-    gap: 8,
-  },
-  noteDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    marginTop: 6,
-  },
-  noteText: {
-    flex: 1,
-    fontSize: 12,
-    color: colors.textSecondary,
-    lineHeight: 17,
-  },
-  improvedBox: {
-    marginTop: 10,
-    backgroundColor: colors.tint,
-    borderRadius: 10,
-    padding: 10,
-    borderWidth: 1,
-    borderColor: colors.tintBorder,
-  },
-  improvedLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.accentCyan,
-    marginBottom: 4,
-  },
-  improvedText: {
-    fontSize: 12.5,
-    color: colors.textPrimary,
-    lineHeight: 18,
-  },
-  // Kartu sertifikat: selalu gelap di kedua tema
-  certificateCard: {
-    padding: 22,
-    borderRadius: 20,
-    borderWidth: 1.5,
-    borderColor: 'rgba(59, 130, 246, 0.35)',
-    alignItems: 'center',
-    marginBottom: 18,
-  },
-  certBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-    backgroundColor: 'rgba(37, 99, 235, 0.15)',
-    borderWidth: 1,
-    borderColor: 'rgba(59, 130, 246, 0.3)',
-    marginBottom: 10,
-  },
-  certBadgeText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: heroColors.accentCyan,
-    letterSpacing: 0.8,
-  },
-  certTitle: {
-    fontSize: 17,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
-  },
-  certSubtitle: {
-    fontSize: 12,
-    color: 'rgba(203, 213, 225, 0.75)',
-    textAlign: 'center',
-    marginTop: 6,
-    marginBottom: 18,
-    lineHeight: 18,
-  },
-  qrFrame: {
-    padding: 14,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    marginBottom: 14,
-  },
-  certWatermarkRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  certWatermark: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 2,
-  },
-  homeButton: {
-    borderRadius: 16,
-    overflow: 'hidden',
-  },
-  homeGradient: {
-    height: 56,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  homeButtonText: {
-    color: colors.onPrimary,
-    fontSize: 16,
-    fontWeight: '800',
-    letterSpacing: 0.4,
-  },
-});
+const createStyles = (colors) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    scrollContent: {
+      paddingHorizontal: 16,
+      paddingTop: 16,
+    },
+    innerWrap: {
+      width: '100%',
+      maxWidth: 480,
+      alignSelf: 'center',
+      gap: 16,
+    },
+    loadingBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      borderRadius: 14,
+      backgroundColor: colors.tint,
+      borderWidth: 1,
+      borderColor: colors.tintBorder,
+    },
+    loadingTopRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      flex: 1,
+      minWidth: 0,
+    },
+    loadingBannerText: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: colors.accentCyan,
+      flexShrink: 1,
+    },
+    loadingProgressText: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: colors.textSecondary,
+      flexShrink: 0,
+    },
+    insightCard: {
+      minHeight: 104,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: heroColors.cardBorder,
+      padding: 16,
+      gap: 8,
+    },
+    insightTop: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+    },
+    insightTopLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    insightLabel: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: heroColors.accentCyan,
+    },
+    pendingPill: {
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+      borderRadius: 999,
+      backgroundColor: 'rgba(56, 189, 248, 0.14)',
+      borderWidth: 1,
+      borderColor: 'rgba(56, 189, 248, 0.3)',
+    },
+    pendingPillText: {
+      fontSize: 11,
+      fontWeight: '600',
+      color: heroColors.accentCyan,
+    },
+    insightSkeletonWrap: {
+      gap: 8,
+      paddingTop: 4,
+    },
+    insightSkelLine: {
+      width: '92%',
+      height: 16,
+      borderRadius: 6,
+      backgroundColor: 'rgba(148, 163, 184, 0.25)',
+    },
+    insightSkelShort: {
+      width: '64%',
+      height: 14,
+      borderRadius: 5,
+      backgroundColor: 'rgba(148, 163, 184, 0.18)',
+    },
+    insightFailedRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+    },
+    insightFailedText: {
+      fontSize: 13,
+      color: heroColors.warningText,
+      fontWeight: '600',
+    },
+    insightRetryText: {
+      fontSize: 13,
+      fontWeight: '700',
+      color: heroColors.accentCyan,
+    },
+    insightMain: {
+      fontSize: 15,
+      fontWeight: '700',
+      color: heroColors.textStrong,
+      lineHeight: 22,
+    },
+    insightNote: {
+      fontSize: 13,
+      color: '#CBD5E1',
+      lineHeight: 18,
+    },
+    sectionBlock: {
+      gap: 10,
+    },
+    sectionHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      paddingHorizontal: 2,
+    },
+    sectionTitle: {
+      fontSize: 15,
+      fontWeight: '700',
+      color: colors.textStrong,
+    },
+    metricsGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      justifyContent: 'space-between',
+      gap: 8,
+    },
+    errorState: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: 24,
+      gap: 10,
+    },
+    errorIconBox: {
+      width: 52,
+      height: 52,
+      borderRadius: 16,
+      backgroundColor: colors.warningSoft,
+      borderWidth: 1,
+      borderColor: colors.warningBorder,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 4,
+    },
+    errorTitle: {
+      fontSize: 16,
+      fontWeight: '700',
+      color: colors.textStrong,
+      textAlign: 'center',
+    },
+    errorSubtitle: {
+      fontSize: 14,
+      color: colors.textSecondary,
+      textAlign: 'center',
+      lineHeight: 20,
+    },
+    retryBtn: {
+      minHeight: 48,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      paddingHorizontal: 20,
+      borderRadius: 14,
+      backgroundColor: colors.primary,
+      marginTop: 8,
+    },
+    retryBtnText: {
+      fontSize: 14,
+      fontWeight: '700',
+      color: colors.onPrimary,
+    },
+  });
