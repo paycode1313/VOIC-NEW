@@ -248,15 +248,9 @@ export default function HomeScreen({ user, onStartPractice }) {
         <View style={[styles.stepDot, step === 2 && styles.stepDotActive]} />
       </View>
       <Text style={styles.stepIndicatorText}>
-<<<<<<< HEAD
         {step === 1
           ? (isEn ? 'STEP 1 OF 2 · WHO TO CALL' : 'LANGKAH 1 DARI 2 · PILIH TEMAN NGOBROL')
           : (isEn ? 'STEP 2 OF 2 · CALL SETUP' : 'LANGKAH 2 DARI 2 · ATUR TELEPON')}
-=======
-        {isEn
-          ? (step === 1 ? 'STEP 1 OF 2 · WHO TO CALL' : 'STEP 2 OF 2 · BEFORE THE CALL')
-          : (step === 1 ? 'LANGKAH 1 DARI 2 · MAU NELPON SIAPA' : 'LANGKAH 2 DARI 2 · SEBELUM NELPON')}
->>>>>>> 0e99bb21fbb667498fdbd1634426d08161fec37e
       </Text>
     </View>
   );
@@ -289,11 +283,7 @@ export default function HomeScreen({ user, onStartPractice }) {
           </View>
           <View style={styles.heroFact}>
             <Feather name="file-text" size={12} color={heroColors.warningText} />
-<<<<<<< HEAD
             <Text style={styles.heroFactText}>{isEn ? 'Notes after call' : 'Catatan obrolan'}</Text>
-=======
-            <Text style={styles.heroFactText}>{isEn ? 'Notes, no score' : 'Catatan, tanpa nilai'}</Text>
->>>>>>> 0e99bb21fbb667498fdbd1634426d08161fec37e
           </View>
         </View>
       </LinearGradient>
@@ -410,11 +400,7 @@ export default function HomeScreen({ user, onStartPractice }) {
 
       {renderStepIndicator()}
 
-<<<<<<< HEAD
       {/* Bahasa */}
-=======
-      {/* Bahasa (always a call, as on the web) */}
->>>>>>> 0e99bb21fbb667498fdbd1634426d08161fec37e
       <View style={styles.sectionCard}>
         <Text style={styles.cardTitle}>
           {isEn ? 'Which language do you want to talk in?' : 'Mau ngobrol pakai bahasa apa?'}
@@ -423,12 +409,7 @@ export default function HomeScreen({ user, onStartPractice }) {
           {isEn ? 'Mixing in a few Indonesian words is fine.' : 'Boleh campur Indonesia-Inggris, kayak ngobrol biasa.'}
         </Text>
 
-<<<<<<< HEAD
         <View style={[styles.segmentedRow, { marginTop: 12 }]}>
-=======
-        <Text style={[styles.inputLabel, { marginTop: 16 }]}>{isEn ? 'LANGUAGE' : 'BAHASA'}</Text>
-        <View style={styles.segmentedRow}>
->>>>>>> 0e99bb21fbb667498fdbd1634426d08161fec37e
           {[
             { key: 'id', code: 'ID', label: 'Bahasa Indonesia' },
             { key: 'en', code: 'EN', label: 'English' },

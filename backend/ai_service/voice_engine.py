@@ -61,11 +61,7 @@ PERSONA_EXPRESSION = {"hrd": (0.8, 0.9), "dosen_penguji": (0.6, 0.75), "investor
 # Di Wi-Fi yang tersendat, server suara online kadang menolak tiga koneksi berturut-turut ("NoAudioReceived")
 # lalu menjawab normal (0,6 detik) lagi. Satu kegalan tidak boleh langsung mematikan suara online: jeda
 # baru dipasang setelah EDGE_FAILS_BEFORE_COOLDOWN kalimat berturut-turut gagal semua percobaannya.
-<<<<<<< HEAD
 EDGE_TIMEOUT_SECONDS = 8.0
-=======
-EDGE_TIMEOUT_SECONDS = 9.5
->>>>>>> 0e99bb21fbb667498fdbd1634426d08161fec37e
 EDGE_COOLDOWN_SECONDS = 10.0
 EDGE_FAILS_BEFORE_COOLDOWN = 3
 # Server suara online kadang menjawab dalam 0,9 detik, kadang 5-6 detik untuk kalimat yang sama. Jika belum
