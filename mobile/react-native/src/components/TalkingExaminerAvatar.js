@@ -1,18 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Image, Platform, StyleSheet, View } from 'react-native';
-import Svg, {
-  ClipPath,
-  Defs,
-  Ellipse,
-  G,
-  Image as SvgImage,
-  LinearGradient as SvgLinearGradient,
-  Mask,
-  Path,
-  RadialGradient,
-  Rect,
-  Stop,
-} from 'react-native-svg';
+import { Animated, Easing, Image, PixelRatio, Platform, StyleSheet, View } from 'react-native';
+import Svg, { Ellipse } from 'react-native-svg';
 import { Asset } from 'expo-asset';
 
 const FRAME_MS = 1000 / 30;
@@ -904,9 +892,81 @@ function WebTalkingAvatar({
 }
 
 /**
- * Native renderer (Android/iOS): membelah rahang bawah di dalam SVG dengan radial feather mask
- * agar tidak ada garis potongan kotak, disinkronkan dengan audioCurrentTime/duration & onBoundary.
+ * Native renderer (Android/iOS, Expo Go): same jaw warp as the website (frontend/src/js/avatar.js), built from
+ * plain Views instead of an SVG mask. The lower face below the lip line is cut into a grid of small cells that
+ * each show the portrait shifted down by drop * wx * wy (cosine falloff to the sides, power falloff to the chin),
+ * so the edges blend into the still photo without a visible seam, and the gap that opens under the upper lip is
+ * the dark inside of the mouth with a hint of teeth. The jaw is one Animated.Value animated on the native driver
+ * from the frame loop, so a frame no longer re-renders the component (only a blink does).
  */
+const JAW_COLS = 32;
+const JAW_ROWS = 7;
+// The website opens the jaw by 0.17 of its length and its loudness meter often drives it near 1; the phone has
+// no meter (only the text rhythm) and a smaller tile, so it opens wider per unit and boosts the target a bit.
+const NATIVE_JAW_DROP = 0.26;
+const NATIVE_OPEN_BOOST = 1.15;
+
+function buildJawGrid(layout) {
+  const { mouthX, mouthY, jawLength, halfWidth, imgLeft, imgTop } = layout;
+  const snap = PixelRatio.roundToNearestPixel;
+  const blendRx = halfWidth * 1.45;
+  const lipsRx = halfWidth * 0.82;
+  const vSpan = jawLength * 1.14;
+  const maxDrop = jawLength * NATIVE_JAW_DROP;
+
+  const xs = [];
+  for (let c = 0; c <= JAW_COLS; c += 1) xs.push(snap(mouthX - blendRx + (2 * blendRx * c) / JAW_COLS));
+  // Rows get finer near the lips, where the shift changes fastest.
+  const ys = [];
+  for (let r = 0; r <= JAW_ROWS; r += 1) ys.push(snap(mouthY + vSpan * Math.pow(r / JAW_ROWS, 1.5)));
+  const seamY = ys[0];
+
+  const cells = [];
+  for (let r = 0; r < JAW_ROWS; r += 1) {
+    for (let c = 0; c < JAW_COLS; c += 1) {
+      const left = xs[c];
+      const top = ys[r];
+      const width = xs[c + 1] - left;
+      const height = ys[r + 1] - top;
+      if (width <= 0 || height <= 0) continue;
+      const dxAbs = Math.abs(left + width / 2 - mouthX);
+      const ny = Math.min(1, (top + height / 2 - seamY) / vSpan);
+      const wx = 0.5 * (1 + Math.cos(Math.PI * Math.min(1, dxAbs / blendRx)));
+      const wy = Math.pow(1 - ny, 1.45);
+      const dFull = maxDrop * wx * wy;
+      // Between the lips the shifted layer starts at the lip line, so the gap above it shows the dark inside of
+      // the mouth (the gap can be taller than the thin first row, so this holds in every row). Beside the lips the
+      // layer starts higher, so the photo just slides down there and never shows through twice.
+      const inLips = dxAbs < lipsRx;
+      const layerTop = inLips ? seamY - top : seamY - top - dFull - 1;
+      const teethT = inLips && layerTop + dFull * 0.4 > 0 ? 1 - Math.pow(dxAbs / (lipsRx * 0.62), 2) : 0;
+      cells.push({
+        key: `${r}-${c}`,
+        left,
+        top,
+        width,
+        height,
+        dFull,
+        // Only the cells the gap can reach get the dark inside (elsewhere it would bleed through the edges).
+        cavity: inLips && layerTop + dFull > 0,
+        teethT: Math.max(0, teethT),
+        layerTop,
+        imgX: imgLeft - left,
+        imgY: imgTop - (top + layerTop),
+      });
+    }
+  }
+  // One continuous dark shape under the cells, so the cell edges inside the open mouth never show the still
+  // photo. Its lower half stays inside the gap (0.9 of the drop, narrower than the cosine falloff).
+  const cavity = {
+    left: mouthX - lipsRx,
+    top: seamY,
+    width: lipsRx * 2,
+    halfHeight: maxDrop * 0.9,
+  };
+  return { cells, cavity };
+}
+
 function NativeTalkingAvatar({
   config,
   isSpeaking,
@@ -921,8 +981,8 @@ function NativeTalkingAvatar({
   reducedMotion,
 }) {
   const [tileSize, setTileSize] = useState({ width: 0, height: 0 });
-  const [mouthState, setMouthState] = useState({ open: 0, round: 0.25, blink: 0 });
-  const lastRenderedRef = useRef({ open: 0, blink: 0 });
+  const [blink, setBlink] = useState(0);
+  const openAV = useRef(new Animated.Value(0)).current;
   const headTilt = useRef(new Animated.Value(0)).current;
   const headZoom = useRef(new Animated.Value(1.03)).current;
 
@@ -982,8 +1042,10 @@ function NativeTalkingAvatar({
     let rafId = 0;
     let lastFrame = 0;
     let currentOpen = 0;
+    let shownOpen = 0;
     let currentRound = 0.25;
-    let blink = 0;
+    let blinkValue = 0;
+    let shownBlink = 0;
     let blinkStartedAt = 0;
     let nextBlinkAt = Date.now() + 1400;
 
@@ -1009,32 +1071,40 @@ function NativeTalkingAvatar({
           now,
           currentRound,
         });
-        targetOpen = res.targetOpen;
+        targetOpen = Math.min(1, res.targetOpen * NATIVE_OPEN_BOOST);
         targetRound = res.targetRound;
       }
 
       const speed = targetOpen > currentOpen ? 0.68 : 0.42;
       currentOpen += (targetOpen - currentOpen) * Math.min(1, speed * (dt / NATIVE_FRAME_MS));
       currentRound += (targetRound - currentRound) * 0.28;
+      const nextOpen = currentOpen > 0.015 ? currentOpen : 0;
+      if (Math.abs(nextOpen - shownOpen) > 0.004) {
+        shownOpen = nextOpen;
+        Animated.timing(openAV, {
+          toValue: nextOpen,
+          duration: NATIVE_FRAME_MS,
+          easing: Easing.linear,
+          useNativeDriver: Platform.OS !== 'web',
+        }).start();
+      }
 
       if (!blinkStartedAt && now >= nextBlinkAt) {
         blinkStartedAt = now;
       }
       if (blinkStartedAt) {
         const bt = (now - blinkStartedAt) / 160;
-        blink = bt < 0.5 ? bt * 2 : Math.max(0, 2 - bt * 2);
+        blinkValue = bt < 0.5 ? bt * 2 : Math.max(0, 2 - bt * 2);
         if (bt >= 1) {
-          blink = 0;
+          blinkValue = 0;
           blinkStartedAt = 0;
           nextBlinkAt = now + (s.isSpeaking ? 2600 : 3400) * (0.6 + Math.random() * 0.7);
         }
       }
-
-      if (currentOpen > 0.015 || blink > 0.04 || lastRenderedRef.current.open > 0 || lastRenderedRef.current.blink > 0) {
-        const nextOpen = currentOpen > 0.015 ? currentOpen : 0;
-        const nextBlink = blink > 0.04 ? blink : 0;
-        lastRenderedRef.current = { open: nextOpen, blink: nextBlink };
-        setMouthState({ open: nextOpen, round: currentRound, blink: nextBlink });
+      const nextBlink = blinkValue > 0.04 ? blinkValue : 0;
+      if (nextBlink !== shownBlink) {
+        shownBlink = nextBlink;
+        setBlink(nextBlink);
       }
     };
 
@@ -1051,35 +1121,37 @@ function NativeTalkingAvatar({
     const crop = computeCropRect(W, H, tileSize.width, tileSize.height, rig);
     const px = (fx) => (fx * W - crop.x) * crop.scale;
     const py = (fy) => (fy * H - crop.y) * crop.scale;
-    const imgLeft = -crop.x * crop.scale;
-    const imgTop = -crop.y * crop.scale;
-    const imgW = W * crop.scale;
-    const imgH = H * crop.scale;
-    const mouthX = px(rig.mouth[0]);
-    const mouthY = py(rig.mouth[1]);
-    const jawLength = (rig.chin - rig.mouth[1]) * H * crop.scale;
-    const halfWidth = (rig.mouthW * W * crop.scale) / 2;
-    const jawWidth = halfWidth * 2 * 1.85;
-    const jawHeight = jawLength * 1.25;
-    const jawLeft = mouthX - jawWidth / 2;
-
     return {
       crop,
       px,
       py,
-      imgLeft,
-      imgTop,
-      imgW,
-      imgH,
-      mouthX,
-      mouthY,
-      jawLength,
-      halfWidth,
-      jawWidth,
-      jawHeight,
-      jawLeft,
+      imgLeft: -crop.x * crop.scale,
+      imgTop: -crop.y * crop.scale,
+      imgW: W * crop.scale,
+      imgH: H * crop.scale,
+      mouthX: px(rig.mouth[0]),
+      mouthY: py(rig.mouth[1]),
+      jawLength: (rig.chin - rig.mouth[1]) * H * crop.scale,
+      halfWidth: (rig.mouthW * W * crop.scale) / 2,
     };
   }, [tileSize, W, H, rig]);
+
+  const jawGrid = useMemo(() => {
+    if (!layout) return { cells: [], cavity: null };
+    const grid = buildJawGrid(layout);
+    return {
+      cavity: grid.cavity,
+      cells: grid.cells.map((cell) => ({
+      ...cell,
+      shift: Animated.multiply(openAV, cell.dFull),
+      teethShift: Animated.multiply(openAV, cell.dFull * 0.1),
+      })),
+    };
+  }, [layout, openAV]);
+
+  // At rest the grid is hidden, so the still photo shows exactly as it is.
+  const jawOpacity = openAV.interpolate({ inputRange: [0, 0.015, 0.03], outputRange: [0, 0, 1], extrapolate: 'clamp' });
+  const teethOpacity = openAV.interpolate({ inputRange: [0, 0.22, 0.42], outputRange: [0, 0, 0.75], extrapolate: 'clamp' });
 
   const rotateDeg = headTilt.interpolate({
     inputRange: [-1, 0, 2.2],
@@ -1087,12 +1159,6 @@ function NativeTalkingAvatar({
   });
 
   const [r, g, b] = config.lidRgb;
-  const drop = layout ? mouthState.open * layout.jawLength * 0.14 : 0;
-  const lipsHalf = layout ? layout.halfWidth * (0.86 - mouthState.round * 0.18) : 0;
-  const jawTop = layout ? layout.mouthY + drop : 0;
-  const mouthPath = layout
-    ? `M ${layout.mouthX - lipsHalf} ${layout.mouthY} Q ${layout.mouthX} ${layout.mouthY + drop * 0.05} ${layout.mouthX + lipsHalf} ${layout.mouthY} Q ${layout.mouthX} ${layout.mouthY + drop * 1.15} ${layout.mouthX - lipsHalf} ${layout.mouthY} Z`
-    : '';
 
   return (
     <View
@@ -1125,99 +1191,119 @@ function NativeTalkingAvatar({
             resizeMode="stretch"
           />
 
-          {/* Rongga mulut, gigi atas, rahang bawah dengan radial mask lembut, & kelopak mata */}
-          <Svg width={tileSize.width} height={tileSize.height} style={StyleSheet.absoluteFillObject}>
-            <Defs>
-              <SvgLinearGradient id="voicMouthInside" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor="#1C090B" />
-                <Stop offset="0.38" stopColor="#2D1013" />
-                <Stop offset="1" stopColor="#4A1C20" />
-              </SvgLinearGradient>
-              <RadialGradient
-                id="voicJawFeather"
-                gradientUnits="userSpaceOnUse"
-                cx={layout.mouthX}
-                cy={jawTop + layout.jawHeight * 0.24}
-                rx={layout.jawWidth * 0.5}
-                ry={layout.jawHeight * 0.54}
+          {/* Jaw warp: cells of the lower face shifted down, the inside of the mouth shows in the gap */}
+          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: jawOpacity }]}>
+            {jawGrid.cavity && (
+              <View
+                style={{
+                  position: 'absolute',
+                  left: jawGrid.cavity.left,
+                  top: jawGrid.cavity.top,
+                  width: jawGrid.cavity.width,
+                  height: jawGrid.cavity.halfHeight + 1,
+                  overflow: 'hidden',
+                }}
               >
-                <Stop offset="0" stopColor="#FFFFFF" stopOpacity="1" />
-                <Stop offset="0.7" stopColor="#FFFFFF" stopOpacity="1" />
-                <Stop offset="0.88" stopColor="#FFFFFF" stopOpacity="0.35" />
-                <Stop offset="1" stopColor="#000000" stopOpacity="0" />
-              </RadialGradient>
-              <ClipPath id="voicMouthClip">
-                <Path d={mouthPath} />
-              </ClipPath>
-              <ClipPath id="voicJawClip">
-                <Rect
-                  x={layout.jawLeft}
-                  y={jawTop}
-                  width={layout.jawWidth}
-                  height={layout.jawHeight}
-                />
-              </ClipPath>
-              <Mask
-                id="voicJawMask"
-                maskUnits="userSpaceOnUse"
-                x={layout.jawLeft}
-                y={jawTop}
-                width={layout.jawWidth}
-                height={layout.jawHeight}
-              >
-                <Rect
-                  x={layout.jawLeft}
-                  y={jawTop}
-                  width={layout.jawWidth}
-                  height={layout.jawHeight}
-                  fill="url(#voicJawFeather)"
-                />
-              </Mask>
-            </Defs>
-
-            {mouthState.open >= 0.02 && (
-              <>
-                <G clipPath="url(#voicMouthClip)">
-                  <Rect
-                    x={layout.mouthX - lipsHalf}
-                    y={layout.mouthY}
-                    width={lipsHalf * 2}
-                    height={drop * 1.25 + 2}
-                    fill="url(#voicMouthInside)"
-                  />
-                  {mouthState.open > 0.28 && (
+                <Animated.View
+                  style={{
+                    position: 'absolute',
+                    left: 0,
+                    top: -jawGrid.cavity.halfHeight,
+                    width: jawGrid.cavity.width,
+                    height: jawGrid.cavity.halfHeight * 2,
+                    transform: [{ scaleY: openAV }],
+                  }}
+                >
+                  <Svg width={jawGrid.cavity.width} height={jawGrid.cavity.halfHeight * 2}>
                     <Ellipse
-                      cx={layout.mouthX}
-                      cy={layout.mouthY + drop * 0.18}
-                      rx={lipsHalf * 0.56}
-                      ry={Math.max(1.2, drop * 0.16)}
-                      fill="rgba(232, 224, 214, 0.72)"
+                      cx={jawGrid.cavity.width / 2}
+                      cy={jawGrid.cavity.halfHeight}
+                      rx={jawGrid.cavity.width / 2}
+                      ry={jawGrid.cavity.halfHeight}
+                      fill="#2A0E11"
                     />
-                  )}
-                </G>
-
-                {drop >= 0.4 && (
-                  <G clipPath="url(#voicJawClip)" mask="url(#voicJawMask)">
-                    <SvgImage
-                      href={config.source}
-                      x={layout.imgLeft}
-                      y={layout.imgTop + drop}
-                      width={layout.imgW}
-                      height={layout.imgH}
-                      preserveAspectRatio="none"
-                    />
-                  </G>
-                )}
-              </>
+                  </Svg>
+                </Animated.View>
+              </View>
             )}
+            {jawGrid.cells.map((cell) => (
+              <View
+                key={cell.key}
+                style={{
+                  position: 'absolute',
+                  left: cell.left,
+                  top: cell.top,
+                  width: cell.width,
+                  height: cell.height,
+                  overflow: 'hidden',
+                }}
+              >
+                {cell.cavity && (
+                  // Grows with the gap, so it never sits behind the lower lip and shows at the cell edges.
+                  <Animated.View
+                    style={{
+                      position: 'absolute',
+                      left: 0,
+                      right: 0,
+                      top: cell.layerTop,
+                      height: cell.dFull + 1,
+                      backgroundColor: '#2A0E11',
+                      transformOrigin: 'top',
+                      transform: [{ scaleY: openAV }],
+                    }}
+                  />
+                )}
+                {cell.teethT > 0 && (
+                  <Animated.View
+                    style={{
+                      position: 'absolute',
+                      left: 0,
+                      right: 0,
+                      top: cell.layerTop,
+                      height: Math.max(1, cell.dFull * 0.3),
+                      backgroundColor: `rgba(226, 218, 208, ${(0.9 * cell.teethT).toFixed(3)})`,
+                      opacity: teethOpacity,
+                      transformOrigin: 'top',
+                      transform: [{ translateY: cell.teethShift }, { scaleY: openAV }],
+                    }}
+                  />
+                )}
+                <Animated.View
+                  style={{
+                    position: 'absolute',
+                    left: 0,
+                    top: cell.layerTop,
+                    width: cell.width,
+                    height: cell.height - cell.layerTop,
+                    overflow: 'hidden',
+                    transform: [{ translateY: cell.shift }],
+                  }}
+                >
+                  <Image
+                    source={config.source}
+                    style={{
+                      position: 'absolute',
+                      left: cell.imgX,
+                      top: cell.imgY,
+                      width: layout.imgW,
+                      height: layout.imgH,
+                    }}
+                    resizeMode="stretch"
+                  />
+                </Animated.View>
+              </View>
+            ))}
+          </Animated.View>
 
-            {mouthState.blink >= 0.05 &&
-              rig.eyes.map(([fx, fy], idx) => {
+          {/* Eyelids */}
+          {blink >= 0.05 && (
+            <Svg width={tileSize.width} height={tileSize.height} style={StyleSheet.absoluteFillObject}>
+              {rig.eyes.map(([fx, fy], idx) => {
                 const x = layout.px(fx);
                 const y = layout.py(fy);
                 const rx = rig.eyeW * W * layout.crop.scale * 0.52;
                 const ry = rig.eyeH * H * layout.crop.scale * 0.62;
-                const h = ry * 2 * mouthState.blink;
+                const h = ry * 2 * blink;
                 return (
                   <Ellipse
                     key={idx}
@@ -1229,7 +1315,8 @@ function NativeTalkingAvatar({
                   />
                 );
               })}
-          </Svg>
+            </Svg>
+          )}
         </Animated.View>
       ) : (
         <Image source={config.source} style={styles.fill} resizeMode="cover" />
@@ -1254,7 +1341,8 @@ export default function TalkingExaminerAvatar({
 }) {
   const config = EXAMINER_CONFIG[roleType] || EXAMINER_CONFIG.dosen_penguji;
 
-  if (Platform.OS === 'web') {
+  // On the web build, `window.__VOIC_NATIVE_AVATAR = true` shows the phone renderer (to check it in a browser).
+  if (Platform.OS === 'web' && !(typeof window !== 'undefined' && window.__VOIC_NATIVE_AVATAR)) {
     return (
       <WebTalkingAvatar
         config={config}
