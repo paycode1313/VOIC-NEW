@@ -76,17 +76,11 @@ copy /y .env.example .env >nul
 php artisan key:generate --no-interaction
 :ENV_OK
 
-findstr /b /c:"DB_CONNECTION=mysql" .env >nul 2>&1
-if errorlevel 1 goto DB_SQLITE
 call :port_open 3306
 if errorlevel 1 (
     echo   [*] MySQL belum aktif di port 3306. Klik Start All di Laragon, lalu jalankan file ini lagi.
     goto FAIL
 )
-goto DB_MIGRATE
-:DB_SQLITE
-if not exist database\database.sqlite type nul > database\database.sqlite
-:DB_MIGRATE
 php artisan migrate --force --no-interaction >nul
 if errorlevel 1 (
     echo   [X] Migrasi database gagal. Jalankan manual untuk melihat errornya: php artisan migrate

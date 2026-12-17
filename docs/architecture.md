@@ -24,7 +24,7 @@ Analisis wajah (MediaPipe) berjalan **di browser peserta**, jadi video kamera ti
 │   SpeakingAnalyzer     skor band 1–9 berbasis aturan                      │
 │   ExamReportService    rapor, perbandingan sesi, jawaban terbaik/terlemah │
 │   ConversationSignals, ExaminerVoice, ReportRewriter, ExamBlueprint, ...  │
-│ Database: MySQL (Laragon) atau SQLite (test, preview)                     │
+│ Database: MySQL (Laragon: voic_db, test: voic_testing)                    │
 │ Scheduler: voic:prune setiap jam (hapus data tamu yang kedaluwarsa)       │
 └──────────┬──────────────────────────────────────────────┬─────────────────┘
            │ HTTP (AI_SERVICE_URL)                        │ HTTPS (opsional)
