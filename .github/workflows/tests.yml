@@ -50,9 +50,12 @@ jobs:
           npm ci --no-audit --no-fund
           npm run build
 
+      # config/database.php turns on SSL whenever Linux has a CA bundle (for cloud MySQL); the CI container
+      # has a self-signed certificate, so SSL is switched off here.
       - name: Prepare environment
         run: |
           cp .env.example .env
+          echo "MYSQL_ATTR_SSL_CA=" >> .env
           php artisan key:generate
 
       - name: Code style (Pint)
