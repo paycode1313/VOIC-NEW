@@ -115,4 +115,4 @@ Daftar lengkapnya ada di [backend/routes/api.php](../backend/routes/api.php).
 | `voic:compare-models` | Bandingkan kualitas jawaban beberapa model |
 
 - **Menjalankan**: `jalankan_voic.bat` (Windows) menyalakan Laravel dan layanan AI sekaligus.
-  Panduan deploy ada di [deployment_guide.md](deployment_guide.md).
+  Persiapan booth ada di [kesiapan_demo.md](kesiapan_demo.md), deploy ke Render lewat `render-build.sh`.

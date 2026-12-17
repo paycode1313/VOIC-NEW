@@ -10,6 +10,9 @@ erDiagram
     study_attempts }o..o| study_surveys : "kode peserta sama"
     users ||--o{ personal_access_tokens : "memiliki token API"
     users ||..o| password_reset_tokens : "meminta reset (email)"
+    users ||--o{ classrooms : "membuat kelas"
+    classrooms ||--o{ classroom_members : "beranggotakan"
+    users ||--o{ classroom_members : "bergabung"
 
     users {
         bigint id PK
@@ -28,7 +31,7 @@ erDiagram
 
     ai_roles {
         bigint id PK
-        varchar name "VOIC-INTERVIEW, VOIC-SIDANG, VOIC-BISNIS"
+        varchar name "HR Recruiter, Dosen Penguji, Investor"
         varchar role_type "hrd, dosen_penguji, investor"
         varchar avatar "nullable"
         text description
@@ -78,8 +81,8 @@ erDiagram
         bigint practice_session_id FK "unique, nullable"
         varchar mode
         char language "id, en"
-        decimal overall_band
-        json criteria "4 kriteria"
+        decimal overall_band "nullable, mode ujian"
+        json criteria "nullable, 4 kriteria mode ujian"
         smallint answers
         int speaking_seconds
         decimal fillers_per_minute "nullable"
@@ -116,4 +119,21 @@ erDiagram
         varchar email PK
         varchar token
         timestamp created_at "nullable"
+    }
+
+    classrooms {
+        bigint id PK
+        bigint owner_id FK "dosen pembuat"
+        varchar name
+        varchar join_code UK "kode gabung"
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    classroom_members {
+        bigint id PK
+        bigint classroom_id FK
+        bigint user_id FK "mahasiswa"
+        timestamp created_at
+        timestamp updated_at
     }

@@ -1,26 +1,37 @@
 # VOIC — Voice & Optics Intelligent Coach
 
-Simulasi ujian lisan dengan AI: **wawancara kerja**, **sidang skripsi**, dan **pitching startup**.
-Peserta menjawab dengan suara, AI penguji menanggapi seperti orang sungguhan, lalu peserta
-mendapat rapor skor (kelancaran, kosakata, struktur, penyampaian, kontak mata, dan ketenangan wajah).
+Latihan ngomong lewat video call santai dengan AI: **wawancara kerja** (HR Recruiter), **sidang skripsi**
+(Dosen Penguji), dan **pitching startup** (Investor). Peserta menjawab dengan suara, lawan bicaranya menanggapi
+seperti orang sungguhan, lalu peserta membawa pulang catatan latihan. Tidak ada nilai atau skor di web.
 
-Semuanya bisa berjalan **100% lokal tanpa internet** (cocok untuk booth pameran):
-Laravel untuk web, layanan Python (`backend/ai_service/`) untuk telinga (Whisper), suara (Piper), dan otak AI (Ollama).
+Bisa berjalan **100% lokal tanpa internet** (cocok untuk booth pameran): Laravel + MySQL untuk web,
+layanan Python (`backend/ai_service/`) untuk telinga (Whisper), suara (Piper), dan otak AI (Ollama).
 
 ---
 
 ## Struktur folder
 
-```
+```text
 VOIC-NEW/
-├── frontend/   aset web: JavaScript (src/js/), CSS (src/css/), Vite & Tailwind
-├── backend/    Laravel (app/, routes/, resources/views/, database/, config/, public/, tests/) + layanan AI Python (ai_service/)
-├── mobile/     aplikasi HP Expo / React Native (memakai API /api/v1)
-└── docs/       dokumen desain, ERD, DFD, dan panduan
+├── backend/               Aplikasi Laravel (PHP) + layanan AI
+│   ├── app/                 Kode PHP: Controllers, Models, Services/Exam (inti obrolan), Console/Commands (voic:*)
+│   ├── config/exam.php      Skenario, penguji, suara, dan posisi mata/mulut avatar
+│   ├── resources/views/     Halaman Blade
+│   ├── routes/              web.php (website), api.php (aplikasi HP), console.php (jadwal)
+│   ├── database/            Migrasi, seeder, factory
+│   ├── tests/               Test Laravel (PHPUnit)
+│   ├── public/              Root web: gambar, logo SVG, hasil build Vite (public/build)
+│   └── ai_service/          Layanan AI Python (Whisper, Piper, Ollama) + alat latih model
+├── frontend/              Sumber tampilan web: src/js, src/css (Vite + Tailwind), build ke backend/public/build
+├── mobile/react-native/   Aplikasi HP (Expo), memakai API /api/v1
+├── docs/                  Arsitektur, skema database, diagram, panduan booth & uji coba, pitch, brand/ (logo PNG)
+├── teaser/                Video teaser Innofest (Remotion), terpisah dari aplikasi
+├── jalankan_voic.bat      Launcher satu klik (Windows)
+├── jalankan_mobile_web.bat  Menjalankan aplikasi HP di browser
+└── render-build.sh        Skrip build untuk deploy ke Render
 ```
 
-Halaman Blade ada di `backend/resources/views`, dan `npm run build` di `frontend/`
-menaruh hasil build di `backend/public/build`. Perintah PHP dan Python dijalankan dari `backend/`, perintah npm dari `frontend/`.
+Perintah PHP dan Python dijalankan dari `backend/`, perintah npm dari `frontend/`.
 
 ---
 
@@ -46,31 +57,17 @@ menaruh hasil build di `backend/public/build`. Perintah PHP dan Python dijalanka
   dan catatan telepon terakhir tiap mahasiswa (hanya baca; rekaman suara tetap pribadi, mahasiswa bisa keluar kapan saja).
 - **Privasi**: persetujuan peserta dan penghapusan otomatis data tamu setelah `VOIC_RETENTION_DAYS` hari.
 - **Ujian 3 bagian** masih ada di API untuk klien yang memintanya (rapor dengan band score), tidak lagi di web.
-- **API mobile** (`/api/v1`) untuk aplikasi HP Expo (React Native) di folder `mobile/react-native`.
+- **Aplikasi HP** (`mobile/react-native`, Expo) memakai API `/api/v1`; lihat [`mobile/README.md`](mobile/README.md).
 
 ---
 
-## Struktur folder
+## Database
 
-```text
-VOIC-NEW/
-├── backend/             Aplikasi Laravel (PHP) + layanan AI
-│   ├── app/ config/ database/ routes/ tests/ lang/ storage/
-│   ├── resources/views/   Template Blade (dirender server)
-│   ├── public/            Dokumen root web (+ public/build hasil Vite)
-│   ├── ai_service/        Layanan AI Python (Whisper, Piper, Ollama)
-│   ├── artisan, composer.json, phpunit.xml, .env
-│   └── vendor/            Paket PHP (otomatis, tidak masuk git)
-├── frontend/            Aset tampilan web (Vite + Tailwind)
-│   ├── src/js, src/css    Sumber JavaScript dan CSS
-│   ├── package.json, vite.config.js, tailwind.config.js
-│   └── node_modules/      Paket JS (otomatis, tidak masuk git)
-├── mobile/              Aplikasi HP (react-native/, Expo)
-├── docs/                Dokumen desain, panduan deploy, bahan pitch
-├── .github/             CI (GitHub Actions)
-├── jalankan_voic.bat    Launcher satu klik (Windows)
-└── render-build.sh      Skrip build untuk deploy
-```
+Aplikasi memakai **MySQL** (bawaan Laragon), database **`voic_db`**. Tabel dibuat oleh `php artisan migrate`
+(database-nya dibuat otomatis kalau belum ada). Penjelasan tiap tabel ada di [`docs/schema.md`](docs/schema.md).
+
+Test (`php artisan test`) memakai database terpisah **`voic_testing`**, yang dikosongkan setiap kali test berjalan,
+jadi data di `voic_db` tidak pernah tersentuh. Buat sekali saja di MySQL: `CREATE DATABASE voic_testing;`
 
 ---
 
@@ -113,7 +110,7 @@ cd backend
 composer install
 cp .env.example .env        # Windows: copy .env.example .env
 php artisan key:generate
-php artisan migrate --seed
+php artisan migrate --seed  # MySQL harus sudah jalan (Laragon: Start All)
 
 cd ../frontend
 npm install
@@ -144,8 +141,6 @@ php artisan schedule:work         # penjadwal: hapus data tamu lama setiap jam
 Saat mengubah tampilan, jalankan juga `npm run dev` di folder `frontend/` agar halaman langsung diperbarui.
 Cek status AI kapan saja (dari `backend/`): `php artisan voic:doctor`.
 
-Saat mengubah tampilan, jalankan `npm run dev` di `frontend/` (hot reload) atau `npm run build` untuk build akhir.
-
 ---
 
 ## Setelah `git pull` (untuk anggota tim)
@@ -164,8 +159,7 @@ Lalu bandingkan `backend/.env.example` dengan `backend/.env` milikmu dan tambahk
 Jika ada perubahan di `backend/ai_service/requirements.txt`, jalankan lagi `pip install -r ai_service/requirements.txt` (dari `backend/`).
 Jika model AI diperbarui (mis. pindah ke Qwen3), jalankan lagi `python ai_service/setup_models.py` (dari `backend/`) lalu nyalakan ulang layanan AI.
 
-> **Pindah dari struktur lama?** File `.env`, folder `vendor/`, dan model AI sekarang ada di dalam `backend/`, dan `node_modules/`
-> di dalam `frontend/`. Jika memakai Laragon, arahkan *document root* ke `backend/public`.
+> Jika memakai Laragon, arahkan *document root* ke `backend/public`.
 
 ---
 
@@ -175,6 +169,7 @@ Jika model AI diperbarui (mis. pindah ke Qwen3), jalankan lagi `python ai_servic
 | --- | --- |
 | `APP_NAME` | Nama aplikasi (default `VOIC`). |
 | `APP_LOCALE` | Bahasa pesan sistem (default `id`). |
+| `DB_*` | Koneksi MySQL: `127.0.0.1:3306`, database `voic_db`, user `root` (Laragon). |
 | `AI_SERVICE_URL` | Alamat layanan AI Python (default `http://127.0.0.1:8001`). |
 | `VOIC_PUBLIC_URL` | Alamat yang dibuka HP pengunjung untuk QR rapor, mis. `http://192.168.1.10:8000`. |
 | `VOIC_BOOTH_PIN` | PIN panel operator `/booth`. Kosong = panel nonaktif. |
@@ -237,4 +232,5 @@ cd ai_service && python -m unittest discover -s tests   # test layanan AI
 Test berjalan otomatis di GitHub Actions setiap ada push ke `main` dan setiap pull request
 (lihat `.github/workflows/tests.yml`).
 
-Dokumen desain ada di folder [`docs/`](docs): PRD, arsitektur, skema database, dan panduan deploy.
+Dokumen ada di folder [`docs/`](docs): arsitektur, skema database, diagram ERD/DFD, checklist booth,
+uji coba pengguna, model bisnis, dan pitch deck.
