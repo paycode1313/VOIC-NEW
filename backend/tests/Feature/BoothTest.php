@@ -4,7 +4,9 @@ namespace Tests\Feature;
 
 use App\Models\PracticeSession;
 use App\Services\Exam\ExaminerService;
+use App\Services\PublicUrl;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\URL;
@@ -152,22 +154,22 @@ class BoothTest extends TestCase
 
             // A tunnel whose window was closed (cloudflared logs its shutdown) is not used, so no QR leads nowhere.
             file_put_contents($log, "\n".'{"level":"info","message":"Initiating graceful shutdown due to signal terminated ..."}'."\n".'{"level":"info","message":"Tunnel server stopped"}', FILE_APPEND);
-            $this->assertNull(\App\Services\PublicUrl::tunnel());
+            $this->assertNull(PublicUrl::tunnel());
             $this->withSession(['booth_unlocked' => true])->get(route('booth.board'))->assertOk()->assertDontSee('id="board-qr"', false);
             // Started again: the new address after the old shutdown counts.
             file_put_contents($log, "\n".'{"level":"info","message":"|  https://second-start.trycloudflare.com  |"}', FILE_APPEND);
-            $this->assertSame('https://second-start.trycloudflare.com', \App\Services\PublicUrl::tunnel());
+            $this->assertSame('https://second-start.trycloudflare.com', PublicUrl::tunnel());
 
             // Set by hand, VOIC_PUBLIC_URL still wins.
             config(['exam.public_url' => 'http://192.168.1.50:8000']);
-            $this->assertSame('http://192.168.1.50:8000/latihan', \App\Services\PublicUrl::to('latihan'));
+            $this->assertSame('http://192.168.1.50:8000/latihan', PublicUrl::to('latihan'));
         } finally {
             unlink($log);
         }
 
         // Once the script stopped the tunnel and deleted its log, the QR is hidden again.
         config(['exam.public_url' => null]);
-        $this->assertFalse(\App\Services\PublicUrl::reachableFromPhone());
+        $this->assertFalse(PublicUrl::reachableFromPhone());
     }
 
     public function test_next_visitor_clears_the_guest_session(): void
@@ -306,7 +308,7 @@ class BoothTest extends TestCase
         config(['services.groq.key' => 'test-key', 'services.groq.model' => 'openai/gpt-oss-120b', 'services.groq.fallback_model' => 'qwen/qwen3.8-27b', 'services.groq.third_model' => '']);
         Cache::put('voic.connectivity', ['internet' => true, 'cloud_ai' => true, 'online_voice' => true, 'ai_service' => true], 60);
         // Seen 2026-12-14: the main model's 200,000 tokens a day were gone after about a hundred turns.
-        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::swap(new Factory);
         Http::fake(function ($request) {
             if (($request->data()['model'] ?? null) === 'openai/gpt-oss-120b') {
                 return Http::response(['error' => ['message' => 'Rate limit reached for model `openai/gpt-oss-120b` in organization `org_x` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 198921, Requested 2367. Please try again in 1h12m3.5s.']], 429);

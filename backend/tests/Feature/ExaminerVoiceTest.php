@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Services\Exam\ExaminerVoice;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -43,7 +44,7 @@ class ExaminerVoiceTest extends TestCase
     public function test_an_unreachable_voice_service_hands_over_every_sentence_without_audio(): void
     {
         config(['services.voicestudio.url' => '', 'services.elevenlabs.key' => '', 'services.ai_service.url' => 'http://127.0.0.1:9']);
-        Http::fake(fn () => throw new \Illuminate\Http\Client\ConnectionException('refused'));
+        Http::fake(fn () => throw new ConnectionException('refused'));
 
         $handed = [];
         app(ExaminerVoice::class)->synthesizeEach(['Satu.', 'Dua.'], ['role_type' => 'investor', 'language' => 'id'],

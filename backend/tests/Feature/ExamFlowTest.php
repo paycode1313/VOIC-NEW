@@ -14,9 +14,9 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Sleep;
 use Tests\TestCase;
 
@@ -1159,7 +1159,7 @@ class ExamFlowTest extends TestCase
 
         // Asked once; the second turn went straight to VOIC's own reply.
         $this->assertSame(1, $asked);
-        $this->assertTrue(Cache::has(\App\Services\Exam\ExaminerService::LOCAL_DOWN_KEY));
+        $this->assertTrue(Cache::has(ExaminerService::LOCAL_DOWN_KEY));
     }
 
     public function test_offline_is_the_default_speed_mode_even_with_a_cloud_key(): void

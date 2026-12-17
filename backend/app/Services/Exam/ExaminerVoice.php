@@ -3,8 +3,8 @@
 namespace App\Services\Exam;
 
 use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\Promises\LazyPromise;
 use Illuminate\Http\Client\Pool;
+use Illuminate\Http\Client\Promises\LazyPromise;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;

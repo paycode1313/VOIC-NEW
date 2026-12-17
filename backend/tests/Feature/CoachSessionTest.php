@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\PracticeSession;
 use App\Models\User;
+use App\Services\Exam\CallAllowance;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -63,7 +64,7 @@ class CoachSessionTest extends TestCase
 
         // Picking up starts the ten minutes; the wait is not counted against the call or today's minutes.
         $this->postJson(route('exam.pickup', $session))->assertOk()->assertJsonPath('remaining_seconds', 600);
-        $this->assertSame(0, app(\App\Services\Exam\CallAllowance::class)->usedSeconds(request()));
+        $this->assertSame(0, app(CallAllowance::class)->usedSeconds(request()));
 
         // Only the first pick-up counts: calling it again later cannot reset the clock.
         $this->travel(3)->minutes();
