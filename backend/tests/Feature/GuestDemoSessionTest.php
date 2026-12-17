@@ -23,7 +23,7 @@ class GuestDemoSessionTest extends TestCase
             'name' => 'VOIC-Dosen Penguji',
             'role_type' => 'dosen_penguji',
             'system_prompt' => 'Anda adalah dosen penguji kritis.',
-            'avatar' => '/images/avatars/dosen.jpg',
+            'avatar' => '/images/avatars/dosen-portrait.webp',
             'voice_id' => 'id-ID-ArdiNeural',
             'difficulty_level' => 'Sulit',
             'description' => 'Dosen Penguji Sidang Skripsi',
