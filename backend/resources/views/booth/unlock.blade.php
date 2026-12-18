@@ -7,7 +7,7 @@
                     @csrf
                     <label for="pin" class="block text-sm font-semibold">PIN operator</label>
                     <input id="pin" name="pin" type="password" inputmode="numeric" autocomplete="off" autofocus required
-                           class="w-full rounded-xl border-black/10 bg-[#f6f6f3] px-4 py-3 text-lg tracking-widest focus:border-slate-900 focus:ring-slate-900 dark:border-white/10 dark:bg-white/5">
+                           class="w-full rounded-xl border-black/10 bg-[#f6f6f3] px-4 py-3 text-lg tracking-widest focus:border-slate-900 dark:focus:border-white focus:ring-slate-900 dark:border-white/10 dark:bg-white/5">
                     <x-input-error :messages="$errors->get('pin')" />
                     <button type="submit" class="w-full rounded-full bg-slate-900 px-5 py-3 font-bold text-white dark:bg-white dark:text-slate-900">Masuk</button>
                 </form>

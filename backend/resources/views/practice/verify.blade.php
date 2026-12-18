@@ -8,11 +8,7 @@
     <link rel="manifest" href="/manifest.json">
     <link rel="icon" type="image/svg+xml" href="/icon.svg">
     @vite(['src/css/app.css', 'src/js/app.js'])
-    <script>
-        (function() {
-            try { localStorage.removeItem('voic_theme'); } catch (e) {}
-        })();
-    </script>
+    <x-theme-script />
 </head>
 <body class="min-h-full font-sans antialiased selection:bg-blue-600 selection:text-white flex flex-col justify-between bg-slate-50 dark:bg-navy-950 text-slate-900 dark:text-slate-100 transition-colors duration-200">
 
@@ -111,7 +107,7 @@
             <div class="border-b border-navy-800 pb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div>
                     <div class="flex items-center gap-2 mb-1">
-                        <span class="text-xs uppercase font-bold tracking-wider text-slate-400">Identitas Peserta Uji</span>
+                        <span class="text-xs uppercase font-bold tracking-wider text-slate-400 dark:text-slate-500">Identitas Peserta Uji</span>
                         <span class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-950 text-blue-300 border border-blue-800">
                             <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5h12M9 3v2m1.048 9.5A18.022 18.022 0 016.412 9m6.088 9h7M11 21l5-10 5 10M12.751 5C11.783 10.77 8.07 15.61 3 18.129"/>
@@ -144,7 +140,7 @@
                         @endif
                     </div>
                     <div>
-                        <span class="text-[10px] text-slate-400 uppercase font-bold block">Karakter Penguji AI</span>
+                        <span class="text-[10px] text-slate-400 dark:text-slate-500 uppercase font-bold block">Karakter Penguji AI</span>
                         <span class="text-xs font-extrabold text-blue-600 dark:text-blue-300 block">{{ $role ? $role->name : $session->scenario_type }}</span>
                     </div>
                 </div>
@@ -158,7 +154,7 @@
                     <div class="text-3xl font-black text-slate-900 dark:text-white mt-1">
                         {{ number_format($session->overall_score, 1) }}
                     </div>
-                    <span class="text-[9px] text-slate-400 block mt-1">
+                    <span class="text-[9px] text-slate-400 dark:text-slate-500 block mt-1">
                         {{ $session->overall_score >= 85 ? 'Sangat Baik' : ($session->overall_score >= 70 ? 'Cukup Baik' : 'Berkembang') }}
                     </span>
                 </div>
@@ -169,7 +165,7 @@
                     <div class="text-3xl font-black text-slate-900 dark:text-white mt-1">
                         {{ number_format($session->face_score ?? 80, 1) }}
                     </div>
-                    <span class="text-[9px] text-slate-400 block mt-1">
+                    <span class="text-[9px] text-slate-400 dark:text-slate-500 block mt-1">
                         Kontak Mata Wajah
                     </span>
                 </div>
@@ -180,7 +176,7 @@
                     <div class="text-3xl font-black text-slate-900 dark:text-white mt-1">
                         {{ number_format($session->voice_score ?? 85, 1) }}
                     </div>
-                    <span class="text-[9px] text-slate-400 block mt-1">
+                    <span class="text-[9px] text-slate-400 dark:text-slate-500 block mt-1">
                         Kelancaran Vokal
                     </span>
                 </div>
@@ -191,7 +187,7 @@
                     <div class="text-3xl font-black text-slate-900 dark:text-white mt-1">
                         {{ number_format($pitchScore, 0) }}%
                     </div>
-                    <span class="text-[9px] text-slate-400 block mt-1">
+                    <span class="text-[9px] text-slate-400 dark:text-slate-500 block mt-1">
                         Intonasi Ekspresif
                     </span>
                 </div>
@@ -247,7 +243,7 @@
                         </svg>
                     </div>
                     <div>
-                        <span class="text-xs text-slate-400 block">Tolak Ukur Acuan Kalibrasi Internal:</span>
+                        <span class="text-xs text-slate-400 dark:text-slate-500 block">Tolak Ukur Acuan Kalibrasi Internal:</span>
                         <span class="text-sm font-extrabold text-slate-900 dark:text-white">{{ $benchmarkData['percentile_rank'] }}</span>
                     </div>
                 </div>
@@ -277,7 +273,7 @@
                 <div class="flex items-center gap-2.5">
                     <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
                     <div>
-                        <span class="text-[10px] text-slate-400 uppercase font-bold block">Penyelesaian Skenario</span>
+                        <span class="text-[10px] text-slate-400 dark:text-slate-500 uppercase font-bold block">Penyelesaian Skenario</span>
                         <span class="font-bold text-slate-900 dark:text-white">
                             Tahap {{ $currentStage }}/4
                             @if($currentStage >= 3)
@@ -289,7 +285,7 @@
                 <div class="flex items-center gap-2.5">
                     <span class="w-2.5 h-2.5 rounded-full {{ $detectedUptalking > 0 ? 'bg-amber-400' : 'bg-emerald-400' }}"></span>
                     <div>
-                        <span class="text-[10px] text-slate-400 uppercase font-bold block">Stabilitas Intonasi Nada</span>
+                        <span class="text-[10px] text-slate-400 dark:text-slate-500 uppercase font-bold block">Stabilitas Intonasi Nada</span>
                         <span class="font-bold {{ $detectedUptalking > 0 ? 'text-amber-300' : 'text-emerald-300' }}">
                             {{ $detectedUptalking }}x Uptalking {{ $detectedUptalking === 0 ? '(Nada Konfiden)' : '(Perlu Penegasan)' }}
                         </span>
@@ -298,7 +294,7 @@
                 <div class="flex items-center gap-2.5">
                     <span class="w-2.5 h-2.5 rounded-full {{ $awkwardPauses > 0 ? 'bg-amber-400' : 'bg-emerald-400' }}"></span>
                     <div>
-                        <span class="text-[10px] text-slate-400 uppercase font-bold block">Responsivitas Jawaban</span>
+                        <span class="text-[10px] text-slate-400 dark:text-slate-500 uppercase font-bold block">Responsivitas Jawaban</span>
                         <span class="font-bold {{ $awkwardPauses > 0 ? 'text-amber-300' : 'text-emerald-300' }}">
                             {{ $awkwardPauses }}x Jeda Canggung {{ $awkwardPauses === 0 ? '(Tempo Tangkas)' : '(Ada Latensi)' }}
                         </span>
@@ -307,21 +303,21 @@
             </div>
 
             <!-- Metadata Details Grid -->
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 border-t border-navy-800 text-xs text-slate-400">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 border-t border-navy-800 text-xs text-slate-400 dark:text-slate-500">
                 <div>
-                    <span class="block text-[10px] uppercase font-bold text-slate-500">Skenario Latihan</span>
+                    <span class="block text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400">Skenario Latihan</span>
                     <span class="text-slate-900 dark:text-white font-medium">{{ $session->scenario_type }}</span>
                 </div>
                 <div>
-                    <span class="block text-[10px] uppercase font-bold text-slate-500">Tanggal Pengujian</span>
+                    <span class="block text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400">Tanggal Pengujian</span>
                     <span class="text-slate-900 dark:text-white font-medium">{{ $session->created_at->format('d M Y, H:i') }} WIB</span>
                 </div>
                 <div>
-                    <span class="block text-[10px] uppercase font-bold text-slate-500">Durasi Bicara</span>
+                    <span class="block text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400">Durasi Bicara</span>
                     <span class="text-slate-900 dark:text-white font-medium">{{ floor($session->duration_seconds / 60) }}:{{ str_pad((string) ($session->duration_seconds % 60), 2, '0', STR_PAD_LEFT) }} menit</span>
                 </div>
                 <div>
-                    <span class="block text-[10px] uppercase font-bold text-slate-500">Status Validasi</span>
+                    <span class="block text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400">Status Validasi</span>
                     <span class="text-emerald-400 font-bold">100% Authentic</span>
                 </div>
             </div>
@@ -332,7 +328,7 @@
             <p class="text-xs text-slate-500 dark:text-slate-400">
                 Keaslian laporan ini dijamin oleh <strong>VOIC Multimodal Engine</strong>. Seluruh proses visual diproses langsung di perangkat peserta (Edge On-Device) untuk menjaga kerahasiaan data privasi sesuai standar industri.
             </p>
-            <p class="text-[10px] font-mono text-slate-500">
+            <p class="text-[10px] font-mono text-slate-500 dark:text-slate-400">
                 Hash SID: {{ hash('sha256', $session->id . '|' . $session->created_at) }}
             </p>
         </div>
@@ -340,7 +336,7 @@
     </main>
 
     <!-- Footer -->
-    <footer class="border-t border-slate-200 dark:border-navy-800/80 py-6 text-center text-xs text-slate-500">
+    <footer class="border-t border-slate-200 dark:border-navy-800/80 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
         <p>© 2026 VOIC - Voice & Optical Intelligent Coach • Platform Evaluasi Presentasi & Wawancara Berbasis AI</p>
     </footer>
 

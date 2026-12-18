@@ -36,21 +36,21 @@
 
         {{-- Laptop: the examiner who is about to call, with the steps as a checklist --}}
         <aside class="hidden lg:block lg:sticky lg:top-24">
-            <div class="relative isolate overflow-hidden rounded-[2rem] bg-white p-8 text-slate-900 shadow-2xl shadow-slate-900/20">
+            <div class="relative isolate overflow-hidden rounded-[2rem] bg-white dark:bg-[#15161b] p-8 text-slate-900 dark:text-slate-100 shadow-2xl shadow-slate-900/20">
                 <div class="pointer-events-none absolute inset-0 -z-10 [background:radial-gradient(70%_60%_at_50%_25%,rgb(var(--glow)/0.55),transparent_70%)]"></div>
                 <div class="pointer-events-none absolute inset-0 -z-10 opacity-30 [background-image:linear-gradient(rgb(255_255_255/0.06)_1px,transparent_1px),linear-gradient(90deg,rgb(255_255_255/0.06)_1px,transparent_1px)] [background-size:32px_32px] [mask-image:radial-gradient(circle_at_50%_30%,black,transparent_75%)]"></div>
                 <div class="flex items-center justify-between text-xs font-semibold">
-                    <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-900/[0.06] px-3 py-1"><span class="h-2 w-2 rounded-full bg-emerald-400"></span>{{ $isEn ? 'Online' : 'Online' }}</span>
-                    <span class="rounded-full bg-slate-900/[0.06] px-3 py-1 text-slate-600">{{ $isEn ? 'Video call' : 'Video call' }}</span>
+                    <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] px-3 py-1"><span class="h-2 w-2 rounded-full bg-emerald-400"></span>{{ $isEn ? 'Online' : 'Online' }}</span>
+                    <span class="rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] px-3 py-1 text-slate-600 dark:text-slate-400">{{ $isEn ? 'Video call' : 'Video call' }}</span>
                 </div>
                 <div class="relative mx-auto mt-6 flex h-40 w-40 items-center justify-center">
                     <span class="voic-ring absolute inset-0 rounded-full" style="box-shadow: 0 0 0 2px rgb(var(--glow) / 0.6)"></span>
-                    <img src="{{ asset($mode['examiner']['avatar']) }}" alt="" class="h-40 w-40 rounded-full object-cover ring-4 ring-white">
-                    <span class="absolute bottom-1 right-1 inline-flex h-10 w-10 items-center justify-center rounded-full text-white ring-4 ring-white" style="background: rgb(var(--glow))" aria-hidden="true">
+                    <img src="{{ asset($mode['examiner']['avatar']) }}" alt="" class="h-40 w-40 rounded-full object-cover ring-4 ring-white dark:ring-[#0c0d10]">
+                    <span class="absolute bottom-1 right-1 inline-flex h-10 w-10 items-center justify-center rounded-full text-white ring-4 ring-white dark:ring-[#0c0d10]" style="background: rgb(var(--glow))" aria-hidden="true">
                         <span class="voic-wave text-base"><i></i><i></i><i></i><i></i></span>
                     </span>
                 </div>
-                <p class="voic-bubble mx-auto mt-5 w-fit max-w-full px-4 py-2 text-center text-sm font-semibold text-slate-800">“{{ $blueprint->text($mode['examiner']['catchphrase'] ?? '', $language) }}”</p>
+                <p class="voic-bubble mx-auto mt-5 w-fit max-w-full px-4 py-2 text-center text-sm font-semibold text-slate-800 dark:text-slate-200">“{{ $blueprint->text($mode['examiner']['catchphrase'] ?? '', $language) }}”</p>
                 <p class="font-display mt-5 text-center text-3xl font-extrabold">{{ $examinerName }}</p>
                 <p class="mt-1 text-center text-sm font-semibold" style="color: rgb(var(--glow))">{{ $blueprint->text($mode['examiner']['title'], $language) }}</p>
                 <div class="mt-3 flex flex-wrap justify-center gap-1.5">
@@ -58,7 +58,7 @@
                         <span class="rounded-full px-2.5 py-0.5 text-xs font-bold" style="background: rgb(var(--glow) / 0.12); color: rgb(var(--glow))">{{ $trait }}</span>
                     @endforeach
                 </div>
-                <p class="mt-3 text-center text-sm text-slate-600" x-show="name" x-cloak x-text="'{{ $isEn ? 'Ready to call' : 'Siap menelepon' }} ' + name + (campus ? ' {{ $isEn ? 'from' : 'dari' }} ' + campus : '')"></p>
+                <p class="mt-3 text-center text-sm text-slate-600 dark:text-slate-400" x-show="name" x-cloak x-text="'{{ $isEn ? 'Ready to call' : 'Siap menelepon' }} ' + name + (campus ? ' {{ $isEn ? 'from' : 'dari' }} ' + campus : '')"></p>
 
                 <ol class="mt-7 space-y-1.5 text-sm">
                     @foreach ([
@@ -68,7 +68,7 @@
                     ] as [$n, $label, $visible])
                         @php $at = $n === 0 ? 'last' : $n; @endphp
                         <li x-show="{{ $visible }}" class="flex items-center gap-3 rounded-xl px-3 py-2 transition"
-                            :class="step === {{ $at }} ? 'bg-slate-900/[0.06] font-bold' : (step > {{ $at }} ? 'text-slate-600' : 'text-slate-400')">
+                            :class="step === {{ $at }} ? 'bg-slate-900/[0.06] dark:bg-white/[0.08] font-bold' : (step > {{ $at }} ? 'text-slate-600 dark:text-slate-400' : 'text-slate-400 dark:text-slate-500')">
                             <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold"
                                   :style="step >= {{ $at }} ? 'background: rgb(var(--glow)); color: white' : ''"
                                   :class="step >= {{ $at }} ? '' : 'ring-1 ring-slate-900/15'">
@@ -85,15 +85,15 @@
         <div class="mx-auto w-full max-w-2xl lg:mx-0 lg:pt-2">
         {{-- Who you are about to call (phones; the laptop shows the big card) --}}
         <div class="flex items-center gap-4 lg:hidden">
-            <div class="relative isolate flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white">
+            <div class="relative isolate flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white dark:bg-[#15161b]">
                 <div class="pointer-events-none absolute inset-0 -z-10 [background:radial-gradient(circle,rgb(var(--glow)/0.6),transparent_70%)]"></div>
                 <img src="{{ asset($mode['examiner']['avatar']) }}" alt="" class="h-12 w-12 rounded-full object-cover">
-                <span class="absolute bottom-1 right-1 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-white"></span>
+                <span class="absolute bottom-1 right-1 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-white dark:ring-[#0c0d10]"></span>
             </div>
             <div class="min-w-0">
                 <p class="font-display text-xl font-extrabold">{{ $examinerName }}</p>
                 <p class="text-sm font-semibold" style="color: rgb(var(--glow))">{{ $blueprint->text($mode['examiner']['title'], $language) }}</p>
-                <p class="mt-0.5 truncate text-xs italic text-slate-500">“{{ $blueprint->text($mode['examiner']['catchphrase'] ?? '', $language) }}”</p>
+                <p class="mt-0.5 truncate text-xs italic text-slate-500 dark:text-slate-400">“{{ $blueprint->text($mode['examiner']['catchphrase'] ?? '', $language) }}”</p>
             </div>
         </div>
 
@@ -103,7 +103,7 @@
                 <span class="h-1.5 flex-1 rounded-full transition-colors duration-300" :style="i <= step ? 'background: rgb(var(--glow))' : ''" :class="i <= step ? '' : 'bg-black/10 dark:bg-white/10'"></span>
             </template>
         </div>
-        <p class="mt-2 text-xs font-semibold text-slate-500" x-text="'{{ $isEn ? 'Step' : 'Langkah' }} ' + step + ' / ' + last"></p>
+        <p class="mt-2 text-xs font-semibold text-slate-500 dark:text-slate-400" x-text="'{{ $isEn ? 'Step' : 'Langkah' }} ' + step + ' / ' + last"></p>
 
         <form method="POST" action="{{ route('exam.start', $modeKey) }}" class="mt-4" @submit="submitting = true">
             @csrf
@@ -122,7 +122,7 @@
                                oninvalid="this.setCustomValidity(@js($isEn ? 'Tell us what to call you.' : 'Isi dulu nama panggilanmu ya.'))" oninput="this.setCustomValidity('')"
                                @keydown.enter.prevent="$refs.campus.focus()" @if ($user) readonly @endif
                                placeholder="{{ $isEn ? 'e.g. Rifai' : 'mis. Rifai' }}"
-                               class="mt-2 w-full rounded-xl border-black/10 bg-[#f6f6f3] px-4 py-3 text-[15px] focus:border-slate-900 focus:ring-slate-900 read-only:opacity-70 dark:border-white/10 dark:bg-white/5">
+                               class="mt-2 w-full rounded-xl border-black/10 bg-[#f6f6f3] px-4 py-3 text-[15px] focus:border-slate-900 dark:focus:border-white focus:ring-slate-900 read-only:opacity-70 dark:border-white/10 dark:bg-white/5">
                         <x-input-error :messages="$errors->get('guest_name')" class="mt-2" />
                     </div>
                     <div>
@@ -131,12 +131,12 @@
                                oninvalid="this.setCustomValidity(@js($isEn ? 'Fill this in, or pick one of the options below.' : 'Isi dulu, atau pilih salah satu di bawah.'))" oninput="this.setCustomValidity('')"
                                @keydown.enter.prevent="next()"
                                placeholder="{{ $isEn ? 'e.g. Universitas Brawijaya' : 'mis. Universitas Brawijaya' }}"
-                               class="mt-2 w-full rounded-xl border-black/10 bg-[#f6f6f3] px-4 py-3 text-[15px] focus:border-slate-900 focus:ring-slate-900 dark:border-white/10 dark:bg-white/5">
+                               class="mt-2 w-full rounded-xl border-black/10 bg-[#f6f6f3] px-4 py-3 text-[15px] focus:border-slate-900 dark:focus:border-white focus:ring-slate-900 dark:border-white/10 dark:bg-white/5">
                         <div class="mt-2.5 flex flex-wrap gap-1.5">
                             @foreach ($isEn ? ['Universitas Brawijaya', 'University Student', 'Fresh Graduate', 'Professional'] : ['Universitas Brawijaya', 'Mahasiswa', 'Fresh Graduate', 'Profesional / Umum'] as $presetCampus)
                                 <button type="button" @click="campus = @js($presetCampus)"
                                         class="rounded-full border px-3 py-1 text-xs font-semibold transition"
-                                        :class="campus === @js($presetCampus) ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:bg-slate-100'">
+                                        :class="campus === @js($presetCampus) ? 'border-slate-900 dark:border-white bg-slate-900 dark:bg-[#1b1c22] text-white' : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-white/20 hover:bg-slate-100 dark:hover:bg-white/[0.06]'">
                                     {{ $presetCampus }}
                                 </button>
                             @endforeach
@@ -169,14 +169,14 @@
 
                 {{-- Custom topic input --}}
                 <div class="mt-5 rounded-3xl border border-black/5 bg-white p-5 shadow-2xs dark:border-white/10 dark:bg-white/[0.03]">
-                    <label for="custom_topic" class="block text-xs font-bold uppercase tracking-wider text-slate-500">
+                    <label for="custom_topic" class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                         {{ $isEn ? 'Or type your own specific topic / role' : 'Atau tulis topik / judul spesifikmu sendiri' }}
                     </label>
                     <div class="mt-2 flex flex-col gap-2.5 sm:flex-row">
                         <input id="custom_topic" type="text" maxlength="160" x-model="topic"
                                @keydown.enter.prevent="next()"
                                placeholder="{{ $blueprint->text($mode['topic_placeholder'], $language) }}"
-                               class="flex-1 rounded-xl border-black/10 bg-[#f6f6f3] px-4 py-3 text-[15px] focus:border-slate-900 focus:ring-slate-900 dark:border-white/10 dark:bg-white/5">
+                               class="flex-1 rounded-xl border-black/10 bg-[#f6f6f3] px-4 py-3 text-[15px] focus:border-slate-900 dark:focus:border-white focus:ring-slate-900 dark:border-white/10 dark:bg-white/5">
                         <button type="button" @click="next()"
                                 class="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-5 py-3 text-sm font-bold text-white transition hover:brightness-110"
                                 style="background: rgb(var(--glow))">
@@ -196,7 +196,7 @@
                         [2, $isEn ? 'Topic' : 'Topik', "topic || '".($isEn ? 'Anything / general' : 'Bebas / umum')."'"],
                     ] as [$goto, $label, $expression])
                         <button type="button" @click="step = {{ $goto }}" class="flex w-full items-center justify-between gap-4 px-5 py-3.5 text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.03]">
-                            <span class="text-slate-500">{{ $label }}</span>
+                            <span class="text-slate-500 dark:text-slate-400">{{ $label }}</span>
                             <span class="flex items-center gap-2 font-semibold"><span x-text="{{ $expression }}"></span><span class="text-xs font-normal text-slate-500 dark:text-slate-400">{{ $isEn ? 'change' : 'ubah' }}</span></span>
                         </button>
                     @endforeach
@@ -205,7 +205,7 @@
                 <label class="mt-4 flex items-start gap-3 rounded-2xl border border-black/5 bg-white p-4 text-sm dark:border-white/10 dark:bg-white/[0.03]">
                     <input type="checkbox" name="consent" value="1" required @checked(old('consent'))
                            oninvalid="this.setCustomValidity(@js($isEn ? 'Please tick this box to start the call.' : 'Centang dulu ya supaya panggilan bisa dimulai.'))" onchange="this.setCustomValidity('')"
-                           class="mt-0.5 h-4 w-4 rounded border-black/20 text-slate-900 focus:ring-slate-900">
+                           class="mt-0.5 h-4 w-4 rounded border-black/20 text-slate-900 dark:text-slate-100 focus:ring-slate-900">
                     <span class="text-slate-600 dark:text-slate-400">
                         @if (\App\Services\Exam\ExaminerService::isCloudModel(config('exam.ai_model')))
                             {{-- A cloud examiner (e.g. kimi-k3:cloud) receives the text of the answers: name it. --}}
@@ -240,19 +240,19 @@
                     <span x-show="!submitting">{{ $isEn ? "Call {$examinerName}" : "Telepon {$examinerName}" }}</span>
                     <span x-show="submitting" x-cloak>{{ $isEn ? 'Connecting…' : 'Menyambungkan…' }}</span>
                 </button>
-                <p class="mt-3 text-center text-xs text-slate-500">{{ $isEn ? 'Allow the microphone (and the camera, if you like) when the browser asks. It is just a chat, no test and no score.' : 'Izinkan mikrofon (dan kamera kalau mau) saat browser bertanya. Santai, ini cuma ngobrol, bukan tes dan nggak ada nilai.' }}</p>
+                <p class="mt-3 text-center text-xs text-slate-500 dark:text-slate-400">{{ $isEn ? 'Allow the microphone (and the camera, if you like) when the browser asks. It is just a chat, no test and no score.' : 'Izinkan mikrofon (dan kamera kalau mau) saat browser bertanya. Santai, ini cuma ngobrol, bukan tes dan nggak ada nilai.' }}</p>
 
                 @php $studyCode = old('study_code', session('study_code')); @endphp
                 <details class="mt-6 text-sm" @if ($studyCode) open @endif>
                     <summary class="cursor-pointer text-center font-semibold text-slate-500 dark:text-slate-400">{{ $isEn ? 'Have a trial participant code?' : 'Punya kode peserta uji coba?' }}</summary>
                     <input name="study_code" type="text" maxlength="20" value="{{ $studyCode }}" autocomplete="off"
                            placeholder="{{ $isEn ? 'e.g. P01' : 'mis. P01' }}"
-                           class="mt-3 w-full rounded-xl border-black/10 bg-[#f6f6f3] px-4 py-3 text-[15px] uppercase placeholder:normal-case focus:border-slate-900 focus:ring-slate-900 dark:border-white/10 dark:bg-white/5">
+                           class="mt-3 w-full rounded-xl border-black/10 bg-[#f6f6f3] px-4 py-3 text-[15px] uppercase placeholder:normal-case focus:border-slate-900 dark:focus:border-white focus:ring-slate-900 dark:border-white/10 dark:bg-white/5">
                 </details>
             </section>
 
             {{-- Back --}}
-            <button type="button" x-show="step > 1" x-cloak @click="back()" class="mt-6 inline-flex items-center gap-1 text-sm font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white">
+            <button type="button" x-show="step > 1" x-cloak @click="back()" class="mt-6 inline-flex items-center gap-1 text-sm font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">
                 <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
                 {{ $isEn ? 'Back' : 'Kembali' }}
             </button>

@@ -8,9 +8,9 @@
         <div class="flex flex-wrap items-center justify-between gap-3">
             <h1 class="flex flex-wrap items-center gap-3 text-2xl font-extrabold tracking-tight">Operator booth @include('booth.partials.net-status')</h1>
             <div class="flex gap-2">
-                <a href="{{ route('attract') }}" class="rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900">Buka layar sambut</a>
+                <a href="{{ route('attract') }}" class="rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 dark:hover:bg-slate-200 dark:bg-white dark:text-slate-900">Buka layar sambut</a>
                 <a href="{{ route('booth.board') }}" target="_blank" class="rounded-full border border-black/10 px-4 py-2 text-sm font-semibold hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/10">Buka papan booth ↗</a>
-                <form method="POST" action="{{ route('booth.lock') }}">@csrf<button class="rounded-full px-4 py-2 text-sm font-semibold text-slate-500 hover:bg-black/5 dark:hover:bg-white/10">Kunci</button></form>
+                <form method="POST" action="{{ route('booth.lock') }}">@csrf<button class="rounded-full px-4 py-2 text-sm font-semibold text-slate-500 dark:text-slate-400 hover:bg-black/5 dark:hover:bg-white/10">Kunci</button></form>
             </div>
         </div>
 
@@ -23,7 +23,7 @@
 
         <div class="mt-6 grid gap-4 md:grid-cols-[1.4fr_1fr]">
             {{-- Next visitor: the one button operators press most --}}
-            <form method="POST" action="{{ route('booth.next') }}" class="rounded-3xl bg-indigo-50 p-6 text-slate-900 ring-1 ring-indigo-100">
+            <form method="POST" action="{{ route('booth.next') }}" class="rounded-3xl bg-indigo-50 dark:bg-indigo-500/10 p-6 text-slate-900 dark:text-slate-100 ring-1 ring-indigo-100 dark:ring-indigo-500/25">
                 @csrf
                 <p class="text-sm font-semibold opacity-70">Setelah pengunjung selesai</p>
                 <button type="submit" class="mt-3 w-full rounded-2xl bg-indigo-600 px-6 py-5 text-xl font-extrabold text-white hover:bg-indigo-500 dark:bg-slate-900 dark:text-white dark:hover:bg-slate-800">
@@ -50,15 +50,15 @@
                               pct(n) { return this.h && this.h.turns.total ? Math.round(100 * n / this.h.turns.total) : 0 } }"
                      x-init="load(); setInterval(() => load(), 15000)" class="mt-4 border-t border-black/5 pt-4 dark:border-white/10" data-ai-health>
                     <div class="flex items-center justify-between gap-2">
-                        <p class="text-xs font-bold uppercase tracking-wide text-slate-500">15 menit terakhir</p>
+                        <p class="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">15 menit terakhir</p>
                         <span x-show="h" x-cloak class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold"
-                              :class="{ green: 'bg-emerald-100 text-emerald-800', amber: 'bg-amber-100 text-amber-800', red: 'bg-rose-100 text-rose-800' }[h?.level]">
+                              :class="{ green: 'bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300', amber: 'bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300', red: 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300' }[h?.level]">
                             <span class="h-2 w-2 rounded-full" :class="{ green: 'bg-emerald-500', amber: 'bg-amber-500', red: 'bg-rose-500 animate-pulse' }[h?.level]"></span>
                             <span x-text="{ green: 'Lancar', amber: 'Perlu dipantau', red: 'Banyak cadangan' }[h?.level]"></span>
                         </span>
                     </div>
                     <template x-if="h && h.turns.total === 0">
-                        <p class="mt-2 text-sm text-slate-500">Belum ada balasan AI.</p>
+                        <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">Belum ada balasan AI.</p>
                     </template>
                     <template x-if="h && h.turns.total > 0">
                         <div>
@@ -74,7 +74,7 @@
                             </ul>
                         </div>
                     </template>
-                    <p x-show="h" x-cloak class="mt-2 text-xs text-slate-500">Kuota cloud penuh: <b x-text="h?.quota_full ?? 0"></b>x dalam 10 menit</p>
+                    <p x-show="h" x-cloak class="mt-2 text-xs text-slate-500 dark:text-slate-400">Kuota cloud penuh: <b x-text="h?.quota_full ?? 0"></b>x dalam 10 menit</p>
                     <p x-show="h?.advice" x-cloak x-text="h?.advice" class="mt-2 rounded-xl bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-400/10 dark:text-amber-200"></p>
                 </div>
             </div>
@@ -83,7 +83,7 @@
         <div class="mt-4 grid gap-4 sm:grid-cols-3">
             @foreach ([['Telepon dimulai hari ini', $stats['started']], ['Telepon selesai', $stats['finished']], ['Menit ngobrol', $stats['minutes']]] as [$label, $value])
                 <div class="rounded-3xl border border-black/5 bg-white p-5 dark:border-white/10 dark:bg-white/[0.03]">
-                    <p class="text-xs font-semibold text-slate-500">{{ $label }}</p>
+                    <p class="text-xs font-semibold text-slate-500 dark:text-slate-400">{{ $label }}</p>
                     <p class="mt-1 text-3xl font-extrabold">{{ $value }}</p>
                 </div>
             @endforeach
@@ -97,7 +97,7 @@
             <div class="rounded-3xl border border-black/5 bg-white p-6 text-center dark:border-white/10 dark:bg-white/[0.03]">
                 <p class="text-sm font-bold">Mulai dari HP pengunjung</p>
                 <div id="start-qr" data-url="{{ $startUrl }}" class="mx-auto mt-3 h-40 w-40"></div>
-                <p class="mt-2 break-all text-xs text-slate-500">{{ $startUrl }}</p>
+                <p class="mt-2 break-all text-xs text-slate-500 dark:text-slate-400">{{ $startUrl }}</p>
             </div>
         </div>
     </div>

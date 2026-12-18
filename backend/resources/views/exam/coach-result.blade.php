@@ -33,7 +33,7 @@
                     [$isEn ? 'Filler words' : 'Kata pengisi', $stats['filler_count']],
                 ] as [$label, $value])
                     <div class="rounded-2xl bg-[#f6f6f3] px-4 py-3 dark:bg-white/5">
-                        <p class="text-xs font-semibold text-slate-500">{{ $label }}</p>
+                        <p class="text-xs font-semibold text-slate-500 dark:text-slate-400">{{ $label }}</p>
                         <p class="mt-0.5 text-xl font-extrabold">{{ $value }}</p>
                     </div>
                 @endforeach
@@ -59,7 +59,7 @@
         @unless ($shared)
             <section class="mt-4 flex flex-col items-center gap-5 rounded-3xl border border-black/5 bg-white p-5 dark:border-white/10 dark:bg-white/[0.03] sm:flex-row">
                 @if ($shareUrl && $phoneQr)
-                    <div id="report-qr" data-url="{{ $shareUrl }}" class="h-36 w-36 shrink-0 rounded-xl bg-white p-1.5 [&_svg]:h-full [&_svg]:w-full" aria-label="{{ $isEn ? 'QR code to these notes' : 'QR code catatan ini' }}"></div>
+                    <div id="report-qr" data-url="{{ $shareUrl }}" class="h-36 w-36 shrink-0 rounded-xl bg-white dark:bg-[#15161b] p-1.5 [&_svg]:h-full [&_svg]:w-full" aria-label="{{ $isEn ? 'QR code to these notes' : 'QR code catatan ini' }}"></div>
                 @endif
                 <div class="flex-1 text-center sm:text-left">
                     @if ($shareUrl && $phoneQr)
@@ -78,7 +78,7 @@
                         <form method="POST" action="{{ route('exam.destroy', $session) }}" class="mt-3" onsubmit="return confirm('{{ $isEn ? 'Delete this chat and recordings permanently?' : 'Hapus obrolan dan rekaman ini secara permanen?' }}')">
                             @csrf
                             @method('DELETE')
-                            <button type="submit" class="text-xs font-semibold text-rose-600 hover:underline">{{ $isEn ? 'Delete my data' : 'Hapus data saya' }}</button>
+                            <button type="submit" class="text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline">{{ $isEn ? 'Delete my data' : 'Hapus data saya' }}</button>
                         </form>
                     @endif
                 </div>
@@ -92,7 +92,7 @@
         <section class="mt-6 rounded-3xl border border-black/5 bg-white p-5 dark:border-white/10 dark:bg-white/[0.03] sm:p-6">
             <h2 class="font-bold">{{ $isEn ? 'The conversation' : 'Isi obrolan' }}</h2>
             @if ($canRate)
-                <p class="mt-1 text-xs text-slate-500">{{ $isEn ? 'Rate their replies: 👍 helpful and natural, 👎 off. Good replies train the local AI.' : 'Nilai balasan '.$coachName.': 👍 membantu & natural, 👎 kurang pas. Balasan yang bagus dipakai melatih AI lokal.' }}</p>
+                <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ $isEn ? 'Rate their replies: 👍 helpful and natural, 👎 off. Good replies train the local AI.' : 'Nilai balasan '.$coachName.': 👍 membantu & natural, 👎 kurang pas. Balasan yang bagus dipakai melatih AI lokal.' }}</p>
             @endif
             <div class="mt-4 space-y-3 text-sm">
                 @foreach ($transcript as $line)
@@ -100,7 +100,7 @@
                     <div class="flex gap-3 {{ $line->sender === 'user' ? 'flex-row-reverse text-right' : '' }}"
                          @if ($rateable) x-data="{ rating: @js($line->meta['rating'] ?? null), async rate(value) { this.rating = value; await fetch(@js(route('exam.rate', [$session, $line->id])), { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content }, body: JSON.stringify({ rating: value }) }) } }" @endif>
                         <div class="max-w-[85%]">
-                            <p class="mb-0.5 text-[11px] font-semibold text-slate-400">{{ $line->sender === 'user' ? ($isEn ? 'You' : 'Kamu') : $coachName }}</p>
+                            <p class="mb-0.5 text-[11px] font-semibold text-slate-400 dark:text-slate-500">{{ $line->sender === 'user' ? ($isEn ? 'You' : 'Kamu') : $coachName }}</p>
                             <p class="inline-block rounded-2xl px-3 py-2 text-left leading-relaxed {{ $line->sender === 'user' ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'bg-[#f6f6f3] dark:bg-white/5' }}">{{ $line->message }}</p>
                             @if ($canManage && $line->sender === 'user' && ! empty($line->meta['recording']))
                                 <audio controls preload="none" class="mt-1 h-8 w-full max-w-xs" src="{{ route('exam.recording', [$session, $line->id]) }}"></audio>

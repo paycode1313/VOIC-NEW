@@ -5,8 +5,8 @@
 @endphp
 <div data-coach-notes>
 @if ($pending)
-    <p data-improved-spinner class="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-slate-600 print:hidden">
-        <span class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-300 border-t-slate-700" aria-hidden="true"></span>
+    <p data-improved-spinner class="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-slate-600 dark:text-slate-400 print:hidden">
+        <span class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-300 dark:border-white/20 border-t-slate-700" aria-hidden="true"></span>
         {{ $isEn ? 'Writing notes about this conversation…' : 'Lagi nulis catatan dari obrolan tadi…' }}
     </p>
 @endif
@@ -15,11 +15,11 @@
         <h2 class="font-bold">✅ {{ $isEn ? 'Already good' : 'Sudah bagus' }}</h2>
         <ul class="mt-3 space-y-2 text-sm text-slate-700 dark:text-slate-300">
             @foreach ($report['strengths'] as $item)
-                <li class="flex gap-2"><span class="text-slate-400">•</span><span>{{ $item }}</span></li>
+                <li class="flex gap-2"><span class="text-slate-400 dark:text-slate-500">•</span><span>{{ $item }}</span></li>
             @endforeach
         </ul>
     </div>
-    <div class="rounded-3xl bg-indigo-50 p-6 text-slate-900 ring-1 ring-indigo-100">
+    <div class="rounded-3xl bg-indigo-50 dark:bg-indigo-500/10 p-6 text-slate-900 dark:text-slate-100 ring-1 ring-indigo-100 dark:ring-indigo-500/25">
         <h2 class="font-bold">🎯 {{ $isEn ? 'Practise next' : 'Latih berikutnya' }}</h2>
         <ul class="mt-3 space-y-2 text-sm opacity-90">
             @foreach ($report['practice'] as $item)

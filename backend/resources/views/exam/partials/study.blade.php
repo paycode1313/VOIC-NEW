@@ -17,7 +17,7 @@
                         @foreach (range(1, 5) as $value)
                             <label class="cursor-pointer">
                                 <input type="radio" name="answers[{{ $key }}]" value="{{ $value }}" class="peer sr-only" @checked((int) old("answers.{$key}") === $value) required>
-                                <span class="flex h-11 w-11 items-center justify-center rounded-xl border border-black/10 bg-white font-bold peer-checked:border-slate-900 peer-checked:bg-slate-900 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-sky-500 dark:border-white/10 dark:bg-white/5 dark:peer-checked:bg-white dark:peer-checked:text-slate-900">{{ $value }}</span>
+                                <span class="flex h-11 w-11 items-center justify-center rounded-xl border border-black/10 bg-white font-bold peer-checked:border-slate-900 dark:peer-checked:border-white peer-checked:bg-slate-900 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-sky-500 dark:border-white/10 dark:bg-white/5 dark:peer-checked:bg-white dark:peer-checked:text-slate-900">{{ $value }}</span>
                             </label>
                         @endforeach
                     </div>

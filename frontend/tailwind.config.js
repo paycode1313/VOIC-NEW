@@ -11,8 +11,8 @@ export default {
         '../backend/config/exam.php',
     ],
 
-    // Light only: dark: variants are inert (no dark mode at all).
-    darkMode: ['class', '.voic-dark-mode-disabled'],
+    // Dark mode follows the device unless the visitor picks a theme (components/theme-script.blade.php).
+    darkMode: 'class',
     theme: {
         extend: {
             aspectRatio: {

@@ -11,6 +11,7 @@
     <meta name="robots" content="noindex">
     <title>@yield('title') · VOIC</title>
     <link rel="icon" type="image/svg+xml" href="/icon.svg">
+    <x-theme-script />
     <style>
         *, ::before, ::after { box-sizing: border-box; }
         html, body { margin: 0; min-height: 100%; }
@@ -47,6 +48,7 @@
             font-size: 13px;
             font-weight: 800;
             letter-spacing: 0.08em;
+            color: #0f172a;
             background: var(--mark, #fde68a);
             transform: rotate(-3deg);
             box-shadow: 0 6px 14px -8px rgb(15 23 42 / 0.45);
@@ -82,11 +84,27 @@
         .btn-primary:hover { background: #1e293b; }
         .foot { margin-top: 22px; font-size: 13px; color: #94a3b8; }
         @media (prefers-reduced-motion: reduce) { .btn { transition: none; } .btn:hover { transform: none; } }
+        /* Dark theme (html.dark, set by the theme script like the rest of the site). */
+        html.dark body {
+            color: #f1f5f9;
+            background:
+                radial-gradient(34rem 34rem at -6rem -6rem, rgb(99 102 241 / 0.16), transparent 70%),
+                radial-gradient(28rem 28rem at 105% 35%, rgb(56 189 248 / 0.12), transparent 70%),
+                #0c0d10;
+        }
+        html.dark .card { background: rgb(21 22 27 / 0.92); box-shadow: 0 30px 60px -30px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.08); }
+        html.dark p { color: #94a3b8; }
+        html.dark .btn { color: #f1f5f9; background: rgb(255 255 255 / 0.06); border-color: rgb(255 255 255 / 0.12); }
+        html.dark .btn:hover { background: rgb(255 255 255 / 0.1); }
+        html.dark .btn-primary { color: #0f172a; background: #fff; border-color: transparent; }
+        html.dark .btn-primary:hover { background: #e2e8f0; }
+        html.dark .logo-light, .logo-dark { display: none; }
+        html.dark .logo-dark { display: inline; }
     </style>
 </head>
 <body>
     <main class="card">
-        <a href="/" data-kiosk-href="/sambut" aria-label="VOIC"><img src="/images/logo/voic-logo-horizontal.svg" alt="VOIC" class="logo" width="99" height="28"></a>
+        <a href="/" data-kiosk-href="/sambut" aria-label="VOIC"><img src="/images/logo/voic-logo-horizontal.svg" alt="VOIC" class="logo logo-light" width="99" height="28"><img src="/images/logo/voic-logo-horizontal-dark.svg" alt="VOIC" class="logo logo-dark" width="99" height="28"></a>
         <div><span class="code" style="--mark: @yield('mark', '#fde68a')">@yield('code')</span></div>
         <h1>@yield('title')</h1>
         <p>@yield('message')</p>

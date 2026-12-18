@@ -13,6 +13,19 @@
 @tailwind utilities;
 
 @layer base {
+    /* Card colour for inline gradients that fade into the card (style="... var(--voic-surface)"). */
+    :root { --voic-surface: #fff; }
+    .dark { --voic-surface: #15161b; }
+
+    /* Form fields without a colour class get the forms plugin's white: give them a dark fill instead.
+       Same specificity as the plugin (declared later, so it wins); colour utilities still win over it. */
+    :where(.dark) :is([type='text'], [type='email'], [type='password'], [type='search'], [type='number'], [type='tel'], [type='url'], textarea, select) {
+        background-color: rgb(255 255 255 / 0.04);
+        border-color: rgb(255 255 255 / 0.12);
+        color: #f1f5f9;
+    }
+    :where(.dark) :is(input, textarea)::placeholder { color: #64748b; }
+
     [x-cloak] {
         display: none !important;
     }
@@ -435,6 +448,12 @@
         background: #fff;
         box-shadow: 0 10px 24px -12px rgb(15 23 42 / 0.25), 0 0 0 1px rgb(15 23 42 / 0.06);
     }
+    .dark .voic-bubble {
+        background: #1d1e24;
+        box-shadow: 0 10px 24px -12px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.08);
+    }
+    /* The highlighter keeps its colour but sits back, so the light text on it stays readable. */
+    .dark .voic-mark::before { opacity: 0.4; }
 
     .voic-tilt {
         transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.45s cubic-bezier(0.16, 1, 0.3, 1);
