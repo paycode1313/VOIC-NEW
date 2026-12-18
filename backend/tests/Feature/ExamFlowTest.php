@@ -636,13 +636,15 @@ class ExamFlowTest extends TestCase
             ->assertFailed();
     }
 
-    public function test_exam_cannot_start_without_consent(): void
+    public function test_call_starts_without_a_consent_checkbox(): void
     {
         $this->offline();
 
-        $this->post(route('exam.start', 'sidang'), ['topic' => 'x', 'parts' => [1]])
-            ->assertSessionHasErrors('consent');
-        $this->assertSame(0, PracticeSession::count());
+        $this->get(route('exam.setup', 'sidang'))->assertOk()->assertDontSee('name="consent"', false);
+        $this->post(route('exam.start', 'sidang'), ['topic' => 'x', 'session_type' => 'coach'])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect();
+        $this->assertSame(1, PracticeSession::count());
     }
 
     public function test_report_has_a_qr_link_that_opens_on_a_phone_without_login(): void

@@ -87,7 +87,7 @@ Rincian kolom ada di [schema.md](schema.md), diagram ERD/DFD ada di [diagram/](d
   link rapor kedaluwarsa setelah 7 hari.
 - **Rate limit** (`throttle`) di setiap endpoint yang mahal atau sensitif (mulai ujian, jawab, daftar akun, PIN booth).
 - **Panel booth** dilindungi PIN (`VOIC_BOOTH_PIN`).
-- **Privasi**: peserta memberi persetujuan sebelum mulai. Data tamu dihapus otomatis setelah `VOIC_RETENTION_DAYS` hari
+- **Privasi**: data tamu dihapus otomatis setelah `VOIC_RETENTION_DAYS` hari
   (`voic:prune`), dan video kamera tidak pernah keluar dari perangkat.
 
 ---

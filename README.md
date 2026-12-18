@@ -55,7 +55,7 @@ Perintah PHP dan Python dijalankan dari `backend/`, perintah npm dari `frontend/
 - **Kelas untuk dosen** (`/kelas`): dosen, pembimbing, atau biro karier membuat kelas dan membagikan kode/QR. Mahasiswa
   bergabung dengan persetujuan, lalu dosen melihat jumlah telepon, menit ngobrol, kata yang diucapkan, fokus berikutnya,
   dan catatan telepon terakhir tiap mahasiswa (hanya baca; rekaman suara tetap pribadi, mahasiswa bisa keluar kapan saja).
-- **Privasi**: persetujuan peserta dan penghapusan otomatis data tamu setelah `VOIC_RETENTION_DAYS` hari.
+- **Privasi**: penghapusan otomatis data tamu setelah `VOIC_RETENTION_DAYS` hari.
 - **Ujian 3 bagian** masih ada di API untuk klien yang memintanya (rapor dengan band score), tidak lagi di web.
 - **Aplikasi HP** (`mobile/react-native`, Expo) memakai API `/api/v1`; lihat [`mobile/README.md`](mobile/README.md).
 
@@ -218,7 +218,7 @@ balasannya di Google Colab dan hasilnya dijalankan **100% lokal di laptop, CPU o
    Biarkan `VOIC_AI_MODEL=` kosong di `.env` agar ujian memakai `voic-coach` lokal.
 
 > Kimi K3 juga bisa langsung jadi penguji saat ujian dengan `VOIC_AI_MODEL=kimi-k3:cloud`, tetapi itu **bukan AI lokal**
-> (butuh internet, jawaban peserta dikirim ke server Ollama; teks persetujuan otomatis menyesuaikan).
+> (butuh internet, jawaban peserta dikirim ke server Ollama).
 
 ## Pengembangan
 

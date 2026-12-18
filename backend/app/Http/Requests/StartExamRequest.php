@@ -31,24 +31,11 @@ class StartExamRequest extends FormRequest
             'guest_name' => ['nullable', 'string', 'max:100'],
             'campus' => ['nullable', 'string', 'max:120'],
             'study_code' => ['nullable', 'string', 'max:20'],
-            'consent' => ['accepted'],
             'session_type' => ['nullable', 'string', 'in:exam,coach'],
             'focus' => ['nullable', 'string', 'in:fluency,vocabulary,structure,delivery'],
             // "Latih ulang pertanyaan ini" on the report: a coaching session around one question and the first answer.
             'retry_question' => ['nullable', 'string', 'max:400'],
             'retry_answer' => ['nullable', 'string', 'max:3000'],
-        ];
-    }
-
-    /**
-     * Get custom messages for validator errors.
-     *
-     * @return array<string, string>
-     */
-    public function messages(): array
-    {
-        return [
-            'consent.accepted' => 'Centang persetujuan pemrosesan suara terlebih dahulu.',
         ];
     }
 

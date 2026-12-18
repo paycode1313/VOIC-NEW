@@ -187,7 +187,7 @@
                 </div>
             </section>
 
-            {{-- Last step: summary, consent, call --}}
+            {{-- Last step: summary, call --}}
             <section x-show="step === last" x-cloak x-transition.opacity>
                 <h2 class="text-3xl font-extrabold sm:text-4xl">{{ $isEn ? 'Ready to call?' : 'Siap ditelepon?' }}</h2>
                 <div class="mt-6 divide-y divide-black/5 rounded-3xl border border-black/5 bg-white text-sm dark:divide-white/10 dark:border-white/10 dark:bg-white/[0.03]">
@@ -202,36 +202,6 @@
                     @endforeach
                 </div>
 
-                <label class="mt-4 flex items-start gap-3 rounded-2xl border border-black/5 bg-white p-4 text-sm dark:border-white/10 dark:bg-white/[0.03]">
-                    <input type="checkbox" name="consent" value="1" required @checked(old('consent'))
-                           oninvalid="this.setCustomValidity(@js($isEn ? 'Please tick this box to start the call.' : 'Centang dulu ya supaya panggilan bisa dimulai.'))" onchange="this.setCustomValidity('')"
-                           class="mt-0.5 h-4 w-4 rounded border-black/20 text-slate-900 dark:text-slate-100 focus:ring-slate-900">
-                    <span class="text-slate-600 dark:text-slate-400">
-                        @if (\App\Services\Exam\ExaminerService::isCloudModel(config('exam.ai_model')))
-                            {{-- A cloud examiner (e.g. kimi-k3:cloud) receives the text of the answers: name it. --}}
-                            @php
-                                $onlineAi = \App\Services\Exam\OpenRouterClient::handles(config('exam.ai_model'))
-                                    ? \Illuminate\Support\Str::after(config('exam.ai_model'), 'openrouter/').($isEn ? ' via OpenRouter' : ' lewat OpenRouter')
-                                    : config('exam.ai_model').($isEn ? ' via Ollama' : ' lewat Ollama');
-                            @endphp
-                            {{ $isEn
-                                ? 'I agree that my voice is turned into text, that the text of my answers is sent to an online AI ('.$onlineAi.') to reply, and that my answers are stored to build my practice summary.'
-                                : 'Saya setuju suara saya diubah menjadi teks, teks jawaban saya dikirim ke AI online ('.$onlineAi.') untuk dibalas, dan jawaban saya disimpan untuk membuat ringkasan latihan.' }}
-                        @elseif (config('exam.speed_mode') === 'online')
-                            {{ $isEn
-                                ? 'I agree that the text of my answers is sent to an online AI (Groq) to reply, that the examiner voice is made by an online voice service, and that my answers are stored to build my practice summary.'
-                                : 'Saya setuju teks jawaban saya dikirim ke AI online (Groq) untuk dibalas, suara penguji dibuat layanan suara online, dan jawaban saya disimpan untuk membuat ringkasan latihan.' }}
-                        @else
-                            {{ $isEn
-                                ? 'I agree that my voice is processed by the AI on this laptop (not sent to the internet), and that my answers are stored to build my practice summary.'
-                                : 'Saya setuju suara saya diproses oleh AI di laptop ini (tidak dikirim ke internet) dan jawaban saya disimpan untuk membuat ringkasan latihan.' }}
-                        @endif
-                        @guest
-                            {{ $isEn ? 'Guest data is deleted automatically after '.config('exam.retention_days').' days.' : 'Data tamu dihapus otomatis setelah '.config('exam.retention_days').' hari.' }}
-                        @endguest
-                    </span>
-                </label>
-                <x-input-error :messages="$errors->get('consent')" class="mt-2" />
                 <x-input-error :messages="$errors->get('quota')" class="mt-2" />
 
                 <button type="submit" :disabled="submitting"

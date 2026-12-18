@@ -223,7 +223,7 @@ layar booth (QR untuk HP) dan `/booth` (PIN) di laptop operator. Pakai headset b
 > Setiap perubahan gaya bicara diuji dengan telepon sungguhan sebelum dipakai.
 
 **Q: Data dan privasi?**
-> Pengguna menyetujui dulu sebelum mulai. Di mode online, teks omongan diproses AI cloud (Groq) dan suara lawan bicara dibuat
+> Di mode online, teks omongan diproses AI cloud (Groq) dan suara lawan bicara dibuat
 > layanan suara Microsoft; video wajah tidak pernah dikirim, hanya dianalisis di browser. Rekaman dan catatan disimpan di laptop VOIC (di booth: laptop booth)
 > dan data tamu dihapus otomatis setelah 7 hari. Untuk kampus yang mewajibkan data tidak keluar, ada mode offline.
 
