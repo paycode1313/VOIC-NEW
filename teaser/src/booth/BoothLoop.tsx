@@ -1,5 +1,5 @@
 import React from 'react';
-import { AbsoluteFill, Img, interpolate, random, Sequence, staticFile, useCurrentFrame } from 'remotion';
+import { AbsoluteFill, Audio, Img, interpolate, random, Sequence, staticFile, useCurrentFrame } from 'remotion';
 import { BODY } from '../theme';
 import {
     B, Backdrop, Bars, CallWindow, Chip, clamp, Cta, DISPLAY, eyebrow, Fade, glass, gradText, h1, LOOP, Logo, MiniCard,
@@ -7,7 +7,8 @@ import {
 } from './parts';
 
 /**
- * Silent looping video for the booth screen (1920 x 1080, 34 s).
+ * Looping video for the booth screen (1920 x 1080, 34 s), with a looping music bed and sound effects
+ * (public/booth/booth-audio.wav, from scripts/make_booth_audio.py; its cues follow the frames below).
  * Hero → incoming call → the three AI callers → a live call → take-home notes → call to action → back to the hero.
  * The hero has no entrance animation and its last copy fades in over the CTA, so frame LOOP - 1 flows into frame 0.
  */
@@ -23,6 +24,7 @@ const SCENES = {
 export const BoothLoop: React.FC = () => (
     <AbsoluteFill style={{ background: B.ink }}>
         <Backdrop />
+        <Audio src={staticFile('booth/booth-audio.wav')} />
         <Sequence {...dur(SCENES.hero)}><Fade dur={SCENES.hero.dur} fadeIn={false}><Hero /></Fade></Sequence>
         <Sequence {...dur(SCENES.incoming)}><Fade dur={SCENES.incoming.dur}><Incoming /></Fade></Sequence>
         <Sequence {...dur(SCENES.callers)}><Fade dur={SCENES.callers.dur}><Callers /></Fade></Sequence>

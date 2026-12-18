@@ -10,7 +10,7 @@ export const RemotionRoot: React.FC = () => (
     <Folder name="VOIC">
         <Composition id="Teaser-Web" component={Teaser} durationInFrames={timeline.durationInFrames} fps={timeline.fps} width={1920} height={1080} />
         <Composition id="Teaser-Mobile" component={Teaser} durationInFrames={timeline.durationInFrames} fps={timeline.fps} width={1080} height={1920} />
-        {/* silent loop for the booth screen; frame LOOP - 1 flows back into frame 0 */}
+        {/* loop for the booth screen; frame LOOP - 1 (and the audio's last sample) flows back into frame 0 */}
         <Composition id="Booth-Loop" component={BoothLoop} durationInFrames={LOOP} fps={FPS} width={1920} height={1080} />
     </Folder>
 );
