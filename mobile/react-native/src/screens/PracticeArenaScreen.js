@@ -16,6 +16,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Speech from 'expo-speech';
 import { getPersonaSpeechOptions } from '../utils/personaVoice';
+import { speechText } from '../utils/pronunciation';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import {
   useAudioRecorder,
@@ -209,7 +210,8 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
 
       const guard = setTimeout(() => done(true), Math.max(3500, sentence.length * 110));
 
-      Speech.speak(sentence, {
+      // The caption shows the sentence as written; the voice gets the spelling it pronounces right.
+      Speech.speak(speechText(sentence, String(opts.language).startsWith('en') ? 'en' : 'id'), {
         language: opts.language,
         ...(opts.voice ? { voice: opts.voice } : {}),
         rate: opts.rate,

@@ -44,6 +44,7 @@ import {
 } from '../data/scenarios';
 import { showAlert } from '../utils/dialog';
 import { getPersonaSpeechOptions } from '../utils/personaVoice';
+import { speechText } from '../utils/pronunciation';
 
 function getUserInitials(name) {
   if (!name) return 'V';
@@ -336,7 +337,7 @@ export default function HomeScreen({ user, onStartPractice, onStepChange }) {
     }
 
     const speakOpts = await getPersonaSpeechOptions(scenario.key, language);
-    Speech.speak(scenario.voiceSample, {
+    Speech.speak(speechText(scenario.voiceSample, language), {
       ...speakOpts,
       onDone: () => setPlayingVoiceKey(null),
       onStopped: () => setPlayingVoiceKey(null),
