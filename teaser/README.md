@@ -30,6 +30,20 @@ npm run render:web      # hanya versi 16:9
 npm run render:mobile   # hanya versi 9:16
 ```
 
+## Video loop booth
+
+`Booth-Loop` (1920 × 1080, 34 detik, tanpa suara) untuk layar booth yang diputar berulang. Tampilannya sama dengan banner
+booth (`assets/banners/voic-booth`), dan frame terakhirnya menyambung mulus ke frame pertama, jadi tidak ada lompatan saat
+diulang. Isinya: banner hidup → panggilan masuk ("Ini telepon, bukan ujian") → 3 lawan bicara → contoh telepon →
+catatan dibawa pulang (tanpa nilai) → ajakan coba.
+
+```bash
+npm run render:booth    # hasil: out/voic-booth-loop.mp4
+```
+
+Putar dengan mode ulang, misalnya VLC: `vlc --loop --fullscreen out/voic-booth-loop.mp4`.
+Kode ada di `src/booth/`; gambar, logo, dan font Bricolage versi banner ada di `public/booth/`.
+
 ## Suara dan musik
 
 Suara dibuat dalam dua langkah:
