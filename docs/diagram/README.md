@@ -7,6 +7,7 @@
 | DFD Level 1 | `dfd-level-1.png` | `dfd-level-1.json` |
 | DFD Level 2, proses 3.0 Simulasi Panggilan | `dfd-level-2-proses-3.png` | `dfd-level-2-proses-3.json` |
 | DFD Level 2, proses 4.0 Penilaian & Rapor | `dfd-level-2-proses-4.png` | `dfd-level-2-proses-4.json` |
+| User flow (alur pengguna) | `user-flow.png` | `user-flow.html` (render dengan headless Chrome, lebar 2080, skala 2) |
 | Arsitektur sistem | `arsitektur.png`, `arsitektur-dark.png`, `arsitektur.html` | dibuat dengan [stack-diagram](https://github.com/caru-ini/stack-diagram) |
 
 Setiap DFD juga tersedia sebagai `.svg` (tajam di ukuran berapa pun) dan `.html`.
