@@ -22,6 +22,20 @@ class OnlineVoiceTest(unittest.TestCase):
         self.assertEqual(speech_text("Deadline-nya mepet, by the way.", "id"), "Deadline-nya mepet, by the way.")
 
 
+class OmniVoiceTest(unittest.TestCase):
+    """speech_text(..., "omnivoice") feeds OmniVoice (recorded lines, the VoiceStudio server)."""
+
+    def test_english_words_stay_as_written(self):
+        # 19 Dec 2026: OmniVoice read "beisikli" as "berisikli", but "basically" (and actually, honestly,
+        # challenge, feedback, literally) as written came back right from Whisper.
+        self.assertEqual(speech_text("Penelitianmu basically tentang apa?", "id", "omnivoice"), "Penelitianmu basically tentang apa?")
+        self.assertEqual(speech_text("Feedback-nya exactly itu, anyway.", "id", "omnivoice"), "Feedback-nya exactly itu, anyway.")
+
+    def test_abbreviations_numbers_and_standard_spellings_still_apply(self):
+        self.assertEqual(speech_text("Pakai AI, dll. Ada resiko Rp 5.000.000 untuk 12-15 orang.", "id", "omnivoice"),
+                         "Pakai ei ai, dan lain-lain. Ada risiko 5000000 rupiah untuk 12 sampai 15 orang.")
+
+
 class OfflineVoiceTest(unittest.TestCase):
     """offline_speech_text() feeds the Indonesian-only voices (Piper, browser id-ID voice, phone voice)."""
 

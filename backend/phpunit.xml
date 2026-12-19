@@ -50,5 +50,7 @@
         <env name="VOIC_VOICE_INTERVIEW" value="" force="true"/>
         <env name="VOIC_VOICE_SIDANG" value="" force="true"/>
         <env name="VOIC_VOICE_BISNIS" value="" force="true"/>
+        <!-- recorded greeting/backchannel clips in public/ would replace the faked live voice -->
+        <env name="VOIC_VOICE_LINES" value="false" force="true"/>
     </php>
 </phpunit>

@@ -93,6 +93,14 @@ return [
     'tts_engine' => env('VOIC_TTS_ENGINE'),
 
     /*
+    | The opening greeting and backchannels recorded with OmniVoice (App\Services\Exam\VoiceLines,
+    | ai_service/make_voice_lines.py) play instead of the live voice for those exact sentences. Off = always live.
+    | The folder holding audio/voice-lines/ is public/ unless set (tests point it elsewhere).
+    */
+    'voice_lines' => (bool) env('VOIC_VOICE_LINES', true),
+    'voice_lines_root' => env('VOIC_VOICE_LINES_ROOT'),
+
+    /*
     | Cloned voices (ElevenLabs voice IDs, needs ELEVENLABS_API_KEY), per examiner. Only use the voice of a
     | real person who agreed to it. When set, this voice speaks first; the voices above are the fallback.
     */
