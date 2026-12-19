@@ -1,3 +1,5 @@
 node_modules/
 # Rendered videos and stills are large: share them through Drive/WhatsApp, not git.
-out/
+out/*
+# except the booth loop, so the booth laptop gets it with git pull
+!out/voic-booth-loop.mp4
