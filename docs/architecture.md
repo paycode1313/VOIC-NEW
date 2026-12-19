@@ -24,7 +24,7 @@ Analisis wajah (MediaPipe) berjalan **di browser peserta**, jadi video kamera ti
 │   SpeakingAnalyzer     skor band 1–9 berbasis aturan                      │
 │   ExamReportService    rapor, perbandingan sesi, jawaban terbaik/terlemah │
 │   ConversationSignals, ExaminerVoice, ReportRewriter, ExamBlueprint, ...  │
-│ Database: MySQL (Laragon) atau SQLite (test, preview)                     │
+│ Database: MySQL (Laragon: voic_db, test: voic_testing)                    │
 │ Scheduler: voic:prune setiap jam (hapus data tamu yang kedaluwarsa)       │
 └──────────┬──────────────────────────────────────────────┬─────────────────┘
            │ HTTP (AI_SERVICE_URL)                        │ HTTPS (opsional)
@@ -87,7 +87,7 @@ Rincian kolom ada di [schema.md](schema.md), diagram ERD/DFD ada di [diagram/](d
   link rapor kedaluwarsa setelah 7 hari.
 - **Rate limit** (`throttle`) di setiap endpoint yang mahal atau sensitif (mulai ujian, jawab, daftar akun, PIN booth).
 - **Panel booth** dilindungi PIN (`VOIC_BOOTH_PIN`).
-- **Privasi**: peserta memberi persetujuan sebelum mulai. Data tamu dihapus otomatis setelah `VOIC_RETENTION_DAYS` hari
+- **Privasi**: data tamu dihapus otomatis setelah `VOIC_RETENTION_DAYS` hari
   (`voic:prune`), dan video kamera tidak pernah keluar dari perangkat.
 
 ---
@@ -115,4 +115,4 @@ Daftar lengkapnya ada di [backend/routes/api.php](../backend/routes/api.php).
 | `voic:compare-models` | Bandingkan kualitas jawaban beberapa model |
 
 - **Menjalankan**: `jalankan_voic.bat` (Windows) menyalakan Laravel dan layanan AI sekaligus.
-  Panduan deploy ada di [deployment_guide.md](deployment_guide.md).
+  Persiapan booth ada di [kesiapan_demo.md](kesiapan_demo.md), deploy ke Render lewat `render-build.sh`.

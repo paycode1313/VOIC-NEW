@@ -105,16 +105,6 @@ class TeacherModelTest extends TestCase
         $this->assertStringContainsString('ollama pull kimi-k3:cloud', $response->json('fix'));
     }
 
-    public function test_consent_says_answers_go_online_only_with_a_cloud_model(): void
-    {
-        $this->get(route('exam.setup', 'sidang'))->assertSee('tidak dikirim ke internet');
-
-        config(['exam.ai_model' => 'kimi-k3:cloud']);
-        $this->get(route('exam.setup', 'sidang'))
-            ->assertDontSee('tidak dikirim ke internet')
-            ->assertSee('dikirim ke AI online (kimi-k3:cloud lewat Ollama)');
-    }
-
     public function test_teacher_command_builds_distillation_data_that_never_counts_as_visitors(): void
     {
         Http::fake([
@@ -275,7 +265,6 @@ class TeacherModelTest extends TestCase
         ]);
 
         $this->getJson(route('exam.status'))->assertOk()->assertJson(['engine' => 'openrouter', 'model' => 'moonshotai/kimi-k2.6:free']);
-        $this->get(route('exam.setup', 'wawancara'))->assertSee('moonshotai/kimi-k2.6:free lewat OpenRouter');
 
         $session = $this->startExam('wawancara');
         $this->postJson(route('exam.answer', $session), [

@@ -51,7 +51,8 @@ class UserStudyTest extends TestCase
         $attempt = StudyAttempt::sole();
         $this->assertSame('P-01', $attempt->code);
         $this->assertSame($session->feedback_notes['exam_report']['overall_band'], $attempt->overall_band);
-        $this->assertSame(['fluency', 'vocabulary', 'structure', 'delivery'], array_keys($attempt->criteria));
+        // MySQL's JSON column reorders object keys, so only the set of criteria is checked.
+        $this->assertEqualsCanonicalizing(['fluency', 'vocabulary', 'structure', 'delivery'], array_keys($attempt->criteria));
         $this->assertNotNull($attempt->fillers_per_minute);
 
         $this->get(route('exam.result', $session))->assertSee('latihan ke-1 dari 3');

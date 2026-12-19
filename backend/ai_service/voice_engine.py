@@ -477,9 +477,10 @@ async def synthesize(text: str, role_type: str = "hrd", language: str = "id", ou
                      prefer: Optional[str] = None) -> Optional[str]:
     """TTS: Piper (offline) lalu edge-tts (online); prefer="edge" membalik urutannya. None = biarkan browser bicara."""
     role_type = normalize_role(role_type)
-    text = speech_text(text, language)  # "coding" -> "koding", "Rp 5.000.000" -> "5000000 rupiah", dst.
-    # Piper has one Indonesian voice: English slang in the sentence is respelled for it ("honestly" -> "onestli").
+    # The online voice and Piper need different spellings for English words ("basically" -> "beisikli" for
+    # both, "online" -> "onlain" only for Piper): see pronunciation.py.
     offline_text = offline_speech_text(text, language)
+    text = speech_text(text, language)
     if prefer == "edge" or not piper_fits(role_type):
         filename = await synthesize_edge(text, role_type, language, output_dir)
         if filename or not piper_fits(role_type):

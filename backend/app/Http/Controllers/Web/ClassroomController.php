@@ -11,6 +11,7 @@ use App\Services\Exam\ExamProgressService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 
 /**
  * Mentor dashboard: a lecturer, thesis supervisor or career centre creates a class, students join with its code,
@@ -156,7 +157,7 @@ class ClassroomController extends Controller
      * notes written after their latest call). Band scores only exist for mock exams from before the web app became a
      * call; they stay in the summary for students who have them.
      *
-     * @return array{student: User, sessions: int, minutes: int, words: int, focus: ?string, notes: ?array<string, mixed>, latest: ?float, delta: ?float, best: ?float, weakest: ?string, labels: array<string, string>, last_at: ?\Illuminate\Support\Carbon, last_url: ?string}
+     * @return array{student: User, sessions: int, minutes: int, words: int, focus: ?string, notes: ?array<string, mixed>, latest: ?float, delta: ?float, best: ?float, weakest: ?string, labels: array<string, string>, last_at: ?Carbon, last_url: ?string}
      */
     protected function summary(User $student): array
     {

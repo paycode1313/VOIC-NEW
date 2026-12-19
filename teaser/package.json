@@ -7,8 +7,10 @@
     "studio": "remotion studio",
     "render:web": "remotion render Teaser-Web out/voic-teaser-web.mp4",
     "render:mobile": "remotion render Teaser-Mobile out/voic-teaser-mobile.mp4",
+    "render:booth": "remotion render Booth-Loop out/voic-booth-loop.mp4",
     "render": "npm run render:web && npm run render:mobile",
-    "audio": "python scripts/make_audio.py"
+    "audio": "python scripts/make_audio.py",
+    "audio:booth": "python scripts/make_booth_audio.py"
   },
   "dependencies": {
     "@remotion/cli": "4.0.543",

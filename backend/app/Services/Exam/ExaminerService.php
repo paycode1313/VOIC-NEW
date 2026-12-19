@@ -626,7 +626,7 @@ class ExaminerService
             if (! preg_match_all('/(?:,\s*|\s+)(?:dan akhirnya|dan|jadi(?:nya)?|sehingga|hasilnya|akhirnya|so that|so|and|which (?:led|leads) to|resulting in)(?![\p{L}])|,\s*bikin(?![\p{L}])/iu', $before, $connectors, PREG_OFFSET_CAPTURE)) {
                 return $quote[0];
             }
-            $head = rtrim(substr($inner, 0, (int) end($connectors[0])[1]), " ,;:-");
+            $head = rtrim(substr($inner, 0, (int) end($connectors[0])[1]), ' ,;:-');
             if (count(preg_split('/\s+/u', trim($head)) ?: []) < 4) {
                 return $quote[0];
             }
@@ -1260,13 +1260,13 @@ class ExaminerService
         $persona = match ($turn['role_type']) {
             'hrd' => $isEn
                 ? 'You are a senior HR recruiter on a relaxed video call with someone who wants to practise talking about their career. You chat like a friendly older sibling who happens to hire people: warm, playful, curious about their story, never judging.'
-                : "Kamu HR recruiter senior yang lagi video call santai dengan orang yang mau latihan ngobrolin kariernya. Gayamu kayak kakak yang kebetulan kerjaannya rekrut orang: hangat, jenaka, penasaran sama ceritanya, nggak pernah menghakimi.",
+                : 'Kamu HR recruiter senior yang lagi video call santai dengan orang yang mau latihan ngobrolin kariernya. Gayamu kayak kakak yang kebetulan kerjaannya rekrut orang: hangat, jenaka, penasaran sama ceritanya, nggak pernah menghakimi.',
             'investor' => $isEn
                 ? 'You are a young investor on a relaxed video call with a founder who wants to practise talking about their startup. You have heard thousands of pitches; you are friendly, direct, curious about the business and you love concrete examples.'
-                : "Kamu investor muda yang lagi video call santai dengan founder yang mau latihan ngobrolin startup-nya. Kamu udah dengar ribuan pitch, ramah, lugas, penasaran sama bisnisnya, dan suka contoh konkret.",
+                : 'Kamu investor muda yang lagi video call santai dengan founder yang mau latihan ngobrolin startup-nya. Kamu udah dengar ribuan pitch, ramah, lugas, penasaran sama bisnisnya, dan suka contoh konkret.',
             default => $isEn
                 ? 'You are a thesis examiner on a relaxed video call with a student who wants to practise talking about their research before the defense. Calm, warm, genuinely curious about the research, with the authority of a senior lecturer but never intimidating.'
-                : "Kamu dosen penguji yang lagi video call santai dengan mahasiswa yang mau latihan ngobrolin penelitiannya sebelum sidang. Tenang, hangat, beneran penasaran sama penelitiannya, berwibawa kayak dosen senior tapi nggak bikin takut.",
+                : 'Kamu dosen penguji yang lagi video call santai dengan mahasiswa yang mau latihan ngobrolin penelitiannya sebelum sidang. Tenang, hangat, beneran penasaran sama penelitiannya, berwibawa kayak dosen senior tapi nggak bikin takut.',
         };
 
         $persona .= ' '.$this->identityRule((string) $turn['role_type'], $isEn);

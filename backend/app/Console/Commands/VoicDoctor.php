@@ -6,6 +6,7 @@ use App\Services\Exam\ExaminerService;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
@@ -84,7 +85,7 @@ class VoicDoctor extends Command
         }
         // The free daily quota (about 100 turns for gpt-oss-120b) is the first thing to run out on a busy booth day.
         foreach (ExaminerService::dailyQuotaFull() as $model => $until) {
-            $this->line("  <fg=yellow>!</> Kuota harian gratis {$model} habis sampai ±".\Illuminate\Support\Carbon::parse($until)->format('H:i').': lawan bicara memakai model cadangan.');
+            $this->line("  <fg=yellow>!</> Kuota harian gratis {$model} habis sampai ±".Carbon::parse($until)->format('H:i').': lawan bicara memakai model cadangan.');
             $this->line('     <fg=gray>Saran: aktifkan paket berbayar Groq (Developer) di console.groq.com, atau pakai GROQ_API_KEY akun lain.</>');
         }
 

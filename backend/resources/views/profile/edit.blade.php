@@ -20,7 +20,7 @@
                             @endif
                         </div>
                         <p class="mt-0.5 truncate text-sm text-slate-300">{{ $user->email }}</p>
-                        <p class="mt-1 text-xs text-slate-400">
+                        <p class="mt-1 text-xs text-slate-400 dark:text-slate-500">
                             Bergabung {{ $user->created_at->locale('id')->translatedFormat('d M Y') }} · <span class="font-bold text-sky-300">{{ $user->practiceSessions()->count() }} sesi latihan</span>
                         </p>
                     </div>
@@ -30,7 +30,7 @@
 
         <div class="mt-6 space-y-5">
             @foreach (['profile.partials.update-profile-information-form', 'profile.partials.update-password-form', 'profile.partials.delete-user-form'] as $partial)
-                <section class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs sm:rounded-3xl sm:p-7">
+                <section class="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#15161b] p-5 shadow-2xs sm:rounded-3xl sm:p-7">
                     <div class="max-w-xl">
                         @include($partial)
                     </div>

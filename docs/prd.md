@@ -1,6 +1,10 @@
 # Product Requirements Document (PRD) - VOIC
 **Voice & Optics Intelligent Coach (AI Roleplay, Real-Time Voice & Open Cam)**
 
+> Dokumen rencana awal (Oktober 2026). Sejak Desember 2026 web VOIC adalah **telepon latihan santai tanpa nilai**:
+> rapor skor di bawah ini hanya tersisa di mode ujian lewat API. Gambaran produk terkini ada di [README](../README.md)
+> dan [architecture.md](architecture.md).
+
 ## 1. Deskripsi Singkat
 VOIC adalah platform web interaktif cerdas (Laravel 12 + Client-Side Vision + Local LLM Brain) yang mensimulasikan sesi latihan berbicara dua arah (AI Roleplay) secara tatap muka (Open Cam) dengan respons suara manusia (Real-Time Voice). Pengguna dapat berlatih menghadapi karakter AI seperti Dosen Penguji Skripsi yang kritis, HRD Recruiter yang teliti, atau Investor Startup yang berorientasi bisnis.
 

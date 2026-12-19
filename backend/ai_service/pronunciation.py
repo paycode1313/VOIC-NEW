@@ -1,10 +1,18 @@
 """
 Pelafalan suara penguji: ubah teks menjadi ejaan yang dibaca benar oleh mesin suara.
 
-Contoh: Piper Indonesia membaca "coding" sebagai "co-ding" (c Indonesia) dan "online" sebagai
-"on-li-ne", jadi teks yang diucapkan diubah ke "koding" dan "onlain". Hanya teks untuk suara
-yang diubah; teks di layar tetap asli. Kamusnya di pronunciation.json (juga dipakai suara
-browser lewat frontend/src/js/pronunciation.js, jadi aturan di sini dan di sana harus sama).
+Dua jenis suara membaca kata Inggris di kalimat Indonesia dengan cara berbeda, jadi kamusnya dua:
+- voice="online": suara multilingual edge-tts (Ava, Brian, Andrew). Fasih bahasa Inggris, tetapi di
+  kalimat Indonesia memakai lafal Indonesia untuk sebagian kata: "basically" jadi "basikali", maka
+  diubah ke "beisikli". Kata yang sudah dibaca benar ("frontend", "honestly") dibiarkan.
+- voice="offline": suara yang hanya bisa bahasa Indonesia (Piper, suara browser id-ID, suara HP):
+  lebih banyak kata perlu dieja, mis. "online" -> "onlain", "frontend" -> "fronen".
+- voice="omnivoice": OmniVoice (mesin VoiceStudio; make_voice_lines.py, voicestudio_server.py). Kata Inggris
+  dibiarkan apa adanya: ejaan untuk suara online dibacanya mentah ("beisikli" terdengar "berisikli"),
+  sedangkan "basically" asli terdengar benar (diuji dengan Whisper 19 Des 2026). Hanya bagian "id".
+Keduanya juga memakai bagian "id" (singkatan, ejaan baku, Rupiah, rentang angka). Hanya teks untuk
+suara yang diubah; teks di layar tetap asli. Kamusnya di pronunciation.json, juga dipakai
+frontend/src/js/pronunciation.js (web dan aplikasi HP), jadi aturan di sini dan di sana harus sama.
 """
 
 from __future__ import annotations
@@ -35,7 +43,10 @@ def _word_pattern(words: Dict[str, str]) -> re.Pattern:
     return re.compile(r"(?<!\w)(" + "|".join(re.escape(k) for k in keys) + r")(?!\w)", re.IGNORECASE)
 
 
-_PATTERNS = {lang: (_word_pattern(words), {k.lower(): (k, v) for k, v in words.items()}) for lang, words in LEXICON.items()}
+# One table per voice, so the longest phrase wins across the shared and the voice's own entries ("UI/UX" before "UX").
+_TABLES = {"en": LEXICON["en"], "online": {**LEXICON["id"], **LEXICON["id_online"]}, "offline": {**LEXICON["id"], **LEXICON["id_offline"]},
+           "omnivoice": LEXICON["id"]}
+_PATTERNS = {name: (_word_pattern(words), {k.lower(): (k, v) for k, v in words.items()}) for name, words in _TABLES.items()}
 
 
 def _replacer(table: Dict[str, tuple]) -> Callable[[re.Match], str]:
@@ -50,8 +61,8 @@ def _replacer(table: Dict[str, tuple]) -> Callable[[re.Match], str]:
     return replace
 
 
-def speech_text(text: str, language: str = "id") -> str:
-    """Teks yang dikirim ke mesin suara untuk bahasa ini ("id" atau "en")."""
+def speech_text(text: str, language: str = "id", voice: str = "online") -> str:
+    """Teks yang dikirim ke mesin suara untuk bahasa ini ("id" atau "en") dan jenis suara ("online"/"offline"/"omnivoice")."""
     if not text:
         return text
     text = _HYPHENS.sub("-", text)
@@ -59,14 +70,10 @@ def speech_text(text: str, language: str = "id") -> str:
     text = _RUPIAH_UNIT.sub(lambda m: m.group(1) + " rupiah", text)
     text = _RUPIAH.sub(lambda m: re.sub(r"[.,]", "", m.group(1)) + " rupiah", text)
     text = _RANGE.sub(lambda m: m.group(1) + (" to " if language == "en" else " sampai ") + m.group(2), text)
-    pattern, table = _PATTERNS["en" if language == "en" else "id"]
+    pattern, table = _PATTERNS["en" if language == "en" else (voice if voice in ("offline", "omnivoice") else "online")]
     return pattern.sub(_replacer(table), text)
 
 
 def offline_speech_text(text: str, language: str = "id") -> str:
-    """Teks untuk suara Indonesia offline (Piper): kata Inggris gaul yang diselipkan ("honestly", "which is")
-    dieja supaya terdengar seperti bahasa Inggris. Suara online multilingual tidak memakainya."""
-    if not text or language == "en":
-        return text
-    pattern, table = _PATTERNS["id_slang"]
-    return pattern.sub(_replacer(table), text)
+    """Teks untuk suara yang hanya bisa bahasa Indonesia (Piper, suara browser, suara HP)."""
+    return speech_text(text, language, voice="offline")

@@ -23,8 +23,8 @@
                     : 'Pilih mau nelpon siapa, terus ngobrol aja kayak video call. Bukan tes, nggak ada nilai: kamu latihan ngomong sambil ngobrol.' }}
             </p>
             <div class="voic-rise mt-4 inline-flex rounded-full bg-black/5 p-1 text-xs font-semibold dark:bg-white/10" style="--d: 220ms">
-                <a href="{{ route('exam.index') }}" class="rounded-full px-3 py-1 {{ $isEn ? 'text-slate-500' : 'bg-white text-slate-900 shadow-sm dark:bg-white/15 dark:text-white' }}">Indonesia</a>
-                <a href="{{ route('exam.index', ['lang' => 'en']) }}" class="rounded-full px-3 py-1 {{ $isEn ? 'bg-white text-slate-900 shadow-sm dark:bg-white/15 dark:text-white' : 'text-slate-500' }}">English</a>
+                <a href="{{ route('exam.index') }}" class="rounded-full px-3 py-1 {{ $isEn ? 'text-slate-500 dark:text-slate-400' : 'bg-white text-slate-900 shadow-sm dark:bg-white/15 dark:text-white' }}">Indonesia</a>
+                <a href="{{ route('exam.index', ['lang' => 'en']) }}" class="rounded-full px-3 py-1 {{ $isEn ? 'bg-white text-slate-900 shadow-sm dark:bg-white/15 dark:text-white' : 'text-slate-500 dark:text-slate-400' }}">English</a>
             </div>
         </section>
 
@@ -39,24 +39,24 @@
                 <a href="{{ route('exam.setup', ['mode' => $key] + ($isEn ? ['lang' => 'en'] : [])) }}" style="--glow: {{ $glow }}; --d: {{ 260 + $loop->index * 110 }}ms"
                    class="voic-rise voic-tilt group flex flex-col overflow-hidden rounded-[1.75rem] border border-black/5 bg-white shadow-sm dark:border-white/10 dark:bg-white/[0.03]">
                     {{-- The examiner's "stage": their colour, a soft spotlight and their catchphrase. --}}
-                    <div class="relative isolate flex aspect-[4/3] flex-col items-center justify-center overflow-hidden" style="background: linear-gradient(160deg, rgb(var(--glow) / 0.16), rgb(var(--glow) / 0.04) 55%, #fff)">
+                    <div class="relative isolate flex aspect-[4/3] flex-col items-center justify-center overflow-hidden" style="background: linear-gradient(160deg, rgb(var(--glow) / 0.16), rgb(var(--glow) / 0.04) 55%, var(--voic-surface))">
                         <div class="pointer-events-none absolute inset-0 -z-10 opacity-60 [background-image:repeating-linear-gradient(-45deg,rgb(var(--glow)/0.09)_0_2px,transparent_2px_14px)] [mask-image:radial-gradient(70%_70%_at_50%_40%,transparent_35%,black)]"></div>
                         <div class="pointer-events-none absolute inset-0 -z-10 opacity-80 transition duration-500 group-hover:opacity-100 [background:radial-gradient(45%_55%_at_50%_42%,rgb(var(--glow)/0.45),transparent_72%)]"></div>
                         <div class="relative">
                             <span class="voic-ring absolute inset-0 rounded-full border-2 opacity-0 transition group-hover:opacity-100" style="border-color: rgb(var(--glow) / 0.6)"></span>
                             <img src="{{ asset($mode['examiner']['avatar']) }}" alt="{{ $blueprint->text($mode['examiner']['role'] ?? $mode['examiner']['name'], $language) }}" loading="lazy"
-                                 class="relative h-28 w-28 rounded-full object-cover shadow-2xl ring-4 ring-white transition duration-500 group-hover:-rotate-3 group-hover:scale-105 sm:h-32 sm:w-32">
-                            <span class="absolute -bottom-1 -right-1 inline-flex h-8 w-8 items-center justify-center rounded-full text-white ring-4 ring-white" style="background: rgb(var(--glow))">
+                                 class="relative h-28 w-28 rounded-full object-cover shadow-2xl ring-4 ring-white dark:ring-[#0c0d10] transition duration-500 group-hover:-rotate-3 group-hover:scale-105 sm:h-32 sm:w-32">
+                            <span class="absolute -bottom-1 -right-1 inline-flex h-8 w-8 items-center justify-center rounded-full text-white ring-4 ring-white dark:ring-[#0c0d10]" style="background: rgb(var(--glow))">
                                 <span class="voic-wave text-[13px]" aria-hidden="true"><i></i><i></i><i></i></span>
                             </span>
                         </div>
-                        <p class="voic-bubble mt-4 max-w-[85%] px-3.5 py-2 text-center text-[13px] font-semibold leading-snug text-slate-800 transition duration-500 group-hover:-translate-y-0.5">
+                        <p class="voic-bubble mt-4 max-w-[85%] px-3.5 py-2 text-center text-[13px] font-semibold leading-snug text-slate-800 dark:text-slate-200 transition duration-500 group-hover:-translate-y-0.5">
                             “{{ $blueprint->text($mode['examiner']['catchphrase'] ?? '', $language) }}”
                         </p>
-                        <span class="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/90 px-2.5 py-1 text-xs font-semibold text-slate-900 backdrop-blur">
+                        <span class="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/90 dark:bg-[#15161b]/90 px-2.5 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100 backdrop-blur">
                             <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>Online
                         </span>
-                        <span class="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/90 px-2.5 py-1 text-xs font-semibold text-slate-900 backdrop-blur">
+                        <span class="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/90 dark:bg-[#15161b]/90 px-2.5 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100 backdrop-blur">
                             @include('exam.partials.icon', ['name' => $mode['icon']])
                             {{ $blueprint->text($mode['title'], $language) }}
                         </span>
@@ -68,7 +68,7 @@
                                 <h2 class="text-2xl font-extrabold">{{ $blueprint->text($mode['examiner']['role'] ?? $mode['examiner']['name'], $language) }}</h2>
                                 <p class="mt-0.5 text-sm font-semibold" style="color: rgb(var(--glow))">{{ $blueprint->text($mode['examiner']['title'], $language) }}</p>
                             </div>
-                            <span class="mt-1 shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">{{ $isEn ? 'Relaxed' : 'Santai' }}</span>
+                            <span class="mt-1 shrink-0 rounded-full bg-slate-100 dark:bg-white/[0.06] px-2.5 py-1 text-xs font-semibold text-slate-600 dark:text-slate-400">{{ $isEn ? 'Relaxed' : 'Santai' }}</span>
                         </div>
                         @if ($traits !== [])
                             <div class="mt-3 flex flex-wrap gap-1.5">
@@ -104,7 +104,7 @@
 
         @if ($recentSessions->isNotEmpty())
             <section class="mt-14">
-                <h2 class="text-sm font-bold uppercase tracking-wider text-slate-500">{{ $isEn ? 'Recent calls' : 'Telepon terakhir' }}</h2>
+                <h2 class="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{{ $isEn ? 'Recent calls' : 'Telepon terakhir' }}</h2>
                 <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     @foreach ($recentSessions as $recent)
                         <a href="{{ $recent->reportUrl() }}" class="rounded-2xl border border-black/5 bg-white p-4 text-sm hover:shadow-sm dark:border-white/10 dark:bg-white/[0.03]">
@@ -113,10 +113,10 @@
                                 @if ($recent->hasReport())
                                     <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800 dark:bg-emerald-400/15 dark:text-emerald-300">{{ $isEn ? 'Notes' : 'Catatan' }}</span>
                                 @else
-                                    <span class="text-xs text-amber-600">{{ $isEn ? 'In progress' : 'Belum selesai' }}</span>
+                                    <span class="text-xs text-amber-600 dark:text-amber-400">{{ $isEn ? 'In progress' : 'Belum selesai' }}</span>
                                 @endif
                             </div>
-                            <p class="mt-1 text-xs text-slate-500">{{ $recent->created_at->locale($isEn ? 'en' : 'id')->diffForHumans() }}</p>
+                            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ $recent->created_at->locale($isEn ? 'en' : 'id')->diffForHumans() }}</p>
                         </a>
                     @endforeach
                 </div>

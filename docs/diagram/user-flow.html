@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>User Flow VOIC</title>
+<style>
+  @font-face { font-family: "Figtree"; font-weight: 400; src: url("../../frontend/node_modules/@fontsource/figtree/files/figtree-latin-400-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Figtree"; font-weight: 600; src: url("../../frontend/node_modules/@fontsource/figtree/files/figtree-latin-600-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Figtree"; font-weight: 800; src: url("../../frontend/node_modules/@fontsource/figtree/files/figtree-latin-800-normal.woff2") format("woff2"); }
+
+  :root {
+    --blue: #2272e2;
+    --blue-deep: #0e3260;
+    --ink: #0f2942;
+    --ink-2: #3d5470;
+    --muted: #6b7f96;
+    --paper: #f4f8fd;
+    --card: #ffffff;
+    --rule: #dbe6f3;
+    --tint: #e8f1fd;
+    --green: #10a37f;
+    --green-tint: #e3f6f0;
+    --amber: #e08a1e;
+    --amber-tint: #fdf1e0;
+    --violet: #6d5bd0;
+    --violet-tint: #eeebfb;
+    --slate-tint: #eef2f6;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 2080px;
+    font-family: "Figtree", "Segoe UI", system-ui, sans-serif;
+    color: var(--ink);
+    background:
+      radial-gradient(circle at 1px 1px, #d5e2f2 1px, transparent 0) 0 0 / 22px 22px,
+      var(--paper);
+    padding: 56px 64px 52px;
+  }
+
+  /* ---------- header ---------- */
+  header { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 40px; }
+  .brand { display: flex; align-items: center; gap: 28px; }
+  .brand img { height: 64px; }
+  .brand .divider { width: 2px; height: 64px; background: var(--rule); }
+  h1 { font-size: 46px; font-weight: 800; letter-spacing: -0.02em; line-height: 1; }
+  h1 span { color: var(--blue); }
+  .sub { margin-top: 10px; font-size: 20px; color: var(--ink-2); }
+  .legend { display: flex; gap: 22px; font-size: 15px; color: var(--ink-2); font-weight: 600; }
+  .legend i { display: inline-block; width: 14px; height: 14px; border-radius: 4px; margin-right: 8px; vertical-align: -2px; }
+
+  /* ---------- section labels ---------- */
+  .label {
+    display: inline-flex; align-items: center; gap: 10px;
+    font-size: 14px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--blue);
+    margin-bottom: 18px;
+  }
+  .label::before { content: ""; width: 26px; height: 3px; border-radius: 2px; background: currentColor; }
+
+  /* ---------- main flow ---------- */
+  .main {
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-radius: 28px;
+    padding: 34px 34px 30px;
+    box-shadow: 0 24px 60px -30px rgba(14, 50, 96, .35);
+  }
+  .row { display: flex; align-items: stretch; }
+  .step {
+    position: relative;
+    width: 200px; flex: none;
+    border-radius: 20px;
+    background: var(--paper);
+    border: 1.5px solid var(--rule);
+    padding: 22px 20px 20px;
+    display: flex; flex-direction: column;
+  }
+  .num {
+    width: 38px; height: 38px; border-radius: 12px;
+    background: linear-gradient(160deg, var(--blue), var(--blue-deep));
+    color: #fff; font-weight: 800; font-size: 18px;
+    display: grid; place-items: center;
+    box-shadow: 0 8px 16px -8px rgba(34, 114, 226, .8);
+  }
+  .step h3 { margin-top: 14px; font-size: 21px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.15; }
+  .route {
+    display: inline-block; margin-top: 8px; align-self: flex-start;
+    font-family: "JetBrains Mono", Consolas, monospace; font-size: 12.5px; font-weight: 600;
+    color: var(--blue); background: var(--tint); border-radius: 6px; padding: 3px 8px;
+  }
+  .step p { margin-top: 10px; font-size: 15px; line-height: 1.45; color: var(--ink-2); }
+  .step ul { list-style: none; margin-top: 12px; display: flex; flex-direction: column; gap: 7px; }
+  .step li { font-size: 14.5px; line-height: 1.35; color: var(--ink-2); padding-left: 18px; position: relative; }
+  .step li::before { content: ""; position: absolute; left: 2px; top: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--blue); opacity: .55; }
+  .tag {
+    margin-top: auto; padding-top: 14px; font-size: 13px; font-weight: 700; color: var(--green);
+  }
+  .tag.amber { color: var(--amber); }
+
+  .arrow { width: 40px; flex: none; display: grid; place-items: center; }
+  .arrow svg { width: 34px; height: 20px; }
+
+  .who {
+    display: flex; flex-direction: column; gap: 8px; margin-top: 12px;
+  }
+  .who div {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--card); border: 1px solid var(--rule); border-radius: 12px; padding: 7px 9px;
+  }
+  .who img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; flex: none; background: var(--tint); }
+  .who b { display: block; font-size: 14px; }
+  .who small { display: block; font-size: 12.5px; color: var(--muted); }
+
+  /* ---------- the call (hero step) ---------- */
+  .call {
+    width: 420px; flex: none;
+    border-radius: 24px;
+    background: linear-gradient(165deg, #1b5fc2 0%, var(--blue-deep) 100%);
+    color: #fff;
+    padding: 22px 22px 20px;
+    position: relative;
+    box-shadow: 0 20px 40px -18px rgba(14, 50, 96, .7);
+    display: flex; flex-direction: column;
+  }
+  .call .num { background: #fff; color: var(--blue-deep); box-shadow: none; }
+  .call h3 { margin-top: 14px; font-size: 23px; font-weight: 800; }
+  .call .route { background: rgba(255,255,255,.14); color: #cfe2ff; }
+  .call .pill {
+    position: absolute; top: 24px; right: 22px;
+    font-size: 13px; font-weight: 800; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.25);
+    padding: 6px 12px; border-radius: 99px;
+  }
+  .loop { position: relative; height: 300px; margin-top: 14px; }
+  .loop svg.ring { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .node {
+    position: absolute; width: 140px; height: 86px; text-align: center;
+    display: flex; flex-direction: column; justify-content: center;
+    background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.28);
+    backdrop-filter: blur(2px);
+    border-radius: 16px; padding: 10px 10px 11px;
+  }
+  .node .ic { font-size: 22px; line-height: 1; }
+  .node b { display: block; font-size: 15.5px; margin-top: 5px; }
+  .node small { display: block; font-size: 12.5px; line-height: 1.3; color: #c4d9f7; margin-top: 3px; }
+  .n1 { left: 0; top: 107px; }
+  .n2 { left: 118px; top: 0; }
+  .n3 { right: 0; top: 107px; }
+  .n4 { left: 118px; bottom: 0; background: rgba(255,255,255,.18); }
+  .center-note {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #9fc2f5; text-align: center; line-height: 1.3;
+  }
+  .call .foot { margin-top: 14px; font-size: 13.5px; line-height: 1.45; color: #c4d9f7; }
+
+  /* ---------- events during the call ---------- */
+  .events { display: flex; margin-top: 26px; gap: 0; align-items: stretch; }
+  .events .spacer { width: 734px; flex: none; position: relative; }
+  .events .spacer .hint {
+    position: absolute; right: 26px; top: 50%; transform: translateY(-50%);
+    text-align: right; font-size: 15px; color: var(--muted); line-height: 1.45; width: 300px;
+  }
+  .events .spacer .hint b { color: var(--ink); font-size: 16px; }
+  .ev-wrap {
+    flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px;
+    position: relative; padding-top: 24px;
+  }
+  .ev-wrap::before {
+    content: ""; position: absolute; top: 0; left: 6%; right: 6%; height: 24px;
+    border: 2px dashed #a9c4e8; border-bottom: none; border-radius: 16px 16px 0 0;
+  }
+  .ev-wrap .stem {
+    position: absolute; top: -26px; left: 120px; width: 2px; height: 26px; background: repeating-linear-gradient(#a9c4e8 0 5px, transparent 5px 9px);
+  }
+  .ev {
+    border-radius: 16px; padding: 14px 16px 15px; border: 1.5px solid;
+  }
+  .ev .when { font-size: 12.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+  .ev .said { margin-top: 6px; font-size: 16px; font-weight: 800; line-height: 1.25; }
+  .ev .then { margin-top: 6px; font-size: 14px; line-height: 1.4; color: var(--ink-2); }
+  .ev.g { background: var(--green-tint); border-color: #b9e6d8; } .ev.g .when { color: var(--green); }
+  .ev.a { background: var(--amber-tint); border-color: #f4d6ac; } .ev.a .when { color: var(--amber); }
+  .ev.v { background: var(--violet-tint); border-color: #d3ccf5; } .ev.v .when { color: var(--violet); }
+  .ev.s { background: var(--slate-tint); border-color: #d3dde8; } .ev.s .when { color: var(--ink-2); }
+  .ev.end { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .ev.end .when { color: #8fb6ee; } .ev.end .then { color: #c4d4e8; }
+
+  /* ---------- side journeys ---------- */
+  .lanes { display: grid; grid-template-columns: 1.08fr 1fr 1fr; gap: 26px; margin-top: 30px; }
+  .lane {
+    background: var(--card); border: 1px solid var(--rule); border-radius: 24px; padding: 24px 24px 22px;
+    box-shadow: 0 18px 40px -30px rgba(14, 50, 96, .35);
+    display: flex; flex-direction: column;
+  }
+  .lane header { display: flex; align-items: center; gap: 14px; margin: 0 0 18px; justify-content: flex-start; }
+  .lane .badge { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; font-size: 24px; flex: none; }
+  .lane h2 { font-size: 22px; font-weight: 800; letter-spacing: -0.01em; }
+  .lane header small { display: block; font-size: 14px; color: var(--muted); margin-top: 2px; }
+  .chain { display: flex; flex-direction: column; gap: 0; }
+  .link { display: flex; gap: 14px; align-items: stretch; }
+  .rail { width: 26px; flex: none; display: flex; flex-direction: column; align-items: center; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; border: 3px solid; background: #fff; margin-top: 4px; flex: none; }
+  .line { flex: 1; width: 2px; margin: 3px 0; }
+  .link:last-child .line { display: none; }
+  .link .body { padding-bottom: 14px; }
+  .link b { font-size: 16px; }
+  .link .route { margin: 0 0 0 8px; vertical-align: 1px; }
+  .link p { font-size: 14px; color: var(--ink-2); line-height: 1.4; margin-top: 3px; }
+  .join {
+    margin-top: auto; display: inline-flex; align-self: flex-start; align-items: center; gap: 8px;
+    font-size: 13.5px; font-weight: 800; padding: 8px 13px; border-radius: 99px;
+  }
+
+  .acc .badge { background: var(--tint); } .acc .dot { border-color: var(--blue); } .acc .line { background: #bcd3f2; } .acc .join { background: var(--tint); color: var(--blue); }
+  .lec .badge { background: var(--violet-tint); } .lec .dot { border-color: var(--violet); } .lec .line { background: #d3ccf5; } .lec .join { background: var(--violet-tint); color: var(--violet); }
+  .ops .badge { background: var(--amber-tint); } .ops .dot { border-color: var(--amber); } .ops .line { background: #f4d6ac; } .ops .join { background: var(--amber-tint); color: #b56a0e; }
+
+  footer {
+    margin-top: 28px; display: flex; justify-content: space-between; align-items: center;
+    font-size: 14px; color: var(--muted);
+  }
+  footer .priv { display: flex; gap: 26px; }
+  footer .priv span::before { content: "🔒 "; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <img src="../../backend/public/images/logo/voic-logo-horizontal.svg" alt="VOIC">
+    <div class="divider"></div>
+    <div>
+      <h1>User Flow <span>VOIC</span></h1>
+      <p class="sub">Dari scan QR sampai catatan dibawa pulang: latihan ngomong lewat video call, bukan ujian.</p>
+    </div>
+  </div>
+  <div class="legend">
+    <span><i style="background:linear-gradient(160deg,#2272e2,#0e3260)"></i>Langkah utama</span>
+    <span><i style="background:#e3f6f0;border:1.5px solid #10a37f"></i>Bantuan</span>
+    <span><i style="background:#fdf1e0;border:1.5px solid #e08a1e"></i>Penyesuaian</span>
+    <span><i style="background:#0f2942"></i>Akhir telepon</span>
+  </div>
+</header>
+
+<div class="label">Alur utama · pengunjung tanpa akun</div>
+
+<section class="main">
+  <div class="row">
+
+    <div class="step">
+      <div class="num">1</div>
+      <h3>Scan QR</h3>
+      <span class="route">/sambut</span>
+      <p>Layar booth menampilkan QR. Pengunjung membukanya di HP sendiri, atau langsung di laptop.</p>
+      <div class="tag">✓ Tanpa daftar akun</div>
+    </div>
+
+    <div class="arrow"><svg viewBox="0 0 34 20"><path d="M2 10h26m-8-7 8 7-8 7" fill="none" stroke="#2272e2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+
+    <div class="step">
+      <div class="num">2</div>
+      <h3>Pilih lawan bicara</h3>
+      <span class="route">/latihan</span>
+      <div class="who">
+        <div><img src="../../backend/public/images/avatars/hrd-portrait.webp" alt=""><span><b>HR Recruiter</b><small>Wawancara kerja</small></span></div>
+        <div><img src="../../backend/public/images/avatars/dosen-portrait.webp" alt=""><span><b>Dosen Penguji</b><small>Sidang skripsi</small></span></div>
+        <div><img src="../../backend/public/images/avatars/investor-portrait.webp" alt=""><span><b>Investor</b><small>Pitching startup</small></span></div>
+      </div>
+    </div>
+
+    <div class="arrow"><svg viewBox="0 0 34 20"><path d="M2 10h26m-8-7 8 7-8 7" fill="none" stroke="#2272e2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+
+    <div class="step">
+      <div class="num">3</div>
+      <h3>Isi data singkat</h3>
+      <span class="route">/latihan/{mode}</span>
+      <ul>
+        <li>Nama panggilan &amp; kampus</li>
+        <li>Topik: posisi, judul skripsi, atau startup</li>
+        <li>Bahasa obrolan</li>
+        <li>Langsung tekan “Telepon”</li>
+      </ul>
+      <div class="tag amber">Opsional: kode peserta uji coba</div>
+    </div>
+
+    <div class="arrow"><svg viewBox="0 0 34 20"><path d="M2 10h26m-8-7 8 7-8 7" fill="none" stroke="#2272e2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+
+    <div class="step">
+      <div class="num">4</div>
+      <h3>Angkat telepon</h3>
+      <span class="route">/latihan/sesi/{id}</span>
+      <ul>
+        <li>Tes mikrofon</li>
+        <li>Kamera menyala sendiri (bisa dimatikan)</li>
+        <li>“Menunggumu bergabung” → angkat</li>
+      </ul>
+      <div class="tag">✓ Lawan bicara menyapa dengan namamu</div>
+    </div>
+
+    <div class="arrow"><svg viewBox="0 0 34 20"><path d="M2 10h26m-8-7 8 7-8 7" fill="none" stroke="#2272e2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+
+    <div class="call">
+      <div class="num">5</div>
+      <span class="pill">⏱ maks. 10 menit</span>
+      <h3>Ngobrol lewat video call</h3>
+      <div class="loop">
+        <svg class="ring" viewBox="0 0 376 300">
+          <defs>
+            <marker id="ah" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M1 1 9 5 1 9" fill="none" stroke="#9fc2f5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </marker>
+          </defs>
+          <g fill="none" stroke="#9fc2f5" stroke-width="2.5" stroke-dasharray="2 7" stroke-linecap="round">
+            <path d="M70 101 C 70 62, 88 43, 110 43" marker-end="url(#ah)"/>
+            <path d="M266 43 C 288 43, 306 62, 306 101" marker-end="url(#ah)"/>
+            <path d="M306 199 C 306 238, 288 257, 266 257" marker-end="url(#ah)"/>
+            <path d="M110 257 C 88 257, 70 238, 70 199" marker-end="url(#ah)"/>
+          </g>
+        </svg>
+        <div class="node n1"><div class="ic">🎙️</div><b>Kamu bicara</b><small>suara jadi teks</small></div>
+        <div class="node n2"><div class="ic">🧠</div><b>AI mencerna</b><small>aturan memilih apa yang digali</small></div>
+        <div class="node n3"><div class="ic">🔊</div><b>AI menjawab</b><small>bersuara per kalimat, avatar ikut bicara</small></div>
+        <div class="node n4"><div class="ic">💬</div><b>Bertanya balik</b><small>dari detail ceritamu sendiri</small></div>
+        <div class="center-note"><span style="font-size:26px;letter-spacing:0">↻</span><br>tiap<br>giliran</div>
+      </div>
+      <p class="foot">Lawan bicara tetap dalam peran dan tidak memberi nilai. Kamera membaca kontak mata &amp; ketegangan di HP, videonya tidak dikirim.</p>
+    </div>
+
+    <div class="arrow"><svg viewBox="0 0 34 20"><path d="M2 10h26m-8-7 8 7-8 7" fill="none" stroke="#2272e2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+
+    <div class="step">
+      <div class="num">6</div>
+      <h3>Catatan dari obrolan tadi</h3>
+      <span class="route">/sesi/{id}/hasil</span>
+      <ul>
+        <li>Yang udah oke</li>
+        <li>Yang perlu dilatih</li>
+        <li>Kalimat siap ucap + 🔊 Dengar</li>
+        <li>Tempo &amp; kata pengisi</li>
+        <li>Transkrip lengkap</li>
+      </ul>
+    </div>
+
+    <div class="arrow"><svg viewBox="0 0 34 20"><path d="M2 10h26m-8-7 8 7-8 7" fill="none" stroke="#2272e2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+
+    <div class="step">
+      <div class="num">7</div>
+      <h3>Bawa pulang</h3>
+      <span class="route">QR catatan</span>
+      <p>Scan QR untuk menyimpan catatan di HP (link aman, berlaku 7 hari), atau tekan <b>Latih ulang</b>.</p>
+      <div class="tag">↻ Telepon lagi kapan saja</div>
+    </div>
+
+  </div>
+
+  <div class="events">
+    <div class="spacer">
+      <div class="hint"><b>Selama telepon berlangsung</b><br>lawan bicara menyesuaikan diri dengan keadaan peserta</div>
+    </div>
+    <div class="ev-wrap">
+      <div class="ev g">
+        <div class="when">Kalau buntu</div>
+        <div class="said">“Bingung jelasinnya…”</div>
+        <div class="then">Dikasih satu kalimat siap ucap dari ceritamu, lalu diajak mencoba versimu.</div>
+      </div>
+      <div class="ev a">
+        <div class="when">Kalau grogi</div>
+        <div class="said">Tampak tegang / “saya gugup”</div>
+        <div class="then">Ditenangkan dulu sebelum lanjut bertanya.</div>
+      </div>
+      <div class="ev s">
+        <div class="when">Kalau tak bisa bicara</div>
+        <div class="said">Browser tanpa pengenal suara</div>
+        <div class="then">Jawab dengan mengetik. Ada tombol ulangi pertanyaan.</div>
+      </div>
+      <div class="ev end">
+        <div class="when">Menutup telepon</div>
+        <div class="said">“Udahan” · tombol Akhiri · 10 menit habis</div>
+        <div class="then">Telepon ditutup, lanjut ke catatan (langkah 6).</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="lanes">
+
+  <div class="lane acc">
+    <header>
+      <div class="badge">👤</div>
+      <div><h2>Pengguna dengan akun</h2><small>Latihan rutin dan memantau kemajuan</small></div>
+    </header>
+    <div class="chain">
+      <div class="link"><div class="rail"><div class="dot"></div><div class="line"></div></div><div class="body"><b>Daftar &amp; verifikasi email</b><span class="route">/register</span></div></div>
+      <div class="link"><div class="rail"><div class="dot"></div><div class="line"></div></div><div class="body"><b>Panduan awal</b><p>Tujuan &amp; pengalaman mengatur gaya obrolan: “masih gugup” → lebih sabar, “pengin ditantang” → lebih tajam.</p></div></div>
+      <div class="link"><div class="rail"><div class="dot"></div><div class="line"></div></div><div class="body"><b>Dasbor: “Mau nelpon siapa?”</b><span class="route">/dashboard</span><p>Lanjut ke langkah 2 alur utama.</p></div></div>
+      <div class="link"><div class="rail"><div class="dot"></div><div class="line"></div></div><div class="body"><b>Kemajuan tersimpan</b><p>Menit ngobrol, kata yang diucapkan, kalimat yang dipelajari, riwayat telepon.</p></div></div>
+    </div>
+    <span class="join">↳ masuk ke langkah 2</span>
+  </div>
+
+  <div class="lane lec">
+    <header>
+      <div class="badge">🎓</div>
+      <div><h2>Dosen / pembimbing</h2><small>Memantau mahasiswa tanpa melatih satu per satu</small></div>
+    </header>
+    <div class="chain">
+      <div class="link"><div class="rail"><div class="dot"></div><div class="line"></div></div><div class="body"><b>Buat kelas</b><span class="route">/kelas</span></div></div>
+      <div class="link"><div class="rail"><div class="dot"></div><div class="line"></div></div><div class="body"><b>Bagikan kode kelas</b><p>Kode kelas 6 karakter, juga lewat QR.</p></div></div>
+      <div class="link"><div class="rail"><div class="dot"></div><div class="line"></div></div><div class="body"><b>Mahasiswa bergabung</b><span class="route">/kelas/gabung</span><p>Dengan persetujuan, bisa keluar kapan saja.</p></div></div>
+      <div class="link"><div class="rail"><div class="dot"></div><div class="line"></div></div><div class="body"><b>Lihat kemajuan (hanya baca)</b><p>Jumlah telepon, menit ngobrol, fokus berikutnya, catatan telepon terakhir.</p></div></div>
+    </div>
+    <span class="join">↳ mahasiswa menelpon lewat alur utama</span>
+  </div>
+
+  <div class="lane ops">
+    <header>
+      <div class="badge">🛠️</div>
+      <div><h2>Operator booth</h2><small>Menjaga booth tetap lancar</small></div>
+    </header>
+    <div class="chain">
+      <div class="link"><div class="rail"><div class="dot"></div><div class="line"></div></div><div class="body"><b>Buka panel &amp; masukkan PIN</b><span class="route">/booth</span></div></div>
+      <div class="link"><div class="rail"><div class="dot"></div><div class="line"></div></div><div class="body"><b>Cek kesehatan AI</b><p>Siapa yang menjawab 15 menit terakhir: AI utama, cadangan, atau offline; kuota hampir habis atau belum.</p></div></div>
+      <div class="link"><div class="rail"><div class="dot"></div><div class="line"></div></div><div class="body"><b>“Pengunjung berikutnya”</b><p>Akses tamu sebelumnya dihapus, laptop kembali ke pilihan lawan bicara.</p></div></div>
+      <div class="link"><div class="rail"><div class="dot"></div><div class="line"></div></div><div class="body"><b>Papan penelpon hari ini</b><span class="route">/booth/papan</span><p>Menghitung orang, bukan nilai.</p></div></div>
+    </div>
+    <span class="join">↳ menyiapkan langkah 1</span>
+  </div>
+
+</div>
+
+<footer>
+  <div class="priv">
+    <span>Kamera bisa dimatikan</span>
+    <span>Video wajah tidak pernah dikirim</span>
+    <span>Data tamu terhapus otomatis setelah 7 hari</span>
+  </div>
+  <div>VOIC · Voice &amp; Optics Intelligent Coach</div>
+</footer>
+
+</body>
+</html>

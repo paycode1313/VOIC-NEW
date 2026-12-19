@@ -3,8 +3,8 @@
 namespace App\Services\Exam;
 
 use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\Promises\LazyPromise;
 use Illuminate\Http\Client\Pool;
+use Illuminate\Http\Client\Promises\LazyPromise;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
@@ -14,8 +14,9 @@ use Illuminate\Support\Str;
 
 /**
  * The examiner's ears and voice: speech to text for recorded answers (local Whisper, or Groq/OpenAI
- * Whisper in online speed mode) and text to speech for every examiner sentence (a VoiceStudio voice when
- * set, then a cloned ElevenLabs voice, otherwise Edge or Piper through the local AI service). Every method fails quietly:
+ * Whisper in online speed mode) and text to speech for every examiner sentence (a line recorded with
+ * OmniVoice when it is one, then a VoiceStudio voice when set, then a cloned ElevenLabs voice, otherwise Edge or
+ * Piper through the local AI service). Every method fails quietly:
  * without a voice the room falls back to the browser's speech, without ears to typing.
  */
 class ExaminerVoice
@@ -223,6 +224,12 @@ class ExaminerVoice
         // VoiceStudio (self-hosted), then a cloned ElevenLabs voice (with the speaker's permission); when
         // they are down, slow or out of quota the usual voices below take over, so the call never goes silent.
         $roleType = (string) ($turn['role_type'] ?? '');
+        // A greeting or backchannel recorded with OmniVoice (VoiceLines): natural intonation, instant, offline.
+        $recorded = VoiceLines::clip($text, $roleType, (string) ($turn['language'] ?? 'id'));
+        if ($recorded !== null) {
+            return $recorded;
+        }
+
         $own = $this->voiceStudio($text, $roleType, (string) ($turn['language'] ?? 'id'))
             ?? $this->clonedVoice($text, $roleType);
         if ($own !== null) {
@@ -355,7 +362,8 @@ class ExaminerVoice
      * the voice profile set up for this examiner (config exam.voicestudio_voices), through its
      * ElevenLabs-compatible API, as an inline MP3 data URI. Null when it is not set up, failed in the last
      * minute, or is slower than services.voicestudio.timeout: without an NVIDIA GPU one sentence can take
-     * minutes, so it belongs on a GPU machine (another PC on the network, or its Colab notebook + tunnel).
+     * minutes, so it belongs on a GPU machine (another PC on the network, or Colab's free GPU with
+     * ai_service/colab/VOIC_suara_voicestudio.ipynb).
      */
     public function voiceStudio(string $text, string $roleType, string $language): ?string
     {
@@ -426,6 +434,13 @@ class ExaminerVoice
     {
         $isEn = $language === 'en';
         $lines = (self::BACKCHANNELS[$roleType] ?? self::BACKCHANNELS['dosen_penguji'])[$isEn ? 'en' : 'id'];
+
+        // All recorded (VoiceLines): no cache, so a new recording is heard at once instead of a day-old live take.
+        $recorded = array_map(fn (string $line) => VoiceLines::clip($line, $roleType, $isEn ? 'en' : 'id'), $lines);
+        if (! in_array(null, $recorded, true)) {
+            return $recorded;
+        }
+
         $engine = $this->ttsEngine();
         // Raise the version when the voices in voice_engine.py change, so old clips are not mixed with the new voice.
         $key = "voic.backchannel.v2.{$roleType}.".($isEn ? 'en' : 'id').".{$engine}".(Config::get('services.voicestudio.url') ? '.vs' : '');

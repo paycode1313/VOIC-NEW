@@ -12,13 +12,26 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MYSQL_DATABASE: voic_testing
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
     steps:
       - uses: actions/checkout@v4
 
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-          extensions: mbstring, pdo_sqlite, sqlite3, intl
+          extensions: mbstring, pdo_mysql, intl
           coverage: none
 
       - uses: actions/setup-node@v4
@@ -37,16 +50,36 @@ jobs:
           npm ci --no-audit --no-fund
           npm run build
 
+      # config/database.php turns on SSL whenever Linux has a CA bundle (for cloud MySQL); the CI container
+      # has a self-signed certificate, so SSL is switched off here.
       - name: Prepare environment
         run: |
           cp .env.example .env
+          echo "MYSQL_ATTR_SSL_CA=" >> .env
           php artisan key:generate
 
       - name: Code style (Pint)
         run: vendor/bin/pint --test
 
       - name: Run tests
-        run: php artisan test
+        run: php artisan test --log-junit=junit.xml
+
+      # Show each failed test as an annotation on the run's summary page, readable without opening the log.
+      - name: List failed tests
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          shown = 0
+          for case in ET.parse('junit.xml').iter('testcase'):
+              for problem in list(case.findall('failure')) + list(case.findall('error')):
+                  if shown < 30:
+                      message = (problem.text or problem.get('message') or '').strip().splitlines()
+                      text = ' '.join(message[:3]).replace('%', '%25')[:400]
+                      print(f"::error title={case.get('class')}::{case.get('name')}: {text}")
+                  shown += 1
+          print(f'{shown} failed tests')
+          PY
 
   ai-service:
     name: AI service (Python)
@@ -61,9 +94,10 @@ jobs:
         with:
           python-version: '3.12'
 
-      # Voice models (faster-whisper, piper) are mocked in the tests, so only the web stack is needed.
+      # Voice models (faster-whisper, piper) are mocked in the tests, so only the web stack is needed,
+      # plus PyAV (installed with faster-whisper on the laptop) for the WAV to MP3 compression test.
       - name: Install dependencies
-        run: pip install fastapi uvicorn pydantic httpx python-multipart
+        run: pip install fastapi uvicorn pydantic httpx python-multipart av
 
       - name: Run tests
         run: python -m unittest discover -s tests

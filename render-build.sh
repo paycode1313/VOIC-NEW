@@ -16,13 +16,11 @@ npm run build
 cd "$ROOT/backend"
 
 echo "=== 3. PREPARING DATABASE ==="
-if [ "${DB_CONNECTION}" = "sqlite" ] || [ -z "${DB_CONNECTION}" ]; then
-    echo "Using SQLite database..."
-    mkdir -p database
-    touch database/database.sqlite
-else
-    echo "Connecting to external database (${DB_CONNECTION})..."
+if [ -z "${DB_HOST}" ] || [ -z "${DB_DATABASE}" ]; then
+    echo "Set DB_HOST, DB_DATABASE, DB_USERNAME and DB_PASSWORD to the MySQL database first."
+    exit 1
 fi
+echo "Connecting to MySQL ${DB_HOST}/${DB_DATABASE}..."
 
 echo "=== 4. RUNNING DATABASE MIGRATIONS & SEEDING ==="
 php artisan migrate --force --no-interaction

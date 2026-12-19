@@ -4,8 +4,6 @@ import phrasePlayer from './phrase-player';
 import { speechText } from './pronunciation';
 
 window.Alpine = Alpine;
-// Chart.js (~200 KB) is only used by the practice report's radar chart: loaded there, not on every page.
-window.loadChart = () => import('chart.js/auto').then((module) => (window.Chart = module.default));
 window.voicSpeechText = speechText;
 
 // Read a text aloud with the browser voice (report: hear how the stronger answer sounds).

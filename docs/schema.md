@@ -1,63 +1,125 @@
-# Database Schema - VOIC
-**Voice & Optics Intelligent Coach (AI Roleplay, Real-Time Voice & Open Cam)**
+# Skema Database VOIC
 
-## 1. Tabel `users` (Bawaan Laravel + Akun Pengguna)
-- `id` (Primary Key, BigInt Unsigned)
-- `name` (String)
-- `email` (String, Unique)
-- `password` (String, Hashed)
-- `remember_token` (String, Nullable)
-- `timestamps`
+Database: **MySQL `voic_db`** (Laragon). Semua tabel dibuat oleh migrasi di `backend/database/migrations`
+(`php artisan migrate`). Test memakai database terpisah `voic_testing`.
 
-## 2. Tabel `ai_roles` (Menyimpan Karakter & Sifat AI)
-Menyimpan karakter lawan bicara (Dosen Penguji, HRD, Investor) beserta kepribadian dan prompt instruksinya.
-- `id` (Primary Key, BigInt Unsigned)
-- `name` (String: misal "VOIC-Dosen Penguji", "VOIC-HRD", "VOIC-Investor")
-- `role_type` (String, Index: misal "dosen_penguji", "hrd", "investor")
-- `avatar` (String, Nullable: URL atau path foto/ilustrasi karakter)
-- `description` (Text: ringkasan peran dan latar belakang karakter)
-- `system_prompt` (Text: instruksi perilaku AI, watak, kriteria pengujian, dan gaya bicara)
-- `personality_traits` (JSON, Nullable: misal `["kritis", "teliti", "menuntut logika kuat"]`)
-- `voice_id` (String, Nullable: identitas model suara TTS yang digunakan)
-- `difficulty_level` (String: "Mudah", "Sedang", "Sulit", Default "Sedang")
-- `is_active` (Boolean, Default true)
-- `timestamps`
+Gambar ERD: [`diagram/erd.png`](diagram/erd.png).
 
-## 3. Tabel `practice_sessions` (Rangkuman Sesi Latihan)
-Menyimpan data ringkasan hasil latihan, skor terpisah (wajah & suara), dan kesimpulan evaluasi dari AI.
-- `id` (Primary Key, BigInt Unsigned)
-- `user_id` (Foreign Key ke `users.id`, Cascade on Delete, Nullable untuk demo booth tamu)
-- `ai_role_id` (Foreign Key ke `ai_roles.id`, Nullable, Null on Delete)
-- `scenario_type` (String: misal "Sidang Skripsi", "Wawancara HRD", "Pitching Investor")
-- `duration_seconds` (Unsigned Integer, Default 0: total durasi latihan dalam detik)
-- `face_score` (Decimal 5,2, Default 0.00: skor penilaian visual kontak mata & ekspresi wajah)
-- `voice_score` (Decimal 5,2, Default 0.00: skor penilaian vokal, WPM, artikulasi nada)
-- `overall_score` (Decimal 5,2, Default 0.00: agregasi skor akhir 0-100)
-- `ai_conclusion` (Text, Nullable: ringkasan kesimpulan dan catatan penting dari AI)
-- `feedback_notes` (JSON, Nullable: detail metrik, kelebihan, dan rekomendasi perbaikan)
-- `timestamps`
+## Ringkasan relasi
 
-## 4. Tabel `session_messages` (Riwayat Percakapan & Status Ekspresi Wajah)
-Menyimpan riwayat obrolan bolak-balik antara pengguna dan AI secara real-time, lengkap dengan status ekspresi wajah pengguna pada detik kejadian.
-- `id` (Primary Key, BigInt Unsigned)
-- `practice_session_id` (Foreign Key ke `practice_sessions.id`, Cascade on Delete)
-- `sender` (Enum/String: "user", "ai", "system")
-- `message` (Text: isi percakapan yang diucapkan atau dibalas AI)
-- `audio_url` (String, Nullable: URL rekaman audio / hasil sintesis suara TTS)
-- `facial_status` (JSON, Nullable: status ekspresi wajah pengguna saat pesan diucapkan, misal `{"emotion": "nervous", "eye_contact_ratio": 72, "blink_rate": 14}`)
-- `timestamp_seconds` (Unsigned Integer, Default 0: penanda waktu detik latihan)
-- `timestamps`
+```
+users 1 ──< practice_sessions >── 1 ai_roles
+                 │ 1
+                 ├──< session_messages        (isi percakapan, giliran demi giliran)
+                 ├──1 study_attempts          (data uji coba anonim, opsional)
+                 └──< study_surveys           (kuesioner uji coba, opsional)
+
+users 1 ──< classrooms (pemilik)    classrooms 1 ──< classroom_members >── 1 users (mahasiswa)
+```
 
 ---
 
-## Relasi Antar Tabel (Entity Relationships)
-```
-[ users ] 1 ───< [ practice_sessions ] >─── 1 [ ai_roles ]
-                          │ 1
-                          │
-                          ▼ *
-                 [ session_messages ]
-```
-- 1 `User` memiliki banyak `PracticeSession`.
-- 1 `AiRole` dapat digunakan dalam banyak `PracticeSession`.
-- 1 `PracticeSession` memiliki banyak `SessionMessage` (riwayat obrolan turn-by-turn).
+## Tabel inti
+
+### `users`: akun pengguna
+| Kolom | Tipe | Keterangan |
+|---|---|---|
+| `id` | bigint | kunci utama |
+| `name`, `email` (unik), `password` | string | data akun; password di-hash |
+| `email_verified_at` | timestamp, null | kapan email diverifikasi |
+| `has_completed_onboarding` | boolean | sudah mengisi panduan awal atau belum |
+| `onboarding_goal`, `onboarding_experience` | string, null | jawaban panduan awal (tujuan, pengalaman) |
+| `ai_learning_profile` | JSON, null | gaya obrolan dari jawaban onboarding (mis. lebih sabar, lebih menantang) |
+| `remember_token`, `created_at`, `updated_at` | | bawaan Laravel |
+
+### `ai_roles`: karakter lawan bicara
+HR Recruiter, Dosen Penguji, dan Investor (diisi oleh `AiRoleSeeder`). Perilaku obrolan yang sebenarnya diatur di
+`backend/config/exam.php`; tabel ini menyimpan identitas karakter untuk sesi dan API.
+| Kolom | Tipe | Keterangan |
+|---|---|---|
+| `id` | bigint | kunci utama |
+| `name` | string | nama tampilan |
+| `role_type` | string, index | `hrd`, `dosen_penguji`, atau `investor` |
+| `avatar` | string, null | path foto |
+| `description`, `system_prompt` | text | ringkasan peran dan instruksi dasar |
+| `personality_traits` | JSON, null | sifat, mis. `["kritis", "metodologis"]` |
+| `voice_id` | string, null | suara TTS |
+| `difficulty_level` | string | `Mudah` / `Sedang` / `Sulit` |
+| `is_active` | boolean | tampil atau tidak |
+
+### `practice_sessions`: satu telepon latihan
+| Kolom | Tipe | Keterangan |
+|---|---|---|
+| `id` | bigint | kunci utama |
+| `user_id` | FK `users`, null | kosong untuk tamu booth (tanpa akun); terhapus bersama akunnya |
+| `ai_role_id` | FK `ai_roles`, null | lawan bicara |
+| `scenario_type` | string | nama skenario, mis. "Wawancara Kerja" |
+| `exam_mode` | string, null, index | `wawancara`, `sidang`, atau `pitching` |
+| `duration_seconds` | int | lama telepon |
+| `face_score`, `voice_score`, `overall_score` | decimal(5,2) | skor dari mode ujian lama (API); telepon di web tidak memberi nilai |
+| `ai_conclusion` | text, null | kesimpulan singkat |
+| `feedback_notes` | JSON, null | catatan setelah telepon (`coach_report`), rapor mode ujian (`exam_report`), nama tamu, kampus, kode uji coba, bahan konteks |
+| `exam_state` | JSON, null | status obrolan yang sedang berjalan: `phase`, `language`, `topic`, `session_type`, dst |
+
+### `session_messages`: isi percakapan
+| Kolom | Tipe | Keterangan |
+|---|---|---|
+| `id` | bigint | kunci utama |
+| `practice_session_id` | FK `practice_sessions` | terhapus bersama sesinya |
+| `sender` | string | `user`, `ai`, atau `system` |
+| `exam_part` | tinyint, null | bagian ujian (hanya mode ujian lama) |
+| `message` | text | kalimat yang diucapkan |
+| `audio_url` | string, null | rekaman / suara TTS |
+| `facial_status` | JSON, null | kontak mata dan ekspresi saat kalimat diucapkan |
+| `meta` | JSON, null | data per giliran: pertanyaan, durasi bicara, jenis, waktu respon AI (`latency`), prompt |
+| `timestamp_seconds` | int | detik ke berapa dalam telepon |
+
+---
+
+## Kelas (dosen dan mahasiswa)
+
+### `classrooms`
+| Kolom | Tipe | Keterangan |
+|---|---|---|
+| `id` | bigint | kunci utama |
+| `owner_id` | FK `users` | dosen / pembimbing pembuat kelas |
+| `name` | string(80) | nama kelas |
+| `join_code` | string(8), unik | kode untuk bergabung (juga lewat QR) |
+
+### `classroom_members`
+| Kolom | Tipe | Keterangan |
+|---|---|---|
+| `classroom_id` | FK `classrooms` | kelas |
+| `user_id` | FK `users` | mahasiswa yang bergabung |
+
+---
+
+## Uji coba pengguna (anonim)
+
+Data untuk bukti ke juri: tanpa nama dan tanpa transkrip, dan tidak ikut terhapus saat data tamu dibersihkan.
+Lihat [`uji_coba_pengguna.md`](uji_coba_pengguna.md) dan perintah `voic:study-links` / `voic:study-report`.
+
+### `study_attempts`: satu telepon dari peserta uji coba
+| Kolom | Tipe | Keterangan |
+|---|---|---|
+| `code` | string(20), index | kode peserta, mis. `P01` |
+| `practice_session_id` | FK `practice_sessions`, null, unik | sesi asalnya (kosong setelah sesi dihapus) |
+| `mode`, `language` | string | skenario dan bahasa |
+| `overall_band`, `criteria` | decimal / JSON, null | nilai mode ujian lama; kosong untuk telepon |
+| `answers`, `speaking_seconds` | int | jumlah jawaban dan lama bicara |
+| `fillers_per_minute`, `average_wpm`, `eye_contact` | decimal / int, null | kata pengisi per menit, tempo, kontak mata |
+
+### `study_surveys`: kuesioner setelah beberapa kali latihan
+| Kolom | Tipe | Keterangan |
+|---|---|---|
+| `code` | string(20), unik | kode peserta |
+| `practice_session_id` | FK `practice_sessions`, null | sesi saat mengisi |
+| `answers` | JSON | skala setuju per pernyataan: `confidence`, `coherent`, `realistic`, `feedback`, `speed`, `recommend` (`UserStudy::QUESTIONS`) |
+| `comment` | text, null | komentar bebas |
+
+---
+
+## Tabel bawaan Laravel
+
+`sessions` (login web), `password_reset_tokens`, `personal_access_tokens` (token API aplikasi HP, Sanctum),
+`cache`, `cache_locks`, `jobs`, `job_batches`, `failed_jobs`, dan `migrations`.

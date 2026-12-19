@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api;
 
+use App\Models\PracticeSession;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -64,8 +65,8 @@ class AuthApiTest extends TestCase
     public function test_the_profile_gives_minutes_on_the_phone(): void
     {
         $user = User::factory()->create();
-        \App\Models\PracticeSession::factory()->create(['user_id' => $user->id, 'duration_seconds' => 300]);
-        \App\Models\PracticeSession::factory()->create(['user_id' => $user->id, 'duration_seconds' => 150]);
+        PracticeSession::factory()->create(['user_id' => $user->id, 'duration_seconds' => 300]);
+        PracticeSession::factory()->create(['user_id' => $user->id, 'duration_seconds' => 150]);
 
         $this->actingAs($user, 'sanctum')->getJson(route('api.v1.auth.user'))
             ->assertOk()
