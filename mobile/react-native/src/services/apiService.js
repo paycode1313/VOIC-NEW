@@ -1,5 +1,8 @@
 import { Platform } from 'react-native';
 import { endpoints } from '../constants/api';
+import { createApiError } from '../utils/errorMessage';
+
+const SERVER_TROUBLE = 'Server sedang bermasalah. Coba lagi sebentar lagi.';
 
 const TOKEN_KEY = 'voic_auth_token';
 let unauthorizedHandler = null;
@@ -58,7 +61,7 @@ const parseResponse = async (res, notifyUnauthorized = true) => {
   try {
     data = rawText ? JSON.parse(rawText) : {};
   } catch (e) {
-    throw new Error(`Server membalas HTTP ${res.status} (format bukan JSON).`);
+    throw createApiError(`Server membalas HTTP ${res.status} (format bukan JSON).`, SERVER_TROUBLE);
   }
   if (res.status === 401 && notifyUnauthorized) {
     clearAuthToken();
@@ -90,7 +93,7 @@ const uploadFormDataWithXhr = (url, formData, token, notifyUnauthorized = true) 
       try {
         data = rawText ? JSON.parse(rawText) : {};
       } catch (e) {
-        reject(new Error(`Server membalas HTTP ${xhr.status} (format bukan JSON).`));
+        reject(createApiError(`Server membalas HTTP ${xhr.status} (format bukan JSON).`, SERVER_TROUBLE));
         return;
       }
 
@@ -104,11 +107,20 @@ const uploadFormDataWithXhr = (url, formData, token, notifyUnauthorized = true) 
     };
 
     xhr.onerror = () => {
-      reject(new Error(`Tidak dapat menghubungi server (${url}). Pastikan HP & laptop di Wi-Fi yang sama dan server Laravel berjalan.`));
+      reject(
+        createApiError(
+          `Tidak dapat menghubungi server (${url}). Pastikan HP & laptop di Wi-Fi yang sama dan server Laravel berjalan.`
+        )
+      );
     };
 
     xhr.ontimeout = () => {
-      reject(new Error('Waktu tunggu habis (45 detik) saat memproses suara di server.'));
+      reject(
+        createApiError(
+          'Waktu tunggu habis (45 detik) saat memproses suara di server.',
+          'Server terlalu lama menjawab. Coba kirim lagi, atau pakai tombol Ketik.'
+        )
+      );
     };
 
     xhr.send(formData);
@@ -170,6 +182,24 @@ export const apiService = {
 
   getPracticeHistory: async () => {
     const res = await fetch(endpoints.practiceHistory, {
+      method: 'GET',
+      headers: getHeaders(),
+    });
+    return await parseResponse(res);
+  },
+
+  // One session with every message of the conversation (the history list and the finish reply leave them out)
+  getPracticeSession: async (sessionId) => {
+    const res = await fetch(endpoints.practiceSession(sessionId), {
+      method: 'GET',
+      headers: getHeaders(),
+    });
+    return await parseResponse(res);
+  },
+
+  // Ask the server to write the AI's call notes. It only does so when asked, and answers once they are saved.
+  getCoachNotes: async (sessionId) => {
+    const res = await fetch(endpoints.examImprovements(sessionId), {
       method: 'GET',
       headers: getHeaders(),
     });

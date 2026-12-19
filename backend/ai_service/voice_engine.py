@@ -76,9 +76,27 @@ _edge_fail_streak = 0
 # audio dikosongkan dan browser yang bicara dengan suara laki-laki (lihat speakBrowser di exam-room.js).
 MALE_ROLES = {"dosen_penguji", "investor"}
 
+ROLE_ALIASES = {
+    "hr": "hrd",
+    "hrd": "hrd",
+    "interview": "hrd",
+    "wawancara": "hrd",
+    "dosen": "dosen_penguji",
+    "dosen_penguji": "dosen_penguji",
+    "sidang": "dosen_penguji",
+    "investor": "investor",
+    "bisnis": "investor",
+    "pitching": "investor",
+}
+
+
+def normalize_role(role_type: str) -> str:
+    return ROLE_ALIASES.get(str(role_type or "").strip().lower(), "hrd")
+
 
 def piper_fits(role_type: str) -> bool:
-    return role_type not in MALE_ROLES
+    return normalize_role(role_type) not in MALE_ROLES
+
 
 _stt_model = None
 _stt_lock = threading.Lock()
@@ -250,6 +268,7 @@ def synthesize_piper(text: str, role_type: str, language: str, output_dir: str) 
         print(f"Piper load notice: {exc}")
         return None
 
+    role_type = normalize_role(role_type)
     filename = f"tts_{int(time.time() * 1000)}_{uuid.uuid4().hex[:6]}.wav"
     output_path = os.path.join(output_dir, filename)
     pitch = PERSONA_PITCH.get(role_type, 1.0)
@@ -344,15 +363,20 @@ def _shift_wav_pitch(path: str, factor: float, trailing_silence: float = 0.0) ->
 
 # Suara online (edge-tts, suara neural Microsoft). Jauh lebih alami daripada Piper: dipakai lebih dulu
 # jika aplikasi meminta engine="edge" (mode cepat online), selain itu hanya cadangan jika Piper tidak ada.
-# Suara "multilingual" yang fasih berbahasa Indonesia (dicek ulang dengan Whisper: transkrip cocok).
-# HRD = Ava (ceria, ekspresif, sedikit lebih tinggi), dosen = Brian (berwibawa: lebih rendah dan pelan),
-# investor = Andrew (muda, energik, jauh lebih cepat). Persona yang sama di bahasa Inggris.
-_EDGE_PERSONAS = {
-    "dosen_penguji": ("en-US-BrianMultilingualNeural", "-8Hz", "-10%"),
+# Bahasa Indonesia: HRD = Gadis (ceria, sedikit lebih tinggi), dosen = Ardi (berwibawa: lebih rendah dan pelan),
+# investor = Andrew (suara "multilingual", muda, energik, jauh lebih cepat; hanya ada satu suara pria id-ID).
+# Bahasa Inggris: HRD = Ava, dosen = Brian, investor = Andrew, dengan karakter yang sama.
+_EDGE_PERSONAS_ID = {
+    "hrd": ("id-ID-GadisNeural", "+3Hz", "+4%"),
+    "dosen_penguji": ("id-ID-ArdiNeural", "-10Hz", "-10%"),
+    "investor": ("en-US-AndrewMultilingualNeural", "+4Hz", "+12%"),
+}
+_EDGE_PERSONAS_EN = {
     "hrd": ("en-US-AvaMultilingualNeural", "+4Hz", "+5%"),
+    "dosen_penguji": ("en-US-BrianMultilingualNeural", "-8Hz", "-10%"),
     "investor": ("en-US-AndrewMultilingualNeural", "+2Hz", "+14%"),
 }
-EDGE_VOICES = {"id": _EDGE_PERSONAS, "en": _EDGE_PERSONAS}
+EDGE_VOICES = {"id": _EDGE_PERSONAS_ID, "en": _EDGE_PERSONAS_EN}
 
 
 async def synthesize_edge(text: str, role_type: str, language: str, output_dir: str) -> Optional[str]:
@@ -363,7 +387,9 @@ async def synthesize_edge(text: str, role_type: str, language: str, output_dir: 
     global _edge_down_until, _edge_fail_streak
     if time.monotonic() < _edge_down_until:
         return None  # internet baru saja gagal: langsung pakai suara offline
-    voice, pitch, rate = EDGE_VOICES["en" if language == "en" else "id"].get(role_type, EDGE_VOICES["id"]["hrd"])
+    role_type = normalize_role(role_type)
+    lang_key = "en" if language == "en" else "id"
+    voice, pitch, rate = EDGE_VOICES[lang_key].get(role_type, EDGE_VOICES[lang_key]["hrd"])
 
     async def attempt() -> str:
         filename = f"tts_{int(time.time() * 1000)}_{uuid.uuid4().hex[:6]}.mp3"
@@ -450,6 +476,7 @@ def edge_online() -> bool:
 async def synthesize(text: str, role_type: str = "hrd", language: str = "id", output_dir: str = AUDIO_OUTPUT_DIR,
                      prefer: Optional[str] = None) -> Optional[str]:
     """TTS: Piper (offline) lalu edge-tts (online); prefer="edge" membalik urutannya. None = biarkan browser bicara."""
+    role_type = normalize_role(role_type)
     text = speech_text(text, language)  # "coding" -> "koding", "Rp 5.000.000" -> "5000000 rupiah", dst.
     # Piper has one Indonesian voice: English slang in the sentence is respelled for it ("honestly" -> "onestli").
     offline_text = offline_speech_text(text, language)

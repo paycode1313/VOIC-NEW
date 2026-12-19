@@ -15,7 +15,7 @@ export default function MetricCard({
   valueText,
   targetText,
   statusLabel,
-  statusTone = 'ok', // 'good' | 'ok' | 'improve' | 'neutral'
+  statusTone = 'ok', // 'good' | 'ok' | 'improve' | 'reduce' | 'neutral'
   deltaText = '',
   tooltipText = '',
   sectionStatus = SECTION_STATUS.Ready,
@@ -63,8 +63,8 @@ export default function MetricCard({
   const tonePalette =
     statusTone === 'good'
       ? { text: colors.successText, bg: colors.successSoft, border: colors.successBorder, icon: 'check-circle' }
-      : statusTone === 'improve'
-        ? { text: colors.warningText, bg: colors.warningSoft, border: colors.warningBorder, icon: 'trending-up' }
+      : statusTone === 'improve' || statusTone === 'reduce'
+        ? { text: colors.warningText, bg: colors.warningSoft, border: colors.warningBorder, icon: statusTone === 'reduce' ? 'trending-down' : 'trending-up' }
         : statusTone === 'neutral'
           ? { text: colors.textSecondary, bg: colors.fill, border: colors.border, icon: 'minus-circle' }
           : { text: colors.accentCyan, bg: colors.tint, border: colors.tintBorder, icon: 'check' };

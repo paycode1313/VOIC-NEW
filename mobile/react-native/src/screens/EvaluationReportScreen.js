@@ -70,6 +70,25 @@ export default function EvaluationReportScreen({
     setReportData(initialReport);
   }, [initialReport]);
 
+  // Isi percakapan (transkrip dan momen kunci) tidak ikut di balasan akhir telepon maupun daftar riwayat.
+  const initialSessionId = initialReport?.id || initialReport?.session_id;
+  useEffect(() => {
+    if (!initialSessionId || initialReport?.messages?.length) return undefined;
+    let active = true;
+    apiService
+      .getPracticeSession(initialSessionId)
+      .then((res) => {
+        const messages = res?.session?.messages;
+        if (active && Array.isArray(messages)) {
+          setReportData((prev) => ({ ...prev, messages }));
+        }
+      })
+      .catch((err) => console.warn('[VOIC] Transkrip gagal dimuat:', err?.message || err));
+    return () => {
+      active = false;
+    };
+  }, [initialReport, initialSessionId]);
+
   const resolvedModeKey =
     modeKey ||
     modeKeyForRoleType(
@@ -96,38 +115,32 @@ export default function EvaluationReportScreen({
   const isCoachPendingOnServer = coach?.summary_source === 'pending';
   const shareUrl = reportData?.share_url || reportData?.report_url || '';
 
-  const computeInitialStatuses = useCallback(
-    (isPendingServer, isShort, hasShare) => ({
-      summary: isShort
-        ? SECTION_STATUS.InsufficientData
-        : isPendingServer
-          ? SECTION_STATUS.Pending
-          : SECTION_STATUS.Ready,
-      metrics: isShort ? SECTION_STATUS.InsufficientData : SECTION_STATUS.Ready,
-      strengths: isShort
-        ? SECTION_STATUS.InsufficientData
-        : isPendingServer
-          ? SECTION_STATUS.Pending
-          : SECTION_STATUS.Ready,
-      improvements: isShort
-        ? SECTION_STATUS.InsufficientData
-        : isPendingServer
-          ? SECTION_STATUS.Pending
-          : SECTION_STATUS.Ready,
-      nextTarget: isShort
-        ? SECTION_STATUS.InsufficientData
-        : isPendingServer
-          ? SECTION_STATUS.Pending
-          : SECTION_STATUS.Ready,
-      keyMoments: isShort ? SECTION_STATUS.InsufficientData : SECTION_STATUS.Ready,
-      shareLink: hasShare ? SECTION_STATUS.Ready : SECTION_STATUS.InsufficientData,
-    }),
-    []
-  );
+  // Server baru menulis catatan AI setelah diminta. Sambil menunggu, catatan dasarnya sudah ada di laporan,
+  // jadi bila AI gagal atau terlalu lama, catatan dasar itu yang tampil, bukan pesan gagal.
+  const needsCoachNotes = isCoachPendingOnServer && !shortSession && Boolean(initialSessionId);
+  const [gaveUpWaiting, setGaveUpWaiting] = useState(false);
 
-  const [sectionStatus, setSectionStatus] = useState(() =>
-    computeInitialStatuses(isCoachPendingOnServer, shortSession, Boolean(shareUrl))
-  );
+  const sectionStatus = useMemo(() => {
+    let notes = SECTION_STATUS.Ready;
+    if (shortSession) {
+      notes = SECTION_STATUS.InsufficientData;
+    } else if (needsCoachNotes && !gaveUpWaiting) {
+      notes = SECTION_STATUS.Pending;
+    } else if (isCoachPendingOnServer && !coach?.strengths?.length) {
+      notes = SECTION_STATUS.Failed;
+    }
+    const measured = shortSession ? SECTION_STATUS.InsufficientData : SECTION_STATUS.Ready;
+    return {
+      summary: notes,
+      metrics: measured,
+      strengths: notes,
+      improvements: notes,
+      nextTarget: notes,
+      keyMoments: notes,
+      shareLink: shareUrl ? SECTION_STATUS.Ready : SECTION_STATUS.InsufficientData,
+    };
+  }, [shortSession, needsCoachNotes, gaveUpWaiting, isCoachPendingOnServer, coach?.strengths?.length, shareUrl]);
+
   const [isSlowLoading, setIsSlowLoading] = useState(false);
   const [previousStats, setPreviousStats] = useState(null);
   const [showTranscript, setShowTranscript] = useState(false);
@@ -159,17 +172,6 @@ export default function EvaluationReportScreen({
       mounted = false;
     };
   }, [fadeAnim]);
-
-  // Sinkronkan status bila reportData berubah dari server
-  useEffect(() => {
-    setSectionStatus(
-      computeInitialStatuses(
-        coach?.summary_source === 'pending',
-        shortSession,
-        Boolean(reportData?.share_url || reportData?.report_url)
-      )
-    );
-  }, [coach?.summary_source, shortSession, reportData?.share_url, reportData?.report_url, computeInitialStatuses]);
 
   const pendingCount = useMemo(
     () =>
@@ -205,111 +207,65 @@ export default function EvaluationReportScreen({
     }).start();
   }, [hasAnyPending, reduceMotion, bannerAnim]);
 
-  const refreshSessionFromHistory = useCallback(
-    async (targetSections = null) => {
-      try {
-        const res = await apiService.getPracticeHistory();
-        if (res?.success && Array.isArray(res?.sessions?.data)) {
-          const currentId = reportData?.id || reportData?.session_id;
-          const updatedSession = res.sessions.data.find((item) => item.id === currentId);
-          if (updatedSession) {
-            const updatedCoach =
-              updatedSession.feedback_notes?.coach_report || updatedSession.coach_report;
-            if (updatedCoach && updatedCoach.summary_source !== 'pending') {
-              setReportData((prev) => ({
-                ...prev,
-                ...updatedSession,
-                coach_report: updatedCoach,
-              }));
-              return true;
-            }
-          }
-
-          const previousSameMode = res.sessions.data.find((item) => {
-            const itemMode = modeKeyForRoleType(item?.ai_role?.role_type || item?.aiRole?.role_type);
-            return itemMode === resolvedModeKey && item.id !== currentId;
-          });
-          if (previousSameMode) {
-            const prevCoach =
-              previousSameMode.feedback_notes?.coach_report || previousSameMode.coach_report;
-            const prevBand =
-              previousSameMode.feedback_notes?.exam_report || previousSameMode.report;
-            const prevStats = prevCoach?.stats || prevBand?.stats || null;
-            if (prevStats) {
-              setPreviousStats(prevStats);
-            }
-          }
-        }
-      } catch (e) {
-        if (Array.isArray(targetSections)) {
-          setSectionStatus((prev) => {
-            const next = { ...prev };
-            targetSections.forEach((sec) => {
-              next[sec] = SECTION_STATUS.Failed;
-            });
-            return next;
-          });
-        }
-      }
-      return false;
-    },
-    [reportData?.id, reportData?.session_id, resolvedModeKey]
-  );
-
-  // Ambil riwayat perbandingan saat mount
+  // Statistik sesi sebelumnya di skenario yang sama, untuk "vs sesi lalu"
   useEffect(() => {
-    refreshSessionFromHistory();
-  }, [refreshSessionFromHistory]);
+    let active = true;
+    apiService
+      .getPracticeHistory()
+      .then((res) => {
+        const sessions = Array.isArray(res?.sessions?.data) ? res.sessions.data : [];
+        const previous = sessions.find(
+          (item) =>
+            modeKeyForRoleType(item?.ai_role?.role_type || item?.aiRole?.role_type) === resolvedModeKey &&
+            item.id < initialSessionId
+        );
+        const stats =
+          (previous?.feedback_notes?.coach_report || previous?.coach_report)?.stats ||
+          (previous?.feedback_notes?.exam_report || previous?.report)?.stats;
+        if (active && stats) {
+          setPreviousStats(stats);
+        }
+      })
+      .catch((err) => console.warn('[VOIC] Sesi sebelumnya gagal dimuat:', err?.message || err));
+    return () => {
+      active = false;
+    };
+  }, [initialSessionId, resolvedModeKey]);
 
-  // Polling + timer slowWarningMs (15s) & timeoutMs (45s) selama ada bagian pending
+  // Minta catatan AI. Jawaban yang datang setelah batas waktu tetap dipakai.
+  const [notesAttempt, setNotesAttempt] = useState(0);
   useEffect(() => {
-    if (!hasAnyPending) {
-      setIsSlowLoading(false);
-      return undefined;
-    }
+    if (!needsCoachNotes) return undefined;
 
-    const slowTimer = setTimeout(() => {
-      setIsSlowLoading(true);
-    }, REPORT_LOADING_CONFIG.slowWarningMs);
+    let active = true;
+    setGaveUpWaiting(false);
+    setIsSlowLoading(false);
+    const slowTimer = setTimeout(() => setIsSlowLoading(true), REPORT_LOADING_CONFIG.slowWarningMs);
+    const timeoutTimer = setTimeout(() => setGaveUpWaiting(true), REPORT_LOADING_CONFIG.timeoutMs);
 
-    const timeoutTimer = setTimeout(() => {
-      setSectionStatus((prev) => {
-        const next = { ...prev };
-        TRACKED_SECTIONS.forEach((key) => {
-          if (next[key] === SECTION_STATUS.Pending) {
-            next[key] = SECTION_STATUS.Failed;
-          }
-        });
-        return next;
+    apiService
+      .getCoachNotes(initialSessionId)
+      .then((res) => {
+        if (!active) return;
+        if (res?.coach_report && res.coach_report.summary_source !== 'pending') {
+          setReportData((prev) => ({ ...prev, coach_report: res.coach_report }));
+        } else {
+          setGaveUpWaiting(true);
+        }
+      })
+      .catch((err) => {
+        console.warn('[VOIC] Catatan AI gagal dimuat:', err?.message || err);
+        if (active) setGaveUpWaiting(true);
       });
-      setIsSlowLoading(false);
-    }, REPORT_LOADING_CONFIG.timeoutMs);
-
-    const pollTimer = setInterval(() => {
-      refreshSessionFromHistory();
-    }, REPORT_LOADING_CONFIG.pollIntervalMs);
 
     return () => {
+      active = false;
       clearTimeout(slowTimer);
       clearTimeout(timeoutTimer);
-      clearInterval(pollTimer);
     };
-  }, [hasAnyPending, refreshSessionFromHistory]);
+  }, [needsCoachNotes, initialSessionId, notesAttempt]);
 
-  const handleRetrySection = useCallback(
-    async (sectionKey) => {
-      setSectionStatus((prev) => ({ ...prev, [sectionKey]: SECTION_STATUS.Pending }));
-      const resolved = await refreshSessionFromHistory([sectionKey]);
-      if (!resolved) {
-        setSectionStatus((prev) =>
-          prev[sectionKey] === SECTION_STATUS.Pending
-            ? { ...prev, [sectionKey]: SECTION_STATUS.Failed }
-            : prev
-        );
-      }
-    },
-    [refreshSessionFromHistory]
-  );
+  const retryCoachNotes = useCallback(() => setNotesAttempt((n) => n + 1), []);
 
   // Susun transkrip dari reportData.messages atau band.answers
   const transcriptMessages = useMemo(() => {
@@ -373,8 +329,15 @@ export default function EvaluationReportScreen({
   );
 
   const keyMoments = useMemo(
-    () => buildKeyMoments(transcriptMessages, band?.answers || [], lang),
-    [transcriptMessages, band?.answers, lang]
+    () =>
+      buildKeyMoments({
+        strengths: structuredStrengths,
+        improvements: structuredImprovements,
+        userMessages,
+        answers: band?.answers,
+        language: lang,
+      }),
+    [structuredStrengths, structuredImprovements, userMessages, band?.answers, lang]
   );
 
   // Ringkasan & target hanya diambil dari data percakapan saat status "ready"
@@ -452,7 +415,7 @@ export default function EvaluationReportScreen({
           <Text style={styles.errorTitle}>{t.errorTitle}</Text>
           <Text style={styles.errorSubtitle}>{t.errorSubtitle}</Text>
           <Pressable
-            onPress={() => refreshSessionFromHistory()}
+            onPress={retryCoachNotes}
             accessibilityRole="button"
             style={({ pressed }) => [styles.retryBtn, pressed && { transform: [{ scale: 0.98 }] }]}
           >
@@ -527,7 +490,7 @@ export default function EvaluationReportScreen({
               {sectionStatus.summary === SECTION_STATUS.Failed && (
                 <View style={styles.insightFailedRow}>
                   <Text style={styles.insightFailedText}>{t.sectionFailedTitle}</Text>
-                  <Pressable onPress={() => handleRetrySection('summary')} hitSlop={8}>
+                  <Pressable onPress={retryCoachNotes} hitSlop={8}>
                     <Text style={styles.insightRetryText}>{t.retry}</Text>
                   </Pressable>
                 </View>
@@ -542,7 +505,46 @@ export default function EvaluationReportScreen({
             </LinearGradient>
           )}
 
-          {/* 2. Metrik bicara */}
+          {transcriptMessages.length > 0 && (
+            <Pressable
+              onPress={() => setShowTranscript(true)}
+              accessibilityRole="button"
+              accessibilityLabel={t.viewTranscript}
+              style={({ pressed, hovered, focused }) => [
+                styles.transcriptBtn,
+                hovered && styles.transcriptBtnHovered,
+                pressed && styles.transcriptBtnPressed,
+                focused && styles.transcriptBtnFocused,
+              ]}
+            >
+              <Feather name="file-text" size={15} color={colors.accentCyan} />
+              <Text style={styles.transcriptBtnText}>{t.viewTranscript}</Text>
+              <Feather name="chevron-right" size={16} color={colors.accentCyan} />
+            </Pressable>
+          )}
+
+          {/* 2. Yang udah oke & Yang perlu dilatih */}
+          <FeedbackSection
+            title={t.strengthsTitle}
+            icon="check-circle"
+            tone="success"
+            items={structuredStrengths}
+            status={sectionStatus.strengths}
+            language={lang}
+            onRetry={retryCoachNotes}
+          />
+
+          <FeedbackSection
+            title={t.improvementsTitle}
+            icon="zap"
+            tone="warning"
+            items={structuredImprovements}
+            status={sectionStatus.improvements}
+            language={lang}
+            onRetry={retryCoachNotes}
+          />
+
+          {/* 3. Metrik bicara */}
           <View style={styles.sectionBlock}>
             <View style={styles.sectionHeader}>
               <Feather name="bar-chart-2" size={16} color={colors.accentCyan} />
@@ -562,7 +564,7 @@ export default function EvaluationReportScreen({
                   userTurns > 0 ? SECTION_STATUS.Ready : sectionStatus.metrics
                 }
                 language={lang}
-                onRetry={() => handleRetrySection('metrics')}
+                onRetry={retryCoachNotes}
               />
 
               <MetricCard
@@ -577,7 +579,7 @@ export default function EvaluationReportScreen({
                   totalWords > 0 ? SECTION_STATUS.Ready : sectionStatus.metrics
                 }
                 language={lang}
-                onRetry={() => handleRetrySection('metrics')}
+                onRetry={retryCoachNotes}
               />
 
               <MetricCard
@@ -594,7 +596,7 @@ export default function EvaluationReportScreen({
                     : sectionStatus.metrics
                 }
                 language={lang}
-                onRetry={() => handleRetrySection('metrics')}
+                onRetry={retryCoachNotes}
               />
 
               <MetricCard
@@ -609,39 +611,16 @@ export default function EvaluationReportScreen({
                   shortSession ? SECTION_STATUS.InsufficientData : sectionStatus.metrics
                 }
                 language={lang}
-                onRetry={() => handleRetrySection('metrics')}
+                onRetry={retryCoachNotes}
               />
             </View>
           </View>
 
-          {/* 3. Yang udah oke & Yang perlu dilatih */}
-          <FeedbackSection
-            title={t.strengthsTitle}
-            icon="check-circle"
-            tone="success"
-            items={structuredStrengths}
-            status={sectionStatus.strengths}
-            language={lang}
-            onRetry={() => handleRetrySection('strengths')}
-          />
-
-          <FeedbackSection
-            title={t.improvementsTitle}
-            icon="zap"
-            tone="warning"
-            items={structuredImprovements}
-            status={sectionStatus.improvements}
-            language={lang}
-            onRetry={() => handleRetrySection('improvements')}
-          />
-
-          {/* 4. Momen kunci & transkrip */}
+          {/* 4. Momen kunci */}
           <KeyMomentList
             moments={keyMoments}
             status={sectionStatus.keyMoments}
             language={lang}
-            hasTranscript={transcriptMessages.length > 0}
-            onOpenTranscript={() => setShowTranscript(true)}
           />
 
           {/* 5. Aksi lanjut */}
@@ -649,7 +628,7 @@ export default function EvaluationReportScreen({
             nextTarget={nextTargetText}
             targetStatus={sectionStatus.nextTarget}
             language={lang}
-            onRetryTarget={() => handleRetrySection('nextTarget')}
+            onRetryTarget={retryCoachNotes}
             onPracticeAgain={onPracticeAgain || onBackToHome}
             onTryOther={onTryOtherScenario || onBackToHome}
             onBackHome={onBackToHome}
@@ -819,6 +798,32 @@ const createStyles = (colors) =>
       fontSize: 13,
       color: '#CBD5E1',
       lineHeight: 18,
+    },
+    transcriptBtn: {
+      minHeight: 48,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      borderRadius: 14,
+      backgroundColor: colors.tint,
+      borderWidth: 1,
+      borderColor: colors.tintBorder,
+      paddingHorizontal: 14,
+    },
+    transcriptBtnHovered: {
+      borderColor: colors.primaryLight,
+    },
+    transcriptBtnPressed: {
+      transform: [{ scale: 0.98 }],
+    },
+    transcriptBtnFocused: {
+      borderColor: colors.primaryLight,
+    },
+    transcriptBtnText: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: colors.accentCyan,
     },
     sectionBlock: {
       gap: 10,

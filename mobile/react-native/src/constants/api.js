@@ -41,5 +41,7 @@ export const endpoints = {
   examStart: (mode) => `${API_BASE_URL}/exam/${mode}/start`,
   examAnswer: (sessionId) => `${API_BASE_URL}/exam/${sessionId}/answer`,
   examFinish: (sessionId) => `${API_BASE_URL}/exam/${sessionId}/finish`,
+  examImprovements: (sessionId) => `${API_BASE_URL}/exam/${sessionId}/improvements`,
   practiceHistory: `${API_BASE_URL}/practice`,
+  practiceSession: (sessionId) => `${API_BASE_URL}/practice/${sessionId}`,
 };

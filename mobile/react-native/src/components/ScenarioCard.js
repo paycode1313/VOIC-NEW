@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { getModeAccent, withAlpha } from '../constants/theme';
@@ -13,6 +13,10 @@ const LEVEL_TONE = {
 /**
  * Kartu skenario latihan VOIC dengan foto persona, badge kategori,
  * alur sesi, metadata, tombol dengar suara, dan seluruh kartu sebagai target sentuh.
+ *
+ * Tombol kartu dan tombol "Dengar suara" sengaja bersebelahan, bukan bersarang:
+ * di web keduanya menjadi <button>, dan <button> di dalam <button> tidak valid.
+ * Isi kartu meneruskan sentuhan ke tombol kartu yang terbentang di belakangnya.
  */
 export default function ScenarioCard({
   scenario,
@@ -27,6 +31,9 @@ export default function ScenarioCard({
   const accent = getModeAccent(scenario.key);
   const levelTone = LEVEL_TONE[scenario.level] || 'info';
   const hasAttempted = scenario.attemptCount > 0;
+  const [hovered, setHovered] = useState(false);
+  const [pressed, setPressed] = useState(false);
+  const [focused, setFocused] = useState(false);
 
   const levelColor =
     levelTone === 'success'
@@ -36,12 +43,8 @@ export default function ScenarioCard({
         : colors.accentCyan;
 
   return (
-    <Pressable
-      onPress={() => onPress?.(scenario)}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={`${scenario.title}, ${scenario.roleLabel}. ${scenario.statusLabel}`}
-      style={({ pressed, hovered, focused }) => [
+    <View
+      style={[
         styles.card,
         hovered && !disabled && styles.cardHovered,
         pressed && !disabled && styles.cardPressed,
@@ -49,8 +52,22 @@ export default function ScenarioCard({
         disabled && styles.cardDisabled,
       ]}
     >
+      <Pressable
+        onPress={() => onPress?.(scenario)}
+        onHoverIn={() => setHovered(true)}
+        onHoverOut={() => setHovered(false)}
+        onPressIn={() => setPressed(true)}
+        onPressOut={() => setPressed(false)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        disabled={disabled}
+        accessibilityRole="button"
+        accessibilityLabel={`${scenario.title}, ${scenario.roleLabel}. ${scenario.statusLabel}`}
+        style={styles.cardTouch}
+      />
+
       {/* Baris utama: Avatar + Judul/Peran + Tombol Mulai */}
-      <View style={styles.topRow}>
+      <View style={[styles.topRow, styles.touchThrough]}>
         <View style={styles.avatarWrap}>
           <Image
             source={scenario.avatar}
@@ -84,14 +101,14 @@ export default function ScenarioCard({
 
       {/* Deskripsi maksimal 2 baris */}
       {!!scenario.description && (
-        <Text style={styles.description} numberOfLines={2} ellipsizeMode="tail">
+        <Text style={[styles.description, styles.touchThrough]} numberOfLines={2} ellipsizeMode="tail">
           {scenario.description}
         </Text>
       )}
 
       {/* Alur sesi sebagai chip/step dots kecil */}
       {Array.isArray(scenario.steps) && scenario.steps.length > 0 && (
-        <View style={styles.stepsRow}>
+        <View style={[styles.stepsRow, styles.touchThrough]}>
           {scenario.steps.map((stepTitle, idx) => (
             <View key={`${stepTitle}-${idx}`} style={styles.stepChipWrap}>
               {idx > 0 && <View style={styles.stepDotSeparator} />}
@@ -105,7 +122,7 @@ export default function ScenarioCard({
 
       {/* Baris metadata: Durasi, Level, Status + tombol Dengar suara */}
       <View style={styles.metaFooter}>
-        <View style={styles.metaGroup}>
+        <View style={[styles.metaGroup, styles.touchThrough]}>
           <View style={styles.metaItem}>
             <Feather name="clock" size={12} color={colors.textSecondary} />
             <Text style={styles.metaText}>{scenario.durationLabel}</Text>
@@ -129,10 +146,7 @@ export default function ScenarioCard({
 
         {typeof onPreviewVoice === 'function' && (
           <Pressable
-            onPress={(event) => {
-              event?.stopPropagation?.();
-              onPreviewVoice(scenario);
-            }}
+            onPress={() => onPreviewVoice(scenario)}
             hitSlop={6}
             accessibilityRole="button"
             accessibilityLabel={
@@ -159,7 +173,7 @@ export default function ScenarioCard({
           </Pressable>
         )}
       </View>
-    </Pressable>
+    </View>
   );
 }
 
@@ -215,6 +229,13 @@ const createStyles = (colors) =>
       borderColor: colors.cardBorder,
       padding: 16,
       gap: 12,
+    },
+    cardTouch: {
+      ...StyleSheet.absoluteFill,
+      borderRadius: 20,
+    },
+    touchThrough: {
+      pointerEvents: 'none',
     },
     cardHovered: {
       borderColor: colors.primaryLight,
@@ -344,6 +365,7 @@ const createStyles = (colors) =>
       justifyContent: 'space-between',
       gap: 8,
       flexWrap: 'wrap',
+      pointerEvents: 'box-none',
     },
     metaGroup: {
       flexDirection: 'row',

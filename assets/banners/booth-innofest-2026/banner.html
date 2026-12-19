@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><title>Banner meja booth VOIC</title>
+<!-- Skala 1:1. Ukuran jadi 1800 x 750 mm, bleed 10 mm tiap sisi (kanvas 1820 x 770 mm). -->
+<style>
+@font-face{font-family:Bricolage;src:url(fonts/bricolage-grotesque-latin-opsz-normal.woff2);font-weight:200 800}
+@font-face{font-family:Figtree;src:url(fonts/figtree-latin-600-normal.woff2);font-weight:600}
+@font-face{font-family:Figtree;src:url(fonts/figtree-latin-700-normal.woff2);font-weight:700}
+@page{size:1820mm 770mm;margin:0}
+*{box-sizing:border-box;margin:0}
+html,body{width:1820mm;height:770mm;overflow:hidden;background:#080f1b}
+body{position:relative;color:#fff;font-family:Figtree,sans-serif;font-weight:600;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body>*{position:absolute}
+.water{left:0;bottom:0;width:1820mm;height:770mm;object-fit:cover;object-position:50% 100%;opacity:.75;-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,.55),#000 60%)}
+.glow{inset:0;background:radial-gradient(620mm 520mm at 1350mm 330mm,rgba(37,99,235,.62),rgba(30,64,175,.28) 50%,transparent 100%)}
+.p{bottom:0}
+.floor{left:0;right:0;bottom:0;height:260mm;background:linear-gradient(transparent,rgba(8,15,27,.82))}
+.logo{left:70mm;top:66mm;height:96mm}
+h1{left:70mm;top:212mm;font:800 113mm/1.12 Bricolage,sans-serif;letter-spacing:-.022em;white-space:nowrap;font-optical-sizing:auto}
+.mark{position:relative;z-index:0;color:#0f172a;padding:0 .08em;margin-left:-.04em}
+.mark::before{content:'';position:absolute;z-index:-1;inset:.2em -.02em .05em -.02em;background:#fde68a;border-radius:.16em .3em .12em .25em;transform:rotate(-1.5deg)}
+.sub{left:73mm;top:484mm;width:800mm;font-size:34mm;line-height:1.35;color:#d9e2ed}
+.cta{left:70mm;top:604mm;display:flex;align-items:center;gap:26mm}
+.btn{width:96mm;height:96mm;border-radius:50%;background:#10b981;display:grid;place-items:center}
+.btn svg{width:50mm;height:50mm}
+.cta b{display:block;font:800 50mm/1.05 Bricolage,sans-serif;letter-spacing:-.02em}
+.cta span{display:block;margin-top:7mm;font-size:29mm;line-height:1;color:#d9e2ed}
+.cap{top:596mm;width:252mm;height:104mm;padding:15mm 17mm 0;border-radius:18mm;background:#fff;color:#0f172a}
+.cap i{display:block;font:700 18mm/1 Figtree;color:var(--c)}
+.cap q{display:block;quotes:none;margin-top:8mm;font:700 22mm/1.18 Figtree;letter-spacing:-.01em}
+</style></head><body>
+<img class="water" src="img/water.jpg"><div class="glow"></div>
+<img class="p" src="img/hrd.png" style="width:600mm;left:790mm">
+<img class="p" src="img/investor.png" style="width:600mm;left:1322mm">
+<img class="p" src="img/dosen.png" style="width:610mm;left:1045mm">
+<div class="floor"></div>
+<img class="logo" src="img/logo.svg">
+<h1>Latihan <span class="mark">ngomong</span><br>sambil nelpon AI.</h1>
+<p class="sub">Video call santai sama HR, dosen penguji, atau investor. Bukan tes, nggak ada nilai.</p>
+<div class="cta"><div class="btn"><svg viewBox="0 0 24 24" fill="#fff"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1.02z"/></svg></div>
+<div><b>Angkat teleponnya di sini</b><span>Gratis, tanpa daftar</span></div></div>
+<div class="cap" style="left:954mm;--c:#92400e"><i>HR Recruiter</i><q>Wah, seru banget! Ceritain dong.</q></div>
+<div class="cap" style="left:1224mm;--c:#4338ca"><i>Dosen Penguji</i><q>Datanya. Datanya dulu yang saya tanya.</q></div>
+<div class="cap" style="left:1494mm;--c:#6d28d9"><i>Investor</i><q>Oke, oke. Tapi cuannya mana?</q></div>
+</body></html>

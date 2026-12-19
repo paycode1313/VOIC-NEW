@@ -16,6 +16,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Speech from 'expo-speech';
 import { getPersonaSpeechOptions } from '../utils/personaVoice';
+import { userErrorMessage } from '../utils/errorMessage';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import {
   useAudioRecorder,
@@ -437,10 +438,7 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
       applyExaminerResponse(res, res.transcript || '(Jawaban suara)');
     } catch (err) {
       setIsProcessing(false);
-      showAlert(
-        'Gagal Mengirim Suara',
-        err?.message || 'Periksa koneksi ke server Laravel.'
-      );
+      showAlert('Gagal Mengirim Suara', userErrorMessage(err, 'Kirim suara gagal'));
     }
   };
 
@@ -465,7 +463,7 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
       applyExaminerResponse(res, trimmed);
     } catch (err) {
       setIsProcessing(false);
-      showAlert('Gagal Mengirim Jawaban', err?.message || 'Periksa koneksi ke server Laravel.');
+      showAlert('Gagal Mengirim Jawaban', userErrorMessage(err, 'Kirim jawaban gagal'));
     }
   };
 
@@ -485,7 +483,7 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
       }
     } catch (err) {
       setIsFinishing(false);
-      showAlert('Catatannya belum jadi', err?.message || 'Periksa koneksi ke server Laravel.');
+      showAlert('Catatannya belum jadi', userErrorMessage(err, 'Akhiri telepon gagal'));
     }
   };
 
@@ -658,7 +656,7 @@ export default function PracticeArenaScreen({ sessionData, onFinishSession, onBa
           <LinearGradient
             colors={['rgba(7,11,20,0.35)', 'transparent', 'rgba(7,11,20,0.8)']}
             locations={[0, 0.45, 1]}
-            style={StyleSheet.absoluteFillObject}
+            style={StyleSheet.absoluteFill}
             pointerEvents="none"
           />
 
@@ -1113,7 +1111,7 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   fullTileMedia: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     width: '100%',
     height: '100%',
   },

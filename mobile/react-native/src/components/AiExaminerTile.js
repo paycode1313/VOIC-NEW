@@ -698,7 +698,7 @@ export default function AiExaminerTile({
           colors={['#12203B', '#0B1325', '#060A14']}
           start={{ x: 0.5, y: 0.15 }}
           end={{ x: 0.5, y: 1 }}
-          style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
           pointerEvents="none"
         />
       )}
@@ -756,7 +756,7 @@ export default function AiExaminerTile({
       <LinearGradient
         colors={['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0.24)', 'rgba(0, 0, 0, 0.7)']}
         locations={[0.38, 0.72, 1]}
-        style={StyleSheet.absoluteFillObject}
+        style={StyleSheet.absoluteFill}
         pointerEvents="none"
       />
 
@@ -866,7 +866,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
   },
   avatarCenterWrap: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -878,7 +878,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   vignetteOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   tileTopRow: {
     position: 'absolute',

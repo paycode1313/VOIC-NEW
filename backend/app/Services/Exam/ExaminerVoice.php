@@ -427,7 +427,8 @@ class ExaminerVoice
         $isEn = $language === 'en';
         $lines = (self::BACKCHANNELS[$roleType] ?? self::BACKCHANNELS['dosen_penguji'])[$isEn ? 'en' : 'id'];
         $engine = $this->ttsEngine();
-        $key = "voic.backchannel.{$roleType}.".($isEn ? 'en' : 'id').".{$engine}".(Config::get('services.voicestudio.url') ? '.vs' : '');
+        // Raise the version when the voices in voice_engine.py change, so old clips are not mixed with the new voice.
+        $key = "voic.backchannel.v2.{$roleType}.".($isEn ? 'en' : 'id').".{$engine}".(Config::get('services.voicestudio.url') ? '.vs' : '');
 
         $cached = Cache::get($key);
         if (is_array($cached) && $cached !== []) {

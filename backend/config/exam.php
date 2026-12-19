@@ -86,7 +86,7 @@ return [
     'speed_mode' => env('VOIC_SPEED_MODE', 'offline'),
 
     /*
-    | Examiner voice. "edge": Microsoft's natural neural voices over the internet (Ava, Brian, Andrew),
+    | Examiner voice. "edge": Microsoft's natural neural voices over the internet (see EDGE_VOICES in voice_engine.py),
     | Piper as the fallback. "piper": the local, offline voice (more robotic). Empty: "edge" in the
     | online speed mode, "piper" otherwise.
     */
@@ -138,7 +138,9 @@ return [
                 'catchphrase' => ['id' => 'Wah, seru banget! Ceritain dong.', 'en' => 'Oh wow, I love that. Tell me more!'],
                 'traits' => ['id' => ['Ceria', 'Ekspresif', 'Hangat'], 'en' => ['Bubbly', 'Expressive', 'Warm']],
                 // Face landmarks as fractions of the portrait, used by the live avatar (resources/js/avatar.js).
-                'rig' => ['eyes' => [[0.4395, 0.3164], [0.5586, 0.3164]], 'eyeW' => 0.0508, 'eyeH' => 0.0254, 'mouth' => [0.5, 0.4229], 'mouthW' => 0.1133, 'chin' => 0.5078]],
+                // mouth is the middle of the line between the closed lips (not the upper lip) and smileLift how far that
+                // line rises towards the corners; the mouth opens along it. Same values in the app: TalkingExaminerAvatar.js.
+                'rig' => ['eyes' => [[0.4395, 0.3164], [0.5586, 0.3164]], 'eyeW' => 0.0508, 'eyeH' => 0.0254, 'mouth' => [0.5, 0.4291], 'mouthW' => 0.1133, 'chin' => 0.5078, 'smileLift' => 0.075]],
             'topic_label' => ['id' => 'Posisi yang dilamar', 'en' => 'Position you are applying for'],
             'topic_placeholder' => ['id' => 'Contoh: Frontend Developer di startup fintech', 'en' => 'e.g. Frontend Developer at a fintech startup'],
             // Picked with one tap in the setup wizard (nothing to type besides name and campus).
@@ -276,7 +278,7 @@ return [
                 'catchphrase' => ['id' => 'Datanya. Datanya dulu yang saya tanya.', 'en' => 'The data. Show me the data first.'],
                 'traits' => ['id' => ['Berwibawa', 'Tegas', 'Adil'], 'en' => ['Authoritative', 'Firm', 'Fair']],
                 // Face landmarks as fractions of the portrait, used by the live avatar (resources/js/avatar.js).
-                'rig' => ['eyes' => [[0.4268, 0.3457], [0.5713, 0.3457]], 'eyeW' => 0.0449, 'eyeH' => 0.0215, 'mouth' => [0.501, 0.5068], 'mouthW' => 0.1367, 'chin' => 0.6104]],
+                'rig' => ['eyes' => [[0.4268, 0.3457], [0.5713, 0.3457]], 'eyeW' => 0.0449, 'eyeH' => 0.0215, 'mouth' => [0.501, 0.5068], 'mouthW' => 0.1367, 'chin' => 0.6104, 'smileLift' => 0.005]],
             'topic_label' => ['id' => 'Judul skripsi', 'en' => 'Thesis title'],
             'topic_placeholder' => ['id' => 'Contoh: Deteksi cacat kain menggunakan YOLOv8', 'en' => 'e.g. Fabric defect detection using YOLOv8'],
             // Picked with one tap in the setup wizard (nothing to type besides name and campus).
@@ -399,7 +401,7 @@ return [
                 'catchphrase' => ['id' => 'Oke, oke. Tapi cuannya mana?', 'en' => 'Okay, okay. But where is the money?'],
                 'traits' => ['id' => ['Energik', 'Blak-blakan', 'Gercep'], 'en' => ['Energetic', 'Blunt', 'Fast']],
                 // Face landmarks as fractions of the portrait, used by the live avatar (resources/js/avatar.js).
-                'rig' => ['eyes' => [[0.4463, 0.2979], [0.5537, 0.2979]], 'eyeW' => 0.0449, 'eyeH' => 0.0195, 'mouth' => [0.5, 0.4111], 'mouthW' => 0.1035, 'chin' => 0.4951]],
+                'rig' => ['eyes' => [[0.4463, 0.2979], [0.5537, 0.2979]], 'eyeW' => 0.0449, 'eyeH' => 0.0195, 'mouth' => [0.5, 0.4156], 'mouthW' => 0.1035, 'chin' => 0.4951, 'smileLift' => 0.025]],
             'topic_label' => ['id' => 'Nama dan bidang startup', 'en' => 'Startup name and sector'],
             'topic_placeholder' => ['id' => 'Contoh: KasirKu, aplikasi kasir untuk UMKM', 'en' => 'e.g. KasirKu, a POS app for small shops'],
             // Picked with one tap in the setup wizard (nothing to type besides name and campus).

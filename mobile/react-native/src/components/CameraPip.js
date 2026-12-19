@@ -101,7 +101,7 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
   },
   cameraWrapper: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: '#080F1B',
   },
   cameraView: {

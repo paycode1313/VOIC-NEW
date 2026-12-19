@@ -142,6 +142,30 @@ class ExamApiTest extends TestCase
         Storage::disk('local')->assertMissing($answer->meta['recording']);
     }
 
+    public function test_mobile_client_gets_the_ai_call_notes_only_after_asking_for_them(): void
+    {
+        Http::fake([
+            '*/exam/coach-summary' => Http::response(['strengths' => ['Kamu langsung sebut masalahnya.'], 'practice' => ['Tutup dengan hasilnya.'], 'phrases' => []]),
+            '*' => Http::response([], 503),
+        ]);
+        Sanctum::actingAs(User::factory()->create());
+
+        $sessionId = $this->postJson(route('api.v1.exam.start', 'wawancara'), ['session_type' => 'coach', 'consent' => true])->assertSuccessful()->json('session_id');
+        $this->postJson(route('api.v1.exam.answer', $sessionId), ['answer' => 'Saya membuat aplikasi antrean klinik supaya pasien tidak menunggu lama.', 'duration_seconds' => 8])->assertOk();
+
+        // The finish reply already has basic notes to fall back on; the AI's version is still to be written.
+        $finished = $this->postJson(route('api.v1.exam.finish', $sessionId), ['duration_seconds' => 200])->assertOk();
+        $this->assertSame('pending', $finished->json('evaluation.coach_report.summary_source'));
+        $this->assertNotEmpty($finished->json('evaluation.coach_report.strengths'));
+
+        $this->getJson(route('api.v1.exam.improvements', $sessionId))
+            ->assertOk()
+            ->assertJsonPath('session_type', 'coach')
+            ->assertJsonPath('coach_report.summary_source', 'ai')
+            ->assertJsonPath('coach_report.strengths', ['Kamu langsung sebut masalahnya.']);
+        $this->assertSame('ai', PracticeSession::find($sessionId)->feedback_notes['coach_report']['summary_source']);
+    }
+
     public function test_report_extras_belong_to_the_owner_only(): void
     {
         Http::fake(['*' => Http::response([], 503)]);

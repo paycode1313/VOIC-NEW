@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><title>Bingkai foto booth VOIC</title>
+<!-- Skala 1:1. Ukuran jadi 650 x 900 mm, bleed 10 mm tiap sisi (kanvas 670 x 920 mm).
+     Huruf, latar, dan karakter diambil dari ../booth-innofest-2026. Area putih (foto dan dua pegangan) dipotong. -->
+<style>
+@font-face{font-family:Bricolage;src:url(../booth-innofest-2026/fonts/bricolage-grotesque-latin-opsz-normal.woff2);font-weight:200 800}
+@font-face{font-family:Figtree;src:url(../booth-innofest-2026/fonts/figtree-latin-600-normal.woff2);font-weight:600}
+@font-face{font-family:Figtree;src:url(../booth-innofest-2026/fonts/figtree-latin-700-normal.woff2);font-weight:700}
+@page{size:670mm 920mm;margin:0}
+*{box-sizing:border-box;margin:0}
+html,body{width:670mm;height:920mm;overflow:hidden;background:#080f1b}
+body{position:relative;color:#fff;font:600 16.5mm/1 Figtree,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+b{font-weight:700}
+svg{display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.water{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:72% 100%;opacity:.75}
+.glow{position:absolute;inset:0;background:radial-gradient(330mm 300mm at 535mm 800mm,rgba(37,99,235,.62),rgba(30,64,175,.28) 50%,transparent 100%),radial-gradient(380mm 200mm at 60mm 40mm,rgba(37,99,235,.34),transparent 100%)}
+.p{position:absolute;bottom:0}
+.floor{position:absolute;left:0;right:0;bottom:0;height:90mm;background:linear-gradient(transparent,rgba(8,15,27,.72))}
+/* Koordinat di dalam .f dihitung dari garis potong, bukan dari tepi bleed. */
+.f{position:absolute;left:10mm;top:10mm;width:650mm;height:900mm}
+.f>*{position:absolute}
+.row{display:flex;align-items:center;white-space:nowrap}
+.muted{color:#d9e2ed}
+.foto{left:33mm;top:160mm;width:584mm;height:444mm;background:#fff}
+.pegang{top:336mm;width:17mm;height:92mm;border-radius:8.5mm;background:#fff}
+.status{left:36mm;right:34mm;top:9mm;justify-content:space-between;font-size:15mm}
+.head{left:33mm;top:38mm;gap:18mm;font:800 33mm/1.1 Bricolage,sans-serif;letter-spacing:-.022em}
+.inno{right:33mm;top:37mm;width:126mm;height:40mm;border-radius:9mm;background:#fff;display:grid;place-items:center}
+.inno img{width:114mm}
+.ava{left:33mm;top:94mm;width:54mm;height:54mm;border-radius:50%;border:2.4mm solid #10b981;display:grid;place-items:center}
+.ava svg{width:43mm;height:43mm;stroke:none}
+.nama{left:99mm;top:101mm;gap:5mm;font-size:22mm}
+.mark{position:relative;z-index:0;color:#0f172a;font-weight:700;padding:0 .2em}
+.mark::before{content:'';position:absolute;z-index:-1;inset:-.14em -.02em -.18em;background:#fde68a;border-radius:.16em .3em .12em .25em;transform:rotate(-1.5deg)}
+.aksi{left:33mm;right:33mm;top:650mm;justify-content:space-between;font-size:18mm}
+.aksi .row{gap:20mm}
+.aksi span{display:flex;align-items:center;gap:6mm}
+.aksi svg{width:26mm;height:26mm}
+.muka{display:flex;margin-right:8mm}
+.muka i{width:25mm;height:25mm;border-radius:50%;border:1.6mm solid #fff;background-size:cover;margin-left:-7mm}
+.muka i:first-child{margin-left:0}
+.kom{left:33mm;font-size:14.6mm;white-space:nowrap}
+</style></head><body>
+<img class="water" src="../booth-innofest-2026/img/water.jpg"><div class="glow"></div>
+<img class="p" src="../booth-innofest-2026/img/hrd.png" style="width:150mm;left:410mm">
+<img class="p" src="../booth-innofest-2026/img/investor.png" style="width:150mm;left:530mm">
+<img class="p" src="../booth-innofest-2026/img/dosen.png" style="width:152mm;left:469mm">
+<div class="floor"></div>
+
+<div class="f">
+<div class="status row"><span>09.41</span><span class="row" style="gap:6mm">4G
+<svg viewBox="0 0 20 14" style="width:20mm;height:14mm;fill:currentColor;stroke:none"><rect y="9" width="3.4" height="5" rx="1"/><rect x="5.5" y="6" width="3.4" height="8" rx="1"/><rect x="11" y="3" width="3.4" height="11" rx="1"/><rect x="16.5" width="3.4" height="14" rx="1"/></svg>
+<svg viewBox="0 0 28 14" style="width:28mm;height:14mm;stroke-width:1.4"><rect x=".7" y=".7" width="23.6" height="12.6" rx="3.4"/><rect x="3" y="3" width="15" height="8" rx="1.6" fill="currentColor" stroke="none"/><path d="M26.6 5v4"/></svg></span></div>
+
+<div class="head row"><svg viewBox="0 0 24 24" style="width:30mm;height:30mm"><path d="m11 5-7 7 7 7M4 12h16"/></svg>Postingan</div>
+<!-- Ganti dengan berkas logo InnoFest asli (SVG/PDF/PNG besar) sebelum dicetak. -->
+<div class="inno"><img src="img/logo-innofest-sementara.png"></div>
+
+<div class="ava"><svg viewBox="0 0 100 100"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#256fe6"/><stop offset="1" stop-color="#0f3a74"/></linearGradient></defs><path fill="url(#g)" d="M 86.0 46.5 A 4.5 4.5 0 0 0 81.5 42.0 L 81.5 33.0 A 5.0 5.0 0 0 0 71.5 33.0 L 71.5 42.0 A 4.5 4.5 0 0 0 67.0 46.5 L 59.75 46.5 A 4.5 4.5 0 0 0 55.25 42.0 L 55.25 25.75 A 5.25 5.25 0 0 0 44.75 25.75 L 44.75 42.0 A 4.5 4.5 0 0 0 40.25 46.5 L 33.0 46.5 A 4.5 4.5 0 0 0 28.5 42.0 L 28.5 37.5 A 5.0 5.0 0 0 0 18.5 37.5 L 18.5 62.5 A 5.0 5.0 0 0 0 28.5 62.5 L 28.5 58.0 A 4.5 4.5 0 0 0 33.0 53.5 L 40.25 53.5 A 4.5 4.5 0 0 0 44.75 58.0 L 44.75 74.25 A 5.25 5.25 0 0 0 55.25 74.25 L 55.25 58.0 A 4.5 4.5 0 0 0 59.75 53.5 L 67.0 53.5 A 4.5 4.5 0 0 0 71.5 58.0 L 71.5 67.0 A 5.0 5.0 0 0 0 81.5 67.0 L 81.5 58.0 A 4.5 4.5 0 0 0 86.0 53.5 Q 92.0 53.5 97.4 57.5 A 48.0 48.0 0 1 1 97.4 42.5 Q 92.0 46.5 86.0 46.5 Z"/></svg></div>
+<div class="nama row"><b>voic.ai</b><svg viewBox="0 0 24 24" style="width:18mm;height:18mm"><circle cx="12" cy="12" r="10.5" fill="#2563eb" stroke="none"/><path d="m7.5 12.3 3 3 6-6.3" stroke-width="2.4"/></svg></div>
+<div class="muted" style="left:99mm;top:128mm;font-size:16mm">Horizon University</div>
+<svg viewBox="0 0 24 24" style="right:33mm;top:108mm;width:27mm;height:27mm"><path d="M4 6h16M4 12h16M10 18h10"/></svg>
+
+<div class="foto"></div>
+<div class="pegang" style="left:8mm"></div><div class="pegang" style="right:8mm"></div>
+
+<div style="left:33mm;top:617mm">Lihat insight</div>
+<div class="row muted" style="right:33mm;top:615.5mm;gap:5mm"><svg viewBox="0 0 24 24" style="width:19mm;height:19mm"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>12,4 rb tayangan</div>
+<div style="left:33mm;right:33mm;top:641mm;height:.7mm;background:rgba(217,226,237,.28)"></div>
+
+<div class="aksi row"><div class="row">
+<span><svg viewBox="0 0 24 24" style="color:#ef4444;fill:currentColor"><path d="M12 20.5 4.2 12.9a5.2 5.2 0 0 1 7.3-7.4l.5.5.5-.5a5.2 5.2 0 0 1 7.3 7.4Z"/></svg>8,7 rb</span>
+<span><svg viewBox="0 0 24 24"><path d="M7 10v12M15 5.9 14 10h5.8a2 2 0 0 1 2 2.6l-2.4 8a2 2 0 0 1-1.9 1.4H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.8a2 2 0 0 0 1.8-1.1L12 2a3.1 3.1 0 0 1 3 3.9Z"/></svg>5,2 rb</span>
+<span><svg viewBox="0 0 24 24" style="transform:rotate(180deg)"><path d="M7 10v12M15 5.9 14 10h5.8a2 2 0 0 1 2 2.6l-2.4 8a2 2 0 0 1-1.9 1.4H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.8a2 2 0 0 0 1.8-1.1L12 2a3.1 3.1 0 0 1 3 3.9Z"/></svg>0</span>
+<span><svg viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>312</span>
+<svg viewBox="0 0 24 24"><path d="m2 9 3-3 3 3M13 18H7a2 2 0 0 1-2-2V6M22 15l-3 3-3-3M11 6h6a2 2 0 0 1 2 2v10"/></svg>
+<svg viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4ZM22 2 11 13"/></svg>
+</div><svg viewBox="0 0 24 24"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2Z"/></svg></div>
+
+<div class="row" style="left:33mm;top:689mm"><span class="muka"><i style="background:#10b981"></i><i style="background:#2563eb"></i><i style="background:#fde68a"></i></span><span>Disukai oleh <b>lila.castra.kastara</b> dan <b>lainnya</b></span></div>
+<div style="left:33mm;top:726mm;white-space:nowrap"><b>voic.ai</b> Speak with <span class="mark">confidence.</span> Coba gratis di booth VOIC!</div>
+<div class="kom" style="top:751mm;color:#93c5fd">#InnofestHorizonU2026 #FICTHorizonU @horizonuniversity.id</div>
+<div class="kom muted" style="top:780mm">Lihat semua 312 komentar</div>
+<div class="kom" style="top:801mm"><b>lila.castra.kastara</b> Runtut &amp; jelas. Lulus!</div>
+<div class="kom" style="top:822mm"><b>hrd.recruiter</b> Eye contact 91%? Kapan bisa mulai kerja?</div>
+<div class="kom" style="top:843mm"><b>vc.investor</b> Pitch-nya meyakinkan, saya mau invest!</div>
+<div class="kom muted" style="top:868mm;font-size:13mm">Baru saja · InnoFest 2026</div>
+</div>
+</body></html>

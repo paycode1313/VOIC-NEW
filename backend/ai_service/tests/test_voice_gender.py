@@ -34,6 +34,16 @@ class VoiceGenderTest(unittest.TestCase):
     def test_hr_recruiter_still_falls_back_to_piper(self):
         self.assertEqual(self.run_synth("hrd", "edge", edge=None), ("piper.wav", True))
 
+    def test_mode_names_get_the_voice_of_their_examiner(self):
+        for alias, role in (("wawancara", "hrd"), ("Sidang", "dosen_penguji"), (" pitching ", "investor"), (None, "hrd")):
+            self.assertEqual(voice_engine.normalize_role(alias), role)
+        self.assertEqual(self.run_synth("sidang", "piper", edge=None), (None, False))
+
+    def test_each_examiner_has_an_own_online_voice(self):
+        for voices in voice_engine.EDGE_VOICES.values():
+            self.assertEqual(set(voices), {"hrd", "dosen_penguji", "investor"})
+            self.assertEqual(len({voice for voice, _, _ in voices.values()}), 3)
+
     def test_one_failed_sentence_does_not_mute_the_online_voice(self):
         async def fail(*args, **kwargs):
             raise RuntimeError("NoAudioReceived")

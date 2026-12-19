@@ -502,7 +502,7 @@ export default function HomeScreen({ user, onStartPractice, onStepChange }) {
           </View>
           <Text style={styles.errorTitle}>Daftar teman ngobrol belum bisa dimuat</Text>
           <Text style={styles.errorCopy}>
-            Pastikan server Laravel aktif dan HP berada di Wi-Fi yang sama dengan laptop, lalu coba lagi.
+            Periksa koneksi internet atau Wi-Fi kamu, lalu coba lagi.
           </Text>
           <TouchableOpacity style={styles.retryButton} onPress={loadModes} activeOpacity={0.85}>
             <Feather name="refresh-cw" size={15} color={colors.onPrimary} />

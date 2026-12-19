@@ -10,7 +10,7 @@
  *
  * A rig gives the face landmarks as fractions of the portrait (0..1), so the same
  * code works for every examiner photo:
- *   { eyes: [[x, y], [x, y]], eyeW, eyeH, mouth: [x, y], mouthW, chin }
+ *   { eyes: [[x, y], [x, y]], eyeW, eyeH, mouth: [x, y], mouthW, chin, smileLift }
  */
 
 const FRAME_MS = 1000 / 30;
@@ -101,7 +101,7 @@ export default class TalkingAvatar {
     /**
      * @param {HTMLCanvasElement} canvas
      * @param {string} imageUrl
-     * @param {{eyes: number[][], eyeW: number, eyeH: number, mouth: number[], mouthW: number, chin: number}} rig
+     * @param {{eyes: number[][], eyeW: number, eyeH: number, mouth: number[], mouthW: number, chin: number, smileLift?: number}} rig
      */
     constructor(canvas, imageUrl, rig) {
         this.canvas = canvas;
@@ -358,11 +358,11 @@ export default class TalkingAvatar {
             // phones, or the sound went another way): move the lips on a speech rhythm instead of freezing.
             if (!this.heard && this.routedAt !== null && now - this.routedAt > 800) this.simulated = true;
 
-            // Hybrid RMS + text viseme: closes on bilabials (m/b/p) and pauses even when voiced.
-            if (viseme) {
-                target = viseme.closed
-                    ? rmsTarget * 0.22
-                    : Math.min(1, rmsTarget * 0.68 + viseme.open * 0.32);
+            // Audio RMS drives opening 1:1 so silence between words closes the mouth cleanly.
+            if (rmsTarget < 0.05) {
+                target = 0;
+            } else if (viseme) {
+                target = Math.min(1, rmsTarget * 0.85 + viseme.open * 0.15);
             } else {
                 target = rmsTarget;
             }

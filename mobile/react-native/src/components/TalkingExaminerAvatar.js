@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Image, PixelRatio, Platform, StyleSheet, View } from 'react-native';
-import Svg, { Ellipse } from 'react-native-svg';
+import Svg, { ClipPath, Defs, Ellipse, Image as SvgImage, Path } from 'react-native-svg';
 import { Asset } from 'expo-asset';
 
 const FRAME_MS = 1000 / 30;
@@ -17,12 +17,12 @@ const EXAMINER_CONFIG = {
       ],
       eyeW: 0.0508,
       eyeH: 0.0254,
-      mouth: [0.5, 0.4229],
+      mouth: [0.5, 0.4291],
       mouthW: 0.1133,
       chin: 0.5078,
     },
     lidRgb: [222, 184, 160],
-    smileLift: 0.028,
+    smileLift: 0.075,
   },
   dosen_penguji: {
     source: require('../../assets/avatars/dosen-portrait.webp'),
@@ -49,12 +49,12 @@ const EXAMINER_CONFIG = {
       ],
       eyeW: 0.0449,
       eyeH: 0.0195,
-      mouth: [0.5, 0.4111],
+      mouth: [0.5, 0.4156],
       mouthW: 0.1035,
       chin: 0.4951,
     },
     lidRgb: [204, 160, 134],
-    smileLift: 0.014,
+    smileLift: 0.025,
   },
 };
 
@@ -174,8 +174,13 @@ function sampleVisemeAt(timeline, posMs) {
   return { open: 0.12, round: 0.2, closed: false };
 }
 
+// Browser hanya melaporkan posisi audio tiap ~250 ms (timeupdate). Posisi di antaranya diperkirakan dari jam,
+// paling jauh sekian detik, supaya mulut tidak membeku di sela laporan dan tetap berhenti jika audio tersendat.
+const MAX_CLOCK_DRIFT_SEC = 0.3;
+
 function computeTargetMouth({
   timeline,
+  audioUrl,
   audioCurrentTime,
   audioDuration,
   lastAudioTimeAt,
@@ -188,31 +193,39 @@ function computeTargetMouth({
   let targetOpen = 0;
   let targetRound = currentRound;
 
-  if (audioDuration > 0 && timeline.totalMs > 0) {
+  // speechSync aktif = suara perangkat (expo-speech) yang bicara: status pemutar audio adalah sisa klip lama.
+  const deviceSpeech = Boolean(speechSync);
+
+  // Jika file audio belum mulai/masih buffering, tahan mulut tetap tertutup. Durasi boleh 0 (belum diketahui
+  // browser): selama audio berjalan, mulut mengikuti ritme teks di bawah.
+  if (audioUrl && !deviceSpeech && audioCurrentTime <= 0) {
+    return { targetOpen: 0, targetRound };
+  }
+
+  if (!deviceSpeech && audioDuration > 0 && timeline.totalMs > 0) {
     const clockDrift = audioCurrentTime > 0 && lastAudioTimeAt > 0
-      ? Math.min(0.12, Math.max(0, (now - lastAudioTimeAt) / 1000))
-      : Math.min(0.08, Math.max(0, (now - (speakingStartedAt || now)) / 1000));
+      ? Math.min(MAX_CLOCK_DRIFT_SEC, Math.max(0, (now - lastAudioTimeAt) / 1000))
+      : 0;
     const posSec = Math.min(audioDuration, Math.max(0, audioCurrentTime + clockDrift));
     const ratio = posSec / audioDuration;
     const viseme = sampleVisemeAt(timeline, ratio * timeline.totalMs);
     const env = audioBuffer ? sampleAudioEnvelope(audioBuffer, posSec) : null;
 
     if (env) {
-      if (env.open < 0.04) {
+      // Utamakan amplitudo audio asli agar bukaan mulut 1:1 dengan suara & langsung menutup saat jeda
+      if (env.open < 0.06) {
         targetOpen = 0;
       } else if (viseme) {
-        targetOpen = viseme.closed
-          ? env.open * 0.22
-          : Math.min(1, env.open * 0.68 + viseme.open * 0.32);
+        targetOpen = Math.min(0.72, env.open * 0.85 + viseme.open * 0.15);
       } else {
-        targetOpen = env.open;
+        targetOpen = Math.min(0.72, env.open);
       }
-      targetRound = viseme ? env.round * 0.55 + viseme.round * 0.45 : env.round;
+      targetRound = viseme ? env.round * 0.65 + viseme.round * 0.35 : env.round;
       return { targetOpen, targetRound };
     }
 
     if (viseme) {
-      return { targetOpen: viseme.open, targetRound: viseme.round };
+      return { targetOpen: Math.min(0.72, viseme.open), targetRound: viseme.round };
     }
   }
 
@@ -338,11 +351,12 @@ function WebTalkingAvatar({
   stateRef.current.isThinking = isThinking;
   stateRef.current.isListening = isListening;
   stateRef.current.reducedMotion = reducedMotion;
+  stateRef.current.audioUrl = audioUrl;
   stateRef.current.audioDuration = audioDuration;
   stateRef.current.speechSync = speechSync;
   if (audioCurrentTime !== stateRef.current.lastAudioTimeSeen) {
     stateRef.current.lastAudioTimeSeen = audioCurrentTime;
-    stateRef.current.lastAudioTimeAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    stateRef.current.lastAudioTimeAt = Date.now();
   }
   stateRef.current.audioCurrentTime = audioCurrentTime;
 
@@ -354,7 +368,7 @@ function WebTalkingAvatar({
 
   useEffect(() => {
     if (isSpeaking) {
-      stateRef.current.speakingStartedAt = performance.now();
+      stateRef.current.speakingStartedAt = Date.now();
     }
   }, [isSpeaking, dialogue, audioUrl, speechSync?.startedAt]);
 
@@ -441,8 +455,8 @@ function WebTalkingAvatar({
         const srcTop = mouthSrcY - jawLenSrc * 0.14;
         const srcW = halfMouthSrcW * 3.3;
         const srcH = jawLenSrc * 1.28;
-        const PW = 140;
-        const PH = 100;
+        const PW = 280;
+        const PH = 200;
 
         const sc = document.createElement('canvas');
         sc.width = PW;
@@ -549,21 +563,24 @@ function WebTalkingAvatar({
       if (s.isSpeaking) {
         const res = computeTargetMouth({
           timeline: s.timeline,
+          audioUrl: s.audioUrl,
           audioCurrentTime: s.audioCurrentTime,
           audioDuration: s.audioDuration,
           lastAudioTimeAt: s.lastAudioTimeAt,
           speechSync: s.speechSync,
           speakingStartedAt: s.speakingStartedAt,
           audioBuffer: s.audioBuffer,
-          now,
+          // Jam yang sama dengan speechSync.charAt (Date.now), bukan waktu requestAnimationFrame.
+          now: Date.now(),
           currentRound: round,
         });
         targetOpen = res.targetOpen;
         targetRound = res.targetRound;
       }
 
-      const speed = targetOpen > open ? 0.68 : 0.42;
-      open += (targetOpen - open) * Math.min(1, speed * (dt / FRAME_MS));
+      const cappedOpen = Math.min(targetOpen, 0.72);
+      const speed = cappedOpen > open ? 0.55 : 0.38;
+      open += (cappedOpen - open) * Math.min(1, speed * (dt / FRAME_MS));
       round += (targetRound - round) * 0.28;
 
       if (!blinkStartedAt && now >= nextBlinkAt) {
@@ -659,21 +676,10 @@ function WebTalkingAvatar({
             for (let x = 0; x < PW; x += 1) {
               const di = rowBase + x * 4;
               const dxAbs = Math.abs(x - cx);
-              if (dxAbs >= blendRx) {
-                out[di] = srcPixels[di];
-                out[di + 1] = srcPixels[di + 1];
-                out[di + 2] = srcPixels[di + 2];
-                out[di + 3] = 255;
-                continue;
-              }
-
               const lipT = Math.min(1, dxAbs / Math.max(1, lipsRx));
               const seamY = mouthPatchY - smileLift * (lipT * lipT);
-              if (y <= seamY) {
-                out[di] = srcPixels[di];
-                out[di + 1] = srcPixels[di + 1];
-                out[di + 2] = srcPixels[di + 2];
-                out[di + 3] = 255;
+              if (dxAbs >= blendRx || y <= seamY) {
+                out[di + 3] = 0;
                 continue;
               }
 
@@ -710,7 +716,7 @@ function WebTalkingAvatar({
                 out[di + 2] = srcPixels[si + 2] * (1 - edgeBlend) + mb * edgeBlend;
                 out[di + 3] = 255;
               } else {
-                const clampedSy = Math.max(seamY, Math.min(PH - 1, sy));
+                const clampedSy = Math.max(0, Math.min(PH - 1, sy));
                 const y0 = Math.floor(clampedSy);
                 const y1 = Math.min(PH - 1, y0 + 1);
                 const f = clampedSy - y0;
@@ -719,7 +725,7 @@ function WebTalkingAvatar({
                 out[di] = srcPixels[i0] + (srcPixels[i1] - srcPixels[i0]) * f;
                 out[di + 1] = srcPixels[i0 + 1] + (srcPixels[i1 + 1] - srcPixels[i0 + 1]) * f;
                 out[di + 2] = srcPixels[i0 + 2] + (srcPixels[i1 + 2] - srcPixels[i0 + 2]) * f;
-                out[di + 3] = 255;
+                out[di + 3] = Math.min(1, d * 1.5) * 255;
               }
             }
           }
@@ -907,7 +913,7 @@ const NATIVE_JAW_DROP = 0.26;
 const NATIVE_OPEN_BOOST = 1.15;
 
 function buildJawGrid(layout) {
-  const { mouthX, mouthY, jawLength, halfWidth, imgLeft, imgTop } = layout;
+  const { mouthX, mouthY, jawLength, halfWidth, smileLift, imgLeft, imgTop } = layout;
   const snap = PixelRatio.roundToNearestPixel;
   const blendRx = halfWidth * 1.45;
   const lipsRx = halfWidth * 0.82;
@@ -919,17 +925,23 @@ function buildJawGrid(layout) {
   // Rows get finer near the lips, where the shift changes fastest.
   const ys = [];
   for (let r = 0; r <= JAW_ROWS; r += 1) ys.push(snap(mouthY + vSpan * Math.pow(r / JAW_ROWS, 1.5)));
-  const seamY = ys[0];
+  // The lip line rises towards the corners of a smiling mouth, so every column starts a little higher (the web
+  // patch is 1.28 jaw lengths tall and smileLift is a fraction of it). It starts at the height of its outer edge:
+  // the steps between the columns then lie above the lip line, under the upper lip drawn on top (see upperLip).
+  const cornerLift = smileLift * jawLength * 1.28;
+  const columnLift = (dxAbs, width) => cornerLift * Math.min(1, (dxAbs + width / 2) / lipsRx) ** 2;
 
   const cells = [];
   for (let r = 0; r < JAW_ROWS; r += 1) {
     for (let c = 0; c < JAW_COLS; c += 1) {
       const left = xs[c];
-      const top = ys[r];
       const width = xs[c + 1] - left;
-      const height = ys[r + 1] - top;
+      const height = ys[r + 1] - ys[r];
       if (width <= 0 || height <= 0) continue;
       const dxAbs = Math.abs(left + width / 2 - mouthX);
+      const lift = columnLift(dxAbs, width);
+      const top = ys[r] - lift;
+      const seamY = ys[0] - lift;
       const ny = Math.min(1, (top + height / 2 - seamY) / vSpan);
       const wx = 0.5 * (1 + Math.cos(Math.PI * Math.min(1, dxAbs / blendRx)));
       const wy = Math.pow(1 - ny, 1.45);
@@ -956,15 +968,31 @@ function buildJawGrid(layout) {
       });
     }
   }
-  // One continuous dark shape under the cells, so the cell edges inside the open mouth never show the still
-  // photo. Its lower half stays inside the gap (0.9 of the drop, narrower than the cosine falloff).
-  const cavity = {
+  // Dark strips under the cells, each a little wider than its column, so the cell edges inside the open mouth
+  // never show the still photo. They stay inside the gap (0.9 of the drop).
+  const cavity = [];
+  for (let c = 0; c < JAW_COLS; c += 1) {
+    const width = xs[c + 1] - xs[c];
+    const dxAbs = Math.abs(xs[c] + width / 2 - mouthX);
+    if (width <= 0 || dxAbs >= lipsRx) continue;
+    cavity.push({
+      key: `cavity-${c}`,
+      left: xs[c] - 0.5,
+      top: ys[0] - columnLift(dxAbs, width),
+      width: width + 1,
+      height: maxDrop * 0.45 * (1 + Math.cos((Math.PI * dxAbs) / blendRx)),
+    });
+  }
+  // The still upper lip just above the lip line, with a smooth edge (the parabola of columnLift as one curve).
+  const lipTop = cornerLift * 2 + 2;
+  const upperLip = {
     left: mouthX - lipsRx,
-    top: seamY,
+    top: ys[0] - lipTop,
     width: lipsRx * 2,
-    halfHeight: maxDrop * 0.9,
+    height: lipTop,
+    path: `M0 0 V${lipTop - cornerLift} Q${lipsRx} ${lipTop + cornerLift} ${lipsRx * 2} ${lipTop - cornerLift} V0 Z`,
   };
-  return { cells, cavity };
+  return { cells, cavity, upperLip };
 }
 
 function NativeTalkingAvatar({
@@ -1133,14 +1161,16 @@ function NativeTalkingAvatar({
       mouthY: py(rig.mouth[1]),
       jawLength: (rig.chin - rig.mouth[1]) * H * crop.scale,
       halfWidth: (rig.mouthW * W * crop.scale) / 2,
+      smileLift: config.smileLift ?? 0.012,
     };
-  }, [tileSize, W, H, rig]);
+  }, [tileSize, W, H, rig, config.smileLift]);
 
   const jawGrid = useMemo(() => {
-    if (!layout) return { cells: [], cavity: null };
+    if (!layout) return { cells: [], cavity: [], upperLip: null };
     const grid = buildJawGrid(layout);
     return {
       cavity: grid.cavity,
+      upperLip: grid.upperLip,
       cells: grid.cells.map((cell) => ({
       ...cell,
       shift: Animated.multiply(openAV, cell.dFull),
@@ -1193,39 +1223,21 @@ function NativeTalkingAvatar({
 
           {/* Jaw warp: cells of the lower face shifted down, the inside of the mouth shows in the gap */}
           <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: jawOpacity }]}>
-            {jawGrid.cavity && (
-              <View
+            {jawGrid.cavity.map((strip) => (
+              <Animated.View
+                key={strip.key}
                 style={{
                   position: 'absolute',
-                  left: jawGrid.cavity.left,
-                  top: jawGrid.cavity.top,
-                  width: jawGrid.cavity.width,
-                  height: jawGrid.cavity.halfHeight + 1,
-                  overflow: 'hidden',
+                  left: strip.left,
+                  top: strip.top,
+                  width: strip.width,
+                  height: strip.height,
+                  backgroundColor: '#2A0E11',
+                  transformOrigin: 'top',
+                  transform: [{ scaleY: openAV }],
                 }}
-              >
-                <Animated.View
-                  style={{
-                    position: 'absolute',
-                    left: 0,
-                    top: -jawGrid.cavity.halfHeight,
-                    width: jawGrid.cavity.width,
-                    height: jawGrid.cavity.halfHeight * 2,
-                    transform: [{ scaleY: openAV }],
-                  }}
-                >
-                  <Svg width={jawGrid.cavity.width} height={jawGrid.cavity.halfHeight * 2}>
-                    <Ellipse
-                      cx={jawGrid.cavity.width / 2}
-                      cy={jawGrid.cavity.halfHeight}
-                      rx={jawGrid.cavity.width / 2}
-                      ry={jawGrid.cavity.halfHeight}
-                      fill="#2A0E11"
-                    />
-                  </Svg>
-                </Animated.View>
-              </View>
-            )}
+              />
+            ))}
             {jawGrid.cells.map((cell) => (
               <View
                 key={cell.key}
@@ -1293,11 +1305,33 @@ function NativeTalkingAvatar({
                 </Animated.View>
               </View>
             ))}
+            {jawGrid.upperLip && (
+              <Svg
+                width={jawGrid.upperLip.width}
+                height={jawGrid.upperLip.height}
+                style={{ position: 'absolute', left: jawGrid.upperLip.left, top: jawGrid.upperLip.top }}
+              >
+                <Defs>
+                  <ClipPath id="voicUpperLip">
+                    <Path d={jawGrid.upperLip.path} />
+                  </ClipPath>
+                </Defs>
+                <SvgImage
+                  href={config.source}
+                  x={layout.imgLeft - jawGrid.upperLip.left}
+                  y={layout.imgTop - jawGrid.upperLip.top}
+                  width={layout.imgW}
+                  height={layout.imgH}
+                  preserveAspectRatio="none"
+                  clipPath="url(#voicUpperLip)"
+                />
+              </Svg>
+            )}
           </Animated.View>
 
           {/* Eyelids */}
           {blink >= 0.05 && (
-            <Svg width={tileSize.width} height={tileSize.height} style={StyleSheet.absoluteFillObject}>
+            <Svg width={tileSize.width} height={tileSize.height} style={StyleSheet.absoluteFill}>
               {rig.eyes.map(([fx, fy], idx) => {
                 const x = layout.px(fx);
                 const y = layout.py(fy);
@@ -1380,7 +1414,7 @@ export default function TalkingExaminerAvatar({
 
 const styles = StyleSheet.create({
   fill: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     width: '100%',
     height: '100%',
   },

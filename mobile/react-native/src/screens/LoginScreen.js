@@ -21,11 +21,15 @@ import { withAlpha } from '../constants/theme';
 import { useTheme } from '../constants/ThemeContext';
 import { API_BASE_URL } from '../constants/api';
 import { apiService } from '../services/apiService';
+import { userErrorMessage } from '../utils/errorMessage';
 import VoicLogo from '../components/VoicLogo';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
+
+// Hanya menangkap salah ketik; aturan sebenarnya diperiksa server.
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const SPACE = {
   1: 4,
@@ -456,21 +460,36 @@ export default function LoginScreen({ onLoginSuccess }) {
     setPasswordConfirmation('');
   };
 
+  // Kolom pertama yang bermasalah, dari atas ke bawah sesuai urutan di layar.
+  const findFormProblem = () => {
+    if (isRegisterMode && !name.trim()) {
+      return { message: 'Nama lengkap wajib diisi.', inputRef: nameInputRef };
+    }
+    if (!email.trim()) {
+      return { message: 'Alamat email wajib diisi.', inputRef: emailInputRef };
+    }
+    if (!EMAIL_PATTERN.test(email.trim())) {
+      return { message: 'Format email belum benar. Contoh: nama@email.com', inputRef: emailInputRef };
+    }
+    if (!password) {
+      return { message: 'Kata sandi wajib diisi.', inputRef: passwordInputRef };
+    }
+    if (isRegisterMode && password.length < 8) {
+      return { message: 'Kata sandi harus memiliki minimal 8 karakter.', inputRef: passwordInputRef };
+    }
+    if (isRegisterMode && password !== passwordConfirmation) {
+      return { message: 'Konfirmasi kata sandi belum sama.', inputRef: confirmInputRef };
+    }
+    return null;
+  };
+
   const handleSubmit = async () => {
     if (isLoading) return;
 
-    if (!email.trim() || !password) {
-      setError('Email dan kata sandi wajib diisi.');
-      return;
-    }
-
-    if (isRegisterMode && password.length < 8) {
-      setError('Kata sandi harus memiliki minimal 8 karakter.');
-      return;
-    }
-
-    if (isRegisterMode && password !== passwordConfirmation) {
-      setError('Konfirmasi kata sandi belum sama.');
+    const problem = findFormProblem();
+    if (problem) {
+      setError(problem.message);
+      problem.inputRef.current?.focus();
       return;
     }
 
@@ -478,11 +497,6 @@ export default function LoginScreen({ onLoginSuccess }) {
     setError(null);
     try {
       if (isRegisterMode) {
-        if (!name.trim()) {
-          setError('Nama lengkap wajib diisi.');
-          setIsLoading(false);
-          return;
-        }
         const res = await apiService.register(name.trim(), email.trim(), password);
         if (res.success && res.token) {
           onLoginSuccess(res.user);
@@ -498,8 +512,7 @@ export default function LoginScreen({ onLoginSuccess }) {
         }
       }
     } catch (err) {
-      const detail = err?.message ? ` (${err.message})` : '';
-      setError(`Gagal terhubung ke API Laravel (${API_BASE_URL})${detail}. Periksa koneksi jaringan.`);
+      setError(userErrorMessage(err, `${isRegisterMode ? 'Daftar' : 'Masuk'} gagal (${API_BASE_URL})`));
     } finally {
       setIsLoading(false);
     }
@@ -509,6 +522,33 @@ export default function LoginScreen({ onLoginSuccess }) {
     paddingTop: Math.max(SPACE[8], insets.top + SPACE[4]),
     paddingBottom: Math.max(SPACE[10], insets.bottom + SPACE[6]),
   };
+
+  const renderPasswordToggle = (field) => (
+    <Pressable
+      dataSet={{ voicEyeBtn: 'true' }}
+      accessibilityRole="button"
+      accessibilityLabel={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+      onPress={() => setShowPassword((visible) => !visible)}
+      hitSlop={4}
+      style={({ hovered, pressed }) => [
+        styles.passwordToggle,
+        hovered && styles.passwordToggleHover,
+        pressed && styles.passwordTogglePressed,
+      ]}
+    >
+      {({ hovered }) => (
+        <Feather
+          name={showPassword ? 'eye-off' : 'eye'}
+          size={18}
+          color={
+            hovered || focusedField === field || showPassword
+              ? tokens.text
+              : tokens.icon
+          }
+        />
+      )}
+    </Pressable>
+  );
 
   const formFieldsAndSubmit = (
     <>
@@ -590,32 +630,7 @@ export default function LoginScreen({ onLoginSuccess }) {
             }
           },
         }}
-        rightAccessory={
-          <Pressable
-            dataSet={{ voicEyeBtn: 'true' }}
-            accessibilityRole="button"
-            accessibilityLabel={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
-            onPress={() => setShowPassword((visible) => !visible)}
-            hitSlop={4}
-            style={({ hovered, pressed }) => [
-              styles.passwordToggle,
-              hovered && styles.passwordToggleHover,
-              pressed && styles.passwordTogglePressed,
-            ]}
-          >
-            {({ hovered }) => (
-              <Feather
-                name={showPassword ? 'eye-off' : 'eye'}
-                size={18}
-                color={
-                  hovered || focusedField === 'password' || showPassword
-                    ? tokens.text
-                    : tokens.icon
-                }
-              />
-            )}
-          </Pressable>
-        }
+        rightAccessory={renderPasswordToggle('password')}
       />
 
       {isRegisterMode && (
@@ -641,6 +656,7 @@ export default function LoginScreen({ onLoginSuccess }) {
             returnKeyType: 'go',
             onSubmitEditing: handleSubmit,
           }}
+          rightAccessory={renderPasswordToggle('confirm')}
         />
       )}
 
