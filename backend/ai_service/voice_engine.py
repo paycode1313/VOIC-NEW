@@ -363,20 +363,15 @@ def _shift_wav_pitch(path: str, factor: float, trailing_silence: float = 0.0) ->
 
 # Suara online (edge-tts, suara neural Microsoft). Jauh lebih alami daripada Piper: dipakai lebih dulu
 # jika aplikasi meminta engine="edge" (mode cepat online), selain itu hanya cadangan jika Piper tidak ada.
-# Bahasa Indonesia: HRD = Gadis (ceria, sedikit lebih tinggi), dosen = Ardi (berwibawa: lebih rendah dan pelan),
-# investor = Andrew (suara "multilingual", muda, energik, jauh lebih cepat; hanya ada satu suara pria id-ID).
-# Bahasa Inggris: HRD = Ava, dosen = Brian, investor = Andrew, dengan karakter yang sama.
-_EDGE_PERSONAS_ID = {
-    "hrd": ("id-ID-GadisNeural", "+3Hz", "+4%"),
-    "dosen_penguji": ("id-ID-ArdiNeural", "-10Hz", "-10%"),
-    "investor": ("en-US-AndrewMultilingualNeural", "+4Hz", "+12%"),
-}
-_EDGE_PERSONAS_EN = {
-    "hrd": ("en-US-AvaMultilingualNeural", "+4Hz", "+5%"),
+# Suara "multilingual" yang fasih berbahasa Indonesia (dicek ulang dengan Whisper: transkrip cocok).
+# HRD = Ava (ceria, ekspresif, sedikit lebih tinggi), dosen = Brian (berwibawa: lebih rendah dan pelan),
+# investor = Andrew (muda, energik, jauh lebih cepat). Persona yang sama di bahasa Inggris.
+_EDGE_PERSONAS = {
     "dosen_penguji": ("en-US-BrianMultilingualNeural", "-8Hz", "-10%"),
+    "hrd": ("en-US-AvaMultilingualNeural", "+4Hz", "+5%"),
     "investor": ("en-US-AndrewMultilingualNeural", "+2Hz", "+14%"),
 }
-EDGE_VOICES = {"id": _EDGE_PERSONAS_ID, "en": _EDGE_PERSONAS_EN}
+EDGE_VOICES = {"id": _EDGE_PERSONAS, "en": _EDGE_PERSONAS}
 
 
 async def synthesize_edge(text: str, role_type: str, language: str, output_dir: str) -> Optional[str]:

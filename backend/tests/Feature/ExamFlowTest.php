@@ -1335,7 +1335,7 @@ class ExamFlowTest extends TestCase
         $session = $this->startExam('sidang', [1]);
 
         $this->getJson(route('exam.backchannels', $session))->assertOk()->assertExactJson(['clips' => []]);
-        $this->assertNull(cache('voic.backchannel.v2.dosen_penguji.id.piper'));
+        $this->assertNull(cache('voic.backchannel.v3.dosen_penguji.id.piper'));
     }
 
     public function test_without_the_local_ai_the_cloud_rewrites_the_weakest_answers_for_the_report(): void

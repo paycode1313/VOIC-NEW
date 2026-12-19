@@ -443,7 +443,7 @@ class ExaminerVoice
 
         $engine = $this->ttsEngine();
         // Raise the version when the voices in voice_engine.py change, so old clips are not mixed with the new voice.
-        $key = "voic.backchannel.v2.{$roleType}.".($isEn ? 'en' : 'id').".{$engine}".(Config::get('services.voicestudio.url') ? '.vs' : '');
+        $key = "voic.backchannel.v3.{$roleType}.".($isEn ? 'en' : 'id').".{$engine}".(Config::get('services.voicestudio.url') ? '.vs' : '');
 
         $cached = Cache::get($key);
         if (is_array($cached) && $cached !== []) {
